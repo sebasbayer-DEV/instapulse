@@ -1,0 +1,21 @@
+# Dependencias
+node_modules/
+*/node_modules/
+
+# Variables de entorno (¡NUNCA subir el token!)
+.env
+server/.env
+
+# Builds
+client/dist/
+*/dist/
+
+# Cache de transcripciones (se regenera solo)
+server/.cache/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Sistema
+.DS_Store

@@ -1,0 +1,301 @@
+import { authHeaders, clearStoredAuth } from "./auth.js";
+
+// Wrapper central: agrega los headers de auth (token+igUserId del usuario
+// logueado) a cada pedido. Si el backend responde 401 (credenciales
+// invalidas/revocadas), se limpia la sesion y se vuelve al login.
+export async function apiFetch(path, options = {}) {
+  const headers = { ...(options.headers || {}), ...authHeaders() };
+  const res = await fetch(path, { ...options, headers });
+  if (res.status === 401) {
+    clearStoredAuth();
+    window.location.reload();
+  }
+  return res;
+}
+
+// Dispara la transcripcion de los Reels (Deepgram). Devuelve un resumen.
+export async function transcribeReels({ limit = 50 } = {}) {
+  const res = await apiFetch(`/api/transcribe?limit=${limit}`, { method: "POST" });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || !body.ok) {
+    const err = new Error(body?.error?.message || "Error al transcribir.");
+    err.details = body?.error || null;
+    throw err;
+  }
+  return body;
+}
+
+// Dispara la categorizacion con IA (OpenAI). Devuelve categorias + hooks.
+export async function categorizeContent({ limit = 50 } = {}) {
+  const res = await apiFetch(`/api/categorize?limit=${limit}`, { method: "POST" });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || (!body.ok && body.error)) {
+    const err = new Error(body?.error?.message || "Error al categorizar.");
+    err.details = body?.error || null;
+    throw err;
+  }
+  return body;
+}
+
+// Genera ideas de contenido para 2 semanas (IA).
+export async function generateIdeas({ limit = 50 } = {}) {
+  const res = await apiFetch(`/api/ideas?limit=${limit}`, { method: "POST" });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || (!body.ok && body.error)) {
+    const err = new Error(body?.error?.message || "Error al generar ideas.");
+    err.details = body?.error || null;
+    throw err;
+  }
+  return body;
+}
+
+// Analiza el sentimiento de los comentarios (IA). Fase 9.
+export async function analyzeSentiment({ force = false } = {}) {
+  const res = await apiFetch(`/api/sentiment${force ? "?force=1" : ""}`, { method: "POST" });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || (!body.ok && body.error)) {
+    const err = new Error(body?.error?.message || "Error al analizar comentarios.");
+    err.details = body?.error || null;
+    throw err;
+  }
+  return body;
+}
+
+// Predice el rendimiento de una idea antes de publicar (Fase 13).
+export async function predictPost(input) {
+  const res = await apiFetch("/api/predict", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || (!body.ok && body.error)) {
+    const err = new Error(body?.error?.message || "Error al predecir.");
+    err.details = body?.error || null;
+    throw err;
+  }
+  return body;
+}
+
+// --- Planificador de contenido (Fase 14) ---
+export async function getPlan() {
+  const res = await apiFetch("/api/planner");
+  const body = await res.json().catch(() => ({}));
+  return body.plan || [];
+}
+export async function addPlanItem(item) {
+  const res = await apiFetch("/api/planner", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(item) });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || !body.ok) throw new Error(body?.error?.message || "Error al guardar en el plan.");
+  return body.plan;
+}
+export async function importIdeasToPlan() {
+  const res = await apiFetch("/api/planner/import", { method: "POST" });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || !body.ok) throw new Error(body?.error?.message || "Error al importar ideas.");
+  return body;
+}
+// La IA completa los campos vacios de una pieza (copy, hashtags, guion...).
+export async function completePlanItem(id) {
+  const res = await apiFetch(`/api/planner/${id}/complete`, { method: "POST" });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || !body.ok) throw new Error(body?.error?.message || "Error al completar la pieza con IA.");
+  return body;
+}
+export async function updatePlanItem(id, patch) {
+  const res = await apiFetch(`/api/planner/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || !body.ok) throw new Error(body?.error?.message || "Error al actualizar el plan.");
+  return body.plan;
+}
+export async function deletePlanItem(id) {
+  const res = await apiFetch(`/api/planner/${id}`, { method: "DELETE" });
+  const body = await res.json().catch(() => ({}));
+  return body.plan || [];
+}
+
+// --- Chat de estrategia ---
+export async function getChat() {
+  const res = await apiFetch("/api/chat");
+  const body = await res.json().catch(() => ({}));
+  return body.messages || [];
+}
+// Manda un turno y recibe la respuesta en streaming (SSE). onDelta se invoca
+// con cada fragmento de texto; devuelve {reply, messages} al terminar.
+export async function sendChat(message, onDelta) {
+  const res = await apiFetch("/api/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ message }),
+  });
+
+  // Errores previos al stream (config faltante, etc.) llegan como JSON normal.
+  if (res.headers.get("content-type")?.includes("application/json")) {
+    const body = await res.json().catch(() => ({}));
+    const err = new Error(body?.error?.message || "Error en el chat.");
+    err.details = body?.error || null;
+    throw err;
+  }
+  if (!res.ok || !res.body) throw new Error("Error en el chat.");
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let final = null;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const events = buffer.split("\n\n");
+    buffer = events.pop(); // lo incompleto queda para el siguiente chunk
+    for (const evt of events) {
+      const line = evt.split("\n").find((l) => l.startsWith("data: "));
+      if (!line) continue;
+      let data;
+      try {
+        data = JSON.parse(line.slice(6));
+      } catch {
+        continue;
+      }
+      if (data.error) throw new Error(data.error);
+      if (data.delta && onDelta) onDelta(data.delta);
+      if (data.done) final = data;
+    }
+  }
+  if (!final) throw new Error("La respuesta se cortó; vuelve a intentar.");
+  return final;
+}
+export async function resetChat() {
+  const res = await apiFetch("/api/chat", { method: "DELETE" });
+  const body = await res.json().catch(() => ({}));
+  return body.messages || [];
+}
+// Agenda en el planificador la idea desarrollada en una respuesta del chat.
+export async function addChatMessageToPlan(messageId) {
+  const res = await apiFetch("/api/chat/plan", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ messageId }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || !body.ok) {
+    const err = new Error(body?.error?.message || "Error al agendar en el planificador.");
+    err.details = body?.error || null;
+    throw err;
+  }
+  return body;
+}
+
+// --- Benchmarking de competencia (Fase 10) ---
+export async function getCompetitors() {
+  const res = await apiFetch("/api/competitors");
+  return res.json().catch(() => ({}));
+}
+export async function runCompetitors(usernames) {
+  const res = await apiFetch("/api/competitors", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ usernames }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || !body.ok) {
+    const err = new Error(body?.error?.message || "Error al analizar competidores.");
+    err.details = body?.error || null;
+    throw err;
+  }
+  return body;
+}
+
+// --- Historial de cambios de estrategia ---
+export async function getChanges() {
+  const res = await apiFetch("/api/changes");
+  const body = await res.json().catch(() => ({}));
+  return body.changes || [];
+}
+export async function addChange({ date, label, note }) {
+  const res = await apiFetch("/api/changes", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ date, label, note }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || !body.ok) throw new Error(body?.error?.message || "Error al guardar el cambio.");
+  return body.change;
+}
+export async function deleteChange(id) {
+  const res = await apiFetch(`/api/changes/${id}`, { method: "DELETE" });
+  const body = await res.json().catch(() => ({}));
+  return body.changes || [];
+}
+
+// --- Detalle de publicacion ---
+export async function generatePostInsight(mediaId, force = false) {
+  const res = await apiFetch(`/api/posts/${mediaId}/insight${force ? "?force=1" : ""}`, { method: "POST" });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || !body.ok) throw new Error(body?.error?.message || "Error al generar el resumen inteligente.");
+  return body;
+}
+export async function transcribeOnePost(mediaId) {
+  const res = await apiFetch(`/api/transcribe/${mediaId}`, { method: "POST" });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || !body.ok) throw new Error(body?.error?.message || "Error al transcribir el video.");
+  return body;
+}
+export async function getPostNotes(mediaId) {
+  const res = await apiFetch(`/api/posts/${mediaId}/notes`);
+  const body = await res.json().catch(() => ({}));
+  return body.notes || [];
+}
+export async function addPostNote(mediaId, text) {
+  const res = await apiFetch(`/api/posts/${mediaId}/notes`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || !body.ok) throw new Error(body?.error?.message || "Error al guardar la nota.");
+  return body.notes;
+}
+export async function deletePostNote(mediaId, noteId) {
+  const res = await apiFetch(`/api/posts/${mediaId}/notes/${noteId}`, { method: "DELETE" });
+  const body = await res.json().catch(() => ({}));
+  return body.notes || [];
+}
+
+// --- Login: verificar credenciales ---
+// Solo necesita el token (todavia no hay sesion guardada): se manda por
+// header aparte para no depender de authHeaders().
+export async function verifyIgAccount(accessToken, igUserId) {
+  const res = await fetch("/api/health", { headers: { "X-IG-Access-Token": accessToken, "X-IG-User-Id": igUserId } });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || !body.ok) throw new Error(body?.error?.message || "No se pudo verificar la cuenta.");
+  return body.account;
+}
+// Login con Facebook (OAuth): Meta redirige el navegador a la raiz del
+// frontend con ?code&state (el Valid OAuth Redirect URI registrado en Meta
+// apunta ahi, no al backend). Este llamado termina el intercambio en el
+// servidor (code -> token -> paginas de IG) y devuelve el resultado.
+export async function completeOAuthLogin(code, state) {
+  const res = await fetch(`/api/auth/complete?code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}`);
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || !body.ok) throw new Error(body?.error?.message || "El login con Facebook expiró. Probá de nuevo.");
+  return { accessToken: body.accessToken, pages: body.pages.filter((p) => p.igUserId) };
+}
+
+// Llama al backend. En dev, Vite hace proxy de /api al servidor Express.
+export async function fetchReport({ limit = 50, refresh = false } = {}) {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (refresh) params.set("refresh", "1");
+
+  const res = await apiFetch(`/api/report?${params.toString()}`);
+  const body = await res.json().catch(() => ({}));
+
+  if (!res.ok || !body.ok) {
+    // Propaga el error interpretado del backend para mostrarlo en la UI.
+    const err = new Error(body?.error?.message || "Error al obtener el reporte.");
+    err.details = body?.error || null;
+    throw err;
+  }
+  return body;
+}

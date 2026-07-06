@@ -1,0 +1,155 @@
+// Vista de lista del Planificador: tabs Planeados/Publicados, alta rapida y
+// tarjetas agrupadas por semana calendario.
+import { useState } from "react";
+import { ChevronRight, Sparkles } from "lucide-react";
+import {
+  FORMATOS,
+  ESTADO_STYLE,
+  formatStyle,
+  fmtFecha,
+  weekLabel,
+  todayStr,
+  isBorrador,
+} from "../../lib/plannerHelpers.js";
+
+const FORMAT_ICON = { Reel: "🎬", Carrusel: "🖼️", Foto: "📷" };
+
+const EMPTY_FORM = { titulo: "", fecha: todayStr(), hora: "19:00", formato: "Reel" };
+
+function EstadoPill({ item }) {
+  if (item.estado === "publicado") return <span className="rounded-full bg-sana/15 px-2 py-0.5 text-[11px] font-bold text-sana">Publicado</span>;
+  if (item.estado === "descartado") return <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-500 line-through">Descartado</span>;
+  if (isBorrador(item)) return <span className="rounded-full bg-alerta/15 px-2 py-0.5 text-[11px] font-bold text-alerta">Borrador</span>;
+  return <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-bold text-accent-light">Planeado</span>;
+}
+
+function Metrics({ item, posts }) {
+  if (item.estado === "publicado") {
+    const linked = item.publishedMediaId ? (posts || []).find((p) => p.id === item.publishedMediaId) : null;
+    if (!linked) return <span className="text-xs text-slate-500">Sin vincular a un post</span>;
+    return (
+      <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs">
+        <span><span className="text-slate-500">Alcance </span><b className="text-slate-900">{linked.insights?.reach?.toLocaleString("es") ?? "—"}</b></span>
+        <span><span className="text-slate-500">ER </span><b className="text-slate-900">{linked.engagementRate != null ? `${linked.engagementRate}%` : "—"}</b></span>
+        <span><span className="text-slate-500">Likes </span><b className="text-slate-900">{linked.likeCount?.toLocaleString("es") ?? "—"}</b></span>
+        <span><span className="text-slate-500">Comentarios </span><b className="text-slate-900">{linked.commentsCount?.toLocaleString("es") ?? "—"}</b></span>
+      </div>
+    );
+  }
+  if (item.prediccion) {
+    return (
+      <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs">
+        <span><span className="text-slate-500">Alcance est. </span><b className="text-slate-900">{item.prediccion.reach?.mid?.toLocaleString("es") ?? "—"}</b></span>
+        <span><span className="text-slate-500">ER est. </span><b className="text-slate-900">{item.prediccion.er != null ? `${item.prediccion.er}%` : "—"}</b></span>
+        <span><span className="text-slate-500">Score </span><b className="text-slate-900">{item.prediccion.score}/100</b></span>
+      </div>
+    );
+  }
+  return <span className="text-xs text-slate-500">Sin estimación todavía</span>;
+}
+
+export default function PlannerList({ plan, posts, onAdd, onImportIdeas, onCycle, onDelete, onSelect, msg }) {
+  const [tab, setTab] = useState("planeados");
+  const [form, setForm] = useState(EMPTY_FORM);
+
+  const filtered = plan.filter((p) => (tab === "publicados" ? p.estado === "publicado" : p.estado !== "publicado"));
+  const planeadosCount = plan.filter((p) => p.estado !== "publicado").length;
+  const publicadosCount = plan.filter((p) => p.estado === "publicado").length;
+
+  const groups = [];
+  for (const item of filtered) {
+    const label = item.fecha ? weekLabel(item.fecha) : "Sin fecha";
+    const g = groups.find((x) => x.label === label);
+    if (g) g.items.push(item);
+    else groups.push({ label, items: [item] });
+  }
+
+  const inputCls = "rounded-lg border border-slate-300 bg-slate-100 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500";
+
+  const add = async () => {
+    if (!form.titulo.trim()) return;
+    await onAdd(form);
+    setForm({ ...form, titulo: "" });
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex gap-1 rounded-xl border border-slate-200 bg-white shadow-sm p-1">
+          <button
+            onClick={() => setTab("planeados")}
+            className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition ${tab === "planeados" ? "bg-accent text-white" : "text-slate-600 hover:text-slate-700"}`}
+          >
+            Planeados <span className="ml-1 opacity-70">{planeadosCount}</span>
+          </button>
+          <button
+            onClick={() => setTab("publicados")}
+            className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition ${tab === "publicados" ? "bg-accent text-white" : "text-slate-600 hover:text-slate-700"}`}
+          >
+            Publicados <span className="ml-1 opacity-70">{publicadosCount}</span>
+          </button>
+        </div>
+        <button onClick={onImportIdeas} className="no-print flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white hover:bg-accent-dark">
+          <Sparkles size={13} /> Importar ideas de IA
+        </button>
+      </div>
+
+      {msg && <p className="text-xs text-slate-600">{msg}</p>}
+
+      {/* Alta rapida */}
+      <div className="flex flex-wrap items-end gap-2 rounded-xl border border-slate-200 bg-white shadow-sm p-3 no-print">
+        <input value={form.titulo} onChange={(e) => setForm({ ...form, titulo: e.target.value })} placeholder="Título de la pieza"
+          className={`min-w-[180px] flex-1 ${inputCls}`} />
+        <input type="date" value={form.fecha} onChange={(e) => setForm({ ...form, fecha: e.target.value })} className={inputCls} />
+        <input value={form.hora} onChange={(e) => setForm({ ...form, hora: e.target.value })} className={`w-20 ${inputCls}`} />
+        <select value={form.formato} onChange={(e) => setForm({ ...form, formato: e.target.value })} className={inputCls}>
+          {FORMATOS.map((f) => <option key={f} value={f}>{f}</option>)}
+        </select>
+        <button onClick={add} className="rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-white hover:bg-accent-dark">+ Añadir</button>
+      </div>
+
+      {filtered.length === 0 ? (
+        <p className="text-slate-600">
+          {tab === "publicados"
+            ? "Todavía no marcaste ninguna pieza como publicada."
+            : "Tu plan está vacío. Agenda ideas desde el chat de Estrategia (botón «Al planificador»), impórtalas de las ideas con IA o añádelas a mano."}
+        </p>
+      ) : (
+        groups.map((group) => (
+          <div key={group.label}>
+            <div className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">{group.label}</div>
+            <div className="space-y-2">
+              {group.items.map((item) => (
+                <div key={item.id} className={`flex items-center gap-3 rounded-xl border p-3 print-card ${ESTADO_STYLE[item.estado]}`}>
+                  <button onClick={() => onCycle(item)} title="Cambiar estado" className="shrink-0 text-lg no-print">
+                    {item.estado === "publicado" ? "✅" : item.estado === "descartado" ? "🚫" : "⬜"}
+                  </button>
+                  <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-lg ${formatStyle(item.formato).solid}`}>
+                    {FORMAT_ICON[item.formato] || "📄"}
+                  </span>
+                  <button onClick={() => onSelect(item)} className="min-w-0 flex-1 text-left">
+                    <div className="mb-1 flex flex-wrap items-center gap-1.5">
+                      <EstadoPill item={item} />
+                      <span className="text-[11px] text-slate-500">{item.fecha ? fmtFecha(item.fecha) : "Sin fecha"} {item.hora}</span>
+                      {item.categoria && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">{item.categoria}</span>}
+                      {item.hook && <span className="rounded-full bg-indigo-500/15 px-2 py-0.5 text-[11px] text-indigo-600">🪝 {item.hook}</span>}
+                    </div>
+                    <div className="truncate text-sm font-semibold text-slate-900">{item.titulo}</div>
+                    <div className="mt-1"><Metrics item={item} posts={posts} /></div>
+                  </button>
+                  <button
+                    onClick={() => onSelect(item)}
+                    className="no-print flex shrink-0 items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                  >
+                    {item.estado === "publicado" ? "Ver análisis" : "Editar"} <ChevronRight size={13} />
+                  </button>
+                  <button onClick={() => onDelete(item.id)} className="no-print shrink-0 text-xs text-slate-500 hover:text-quemada">✕</button>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))
+      )}
+    </div>
+  );
+}

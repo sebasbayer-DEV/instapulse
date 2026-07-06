@@ -1,0 +1,163 @@
+// Fase 14: planificador de contenido (planeado vs publicado).
+// Orquesta la lista, el calendario y el detalle a pantalla completa de cada
+// pieza; el paquete completo (guion/copy/hashtags) se edita en el detalle y al
+// marcar una pieza como publicada se vincula con el post real de Instagram
+// para comparar lo estimado al planear contra lo que de verdad rindió.
+import { useEffect, useState } from "react";
+import { CalendarDays, List } from "lucide-react";
+import {
+  getPlan,
+  addPlanItem,
+  importIdeasToPlan,
+  updatePlanItem,
+  deletePlanItem,
+  completePlanItem,
+} from "../../lib/api.js";
+import PlannerStatCards from "./PlannerStatCards.jsx";
+import PlannerList from "./PlannerList.jsx";
+import PlannerCalendar from "./PlannerCalendar.jsx";
+import PlannerDetail from "./PlannerDetail.jsx";
+
+export default function Planner({ demo, posts, timing }) {
+  const [plan, setPlan] = useState([]);
+  const [view, setView] = useState("lista");
+  const [selectedId, setSelectedId] = useState(null);
+  const [msg, setMsg] = useState(null);
+
+  const refresh = async () => {
+    try {
+      setPlan(await getPlan());
+    } catch {
+      /* silencioso */
+    }
+  };
+
+  useEffect(() => {
+    if (!demo) refresh();
+  }, [demo]);
+
+  if (demo) {
+    return (
+      <p className="text-slate-600">
+        El planificador guarda tu calendario real; sal del modo demo para usarlo. Cada pieza guarda el paquete completo
+        (guion, copy y hashtags listos, editables), se agenda con fecha real, tiene su propia vista de calendario y al
+        publicarla se vincula con el post de Instagram para comparar lo estimado vs lo que rindió.
+      </p>
+    );
+  }
+
+  const add = async (form) => {
+    try {
+      setPlan(await addPlanItem(form));
+    } catch (e) {
+      setMsg(`⚠️ ${e.message}`);
+    }
+  };
+
+  const importIdeas = async () => {
+    try {
+      const r = await importIdeasToPlan();
+      setPlan(r.plan);
+      setMsg(`✅ ${r.added} ideas importadas al plan.`);
+    } catch (e) {
+      setMsg(`⚠️ ${e.message}`);
+    }
+  };
+
+  const cycle = async (item) => {
+    const next = item.estado === "planeado" ? "publicado" : item.estado === "publicado" ? "descartado" : "planeado";
+    setPlan(await updatePlanItem(item.id, { estado: next }));
+  };
+
+  const remove = async (id) => setPlan(await deletePlanItem(id));
+
+  const patch = async (id, changes) => {
+    setPlan(await updatePlanItem(id, changes));
+  };
+
+  const duplicate = async (item) => {
+    await addPlanItem({
+      titulo: `${item.titulo} (copia)`,
+      fecha: item.fecha,
+      hora: item.hora,
+      formato: item.formato,
+      categoria: item.categoria,
+      hook: item.hook,
+      concepto: item.concepto,
+      guion: item.guion,
+      copy: item.copy,
+      hashtags: item.hashtags,
+      notas: item.notas,
+      estado: "planeado",
+    });
+    setPlan(await getPlan());
+  };
+
+  const completeWithAI = async (id) => {
+    const r = await completePlanItem(id);
+    setPlan(r.plan);
+    return { completed: r.completed, item: r.item };
+  };
+
+  const quickAddOnDay = (fecha) => {
+    setView("lista");
+  };
+
+  const selected = plan.find((p) => p.id === selectedId) || null;
+
+  if (selected) {
+    return (
+      <PlannerDetail
+        item={selected}
+        posts={posts}
+        onBack={() => setSelectedId(null)}
+        onPatch={patch}
+        onDelete={remove}
+        onDuplicate={duplicate}
+        onCompleteWithAI={completeWithAI}
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-bold text-slate-900">🗓️ Planificador de contenido</h2>
+          <p className="text-sm text-slate-600">Organiza, planea y compara lo publicado con lo estimado.</p>
+        </div>
+        <div className="no-print flex gap-1 rounded-xl border border-slate-200 bg-white shadow-sm p-1">
+          <button
+            onClick={() => setView("lista")}
+            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition ${view === "lista" ? "bg-accent text-white" : "text-slate-600 hover:text-slate-700"}`}
+          >
+            <List size={14} /> Lista
+          </button>
+          <button
+            onClick={() => setView("calendario")}
+            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition ${view === "calendario" ? "bg-accent text-white" : "text-slate-600 hover:text-slate-700"}`}
+          >
+            <CalendarDays size={14} /> Calendario
+          </button>
+        </div>
+      </div>
+
+      <PlannerStatCards plan={plan} timing={timing} />
+
+      {view === "lista" ? (
+        <PlannerList
+          plan={plan}
+          posts={posts}
+          onAdd={add}
+          onImportIdeas={importIdeas}
+          onCycle={cycle}
+          onDelete={remove}
+          onSelect={(item) => setSelectedId(item.id)}
+          msg={msg}
+        />
+      ) : (
+        <PlannerCalendar plan={plan} onSelect={(item) => setSelectedId(item.id)} onDayClick={quickAddOnDay} />
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,1215 @@
+// ============================================================
+//  InstaPulse - Backend (Express)
+//  Actua como proxy hacia la Instagram Graph API.
+//  Multi-cuenta: cada request manda su propio Access Token + IG User ID
+//  por headers (X-IG-Access-Token / X-IG-User-Id); el backend nunca los
+//  persiste, solo los usa para esa llamada y para namespacear la data
+//  guardada en disco (server/.cache/accounts/{igUserId}/...).
+// ============================================================
+
+import express from "express";
+import cors from "cors";
+import dotenv from "dotenv";
+
+import { graphGet } from "./lib/graph.js";
+import { withCache } from "./lib/cache.js";
+import { fetchAccountInsights, fetchMediaInsights } from "./lib/insights.js";
+import { analyze } from "../analysis/index.js";
+import { transcribeMediaBatch, transcribeMedia, getCachedTranscript } from "./lib/transcribe.js";
+import { categorizeContent, getCachedCategorization } from "./lib/categorize.js";
+import { generatePostInsight } from "./lib/post-insight.js";
+import { getNotes, addNote, deleteNote } from "./lib/post-notes.js";
+import { generateIdeas, getCachedIdeas } from "./lib/ideas.js";
+import { getChanges, addChange, deleteChange } from "./lib/changes.js";
+import { fetchGrowth } from "./lib/growth.js";
+import { fetchDemographics } from "./lib/demographics.js";
+import { fetchComments } from "./lib/comments.js";
+import { analyzeSentiment, getCachedSentiment } from "./lib/sentiment.js";
+import { runCompetitors, getCompetitorConfig, ownCompetitorStats } from "./lib/competitors.js";
+import { fetchTags } from "./lib/tags.js";
+import { predictPost } from "./lib/predict.js";
+import { getPlan, addPlanItem, updatePlanItem, deletePlanItem, importIdeas } from "./lib/planner.js";
+import { getChatMessages, clearChat, sendChatMessage, extractPlanItem, completePlanFields } from "./lib/chat.js";
+import { buildLoginUrl, exchangeCodeForToken, exchangeForLongLivedToken } from "./lib/meta-oauth.js";
+import { createState, consumeState } from "./lib/oauth-handoff.js";
+import { getBranding, setBranding } from "./lib/branding.js";
+import { getReports, getReport, createReport, updateReport, deleteReport } from "./lib/reports.js";
+import { fetchExternalPost, activeProvider } from "./services/externalPostProvider.js";
+import { getBillingProfile, setBillingProfile, getInvoices, createInvoice, updateInvoice, duplicateInvoice, deleteInvoice, billingTemplate } from "./lib/invoices.js";
+import { getProposals, createProposal, updateProposal, acceptProposal, deleteProposal, DEFAULT_INTRO } from "./lib/proposals.js";
+import { resolveShare } from "./lib/shareIndex.js";
+import * as rateFormula from "./config/rateFormula.js";
+
+dotenv.config();
+
+const {
+  GRAPH_API_VERSION = "v21.0",
+  DEEPGRAM_API_KEY,
+  OPENAI_API_KEY,
+  PORT = 3001,
+  // Login real con Facebook/Instagram (OAuth) — alternativa a pegar el
+  // token a mano para el informe avanzado. Requiere que el dueño de esta
+  // instancia haya agregado el producto "Facebook Login" a su app de Meta
+  // y registrado META_OAUTH_REDIRECT_URI (la RAIZ del frontend) como Valid
+  // OAuth Redirect URI — Meta redirige ahi con ?code&state, y el frontend
+  // llama a /api/auth/complete para terminar el intercambio.
+  META_APP_ID,
+  META_APP_SECRET,
+  META_OAUTH_REDIRECT_URI = "http://localhost:5173/",
+} = process.env;
+
+const app = express();
+app.use(cors());
+// Limite 2mb: el branding de documentos admite un logo en base64.
+app.use(express.json({ limit: "2mb" }));
+
+// Pequeno helper para mandar errores interpretados a la UI de forma uniforme.
+function sendError(res, err) {
+  const details = err.details || {
+    status: 500,
+    type: "error_interno",
+    message: err.message || "Error interno del servidor.",
+    hint: "Revisa los logs del backend.",
+  };
+  res.status(details.status || 500).json({ ok: false, error: details });
+}
+
+// ---- Auth por request (multi-cuenta, sin base de datos) ----
+// Cada pedido manda su propio token + ig-user-id; nunca se guardan en el
+// servidor. req.ig = { accessToken, igUserId } queda listo para las rutas.
+function requireIgAuth(req, res, next) {
+  const accessToken = req.headers["x-ig-access-token"];
+  const igUserId = req.headers["x-ig-user-id"];
+  if (!accessToken || !igUserId) {
+    return sendError(res, {
+      details: {
+        status: 401,
+        type: "credenciales_faltantes",
+        message: "Faltan credenciales de Instagram en el pedido.",
+        hint: "Iniciá sesión de nuevo pegando tu Access Token.",
+      },
+    });
+  }
+  req.ig = { accessToken, igUserId };
+  next();
+}
+
+// Solo el token (para /api/find-ig-user-id, que existe justamente para
+// descubrir el igUserId antes de tenerlo).
+function requireIgToken(req, res, next) {
+  const accessToken = req.headers["x-ig-access-token"];
+  if (!accessToken) {
+    return sendError(res, {
+      details: {
+        status: 401,
+        type: "credenciales_faltantes",
+        message: "Falta el Access Token.",
+        hint: "Pegá tu Access Token para continuar.",
+      },
+    });
+  }
+  req.igToken = accessToken;
+  next();
+}
+
+// ------------------------------------------------------------
+//  GET /api/health
+//  Comprueba que el token + ig-user-id funcionan (paso de verificacion
+//  del login). Devuelve username y followers_count, o un error legible.
+// ------------------------------------------------------------
+app.get("/api/health", requireIgAuth, async (req, res) => {
+  try {
+    const data = await graphGet({
+      version: GRAPH_API_VERSION,
+      path: req.ig.igUserId,
+      params: { fields: "username,followers_count,media_count" },
+      token: req.ig.accessToken,
+    });
+
+    res.json({
+      ok: true,
+      apiVersion: GRAPH_API_VERSION,
+      account: {
+        igUserId: req.ig.igUserId,
+        username: data.username,
+        followersCount: data.followers_count,
+        mediaCount: data.media_count,
+      },
+      raw: data,
+    });
+  } catch (err) {
+    console.error("\n[/api/health] ERROR:", err.details || err.message, "\n");
+    sendError(res, err);
+  }
+});
+
+// ---- Helpers reutilizables (los usan las rutas y /api/report) ----
+
+async function getAccountData(refresh, ig) {
+  return withCache(`account:${ig.igUserId}`, refresh, async () => {
+    // Datos basicos del perfil.
+    const profile = await graphGet({
+      version: GRAPH_API_VERSION,
+      path: ig.igUserId,
+      params: { fields: "username,followers_count,media_count" },
+      token: ig.accessToken,
+    });
+
+    // Insights de cuenta (cada metrica por separado, con degradacion).
+    const insights = await fetchAccountInsights({
+      version: GRAPH_API_VERSION,
+      igUserId: ig.igUserId,
+      token: ig.accessToken,
+    });
+
+    return {
+      ok: true,
+      profile: {
+        username: profile.username,
+        followersCount: profile.followers_count,
+        mediaCount: profile.media_count,
+      },
+      insights: insights.values,
+      insightsErrors: insights.errors, // que metricas no estan disponibles
+    };
+  });
+}
+
+async function getMediaData(limit, refresh, ig) {
+  return withCache(`media:${ig.igUserId}:${limit}`, refresh, async () => {
+    // 1) Lista de medias con campos basicos.
+    const list = await graphGet({
+      version: GRAPH_API_VERSION,
+      path: `${ig.igUserId}/media`,
+      params: {
+        fields:
+          "id,media_type,media_product_type,timestamp,caption,like_count,comments_count,permalink,thumbnail_url,media_url",
+        limit,
+      },
+      token: ig.accessToken,
+    });
+
+    // 2) Insights por cada media (en paralelo, con degradacion).
+    const medias = await Promise.all(
+      (list.data || []).map(async (m) => {
+        const ins = await fetchMediaInsights({
+          version: GRAPH_API_VERSION,
+          mediaId: m.id,
+          mediaProductType: m.media_product_type,
+          token: ig.accessToken,
+        });
+        return {
+          id: m.id,
+          mediaType: m.media_type,
+          mediaProductType: m.media_product_type,
+          timestamp: m.timestamp,
+          caption: m.caption || "",
+          likeCount: m.like_count,
+          commentsCount: m.comments_count,
+          permalink: m.permalink,
+          thumbnailUrl: m.thumbnail_url || null,
+          mediaUrl: m.media_url || null, // URL del video (para transcribir); expira
+          transcript: getCachedTranscript(ig.igUserId, m.id)?.transcript || "", // si ya se transcribio
+          insights: ins.values,
+          insightsUsedMetrics: ins.usedMetrics,
+          insightsError: ins.error,
+        };
+      })
+    );
+
+    return { ok: true, count: medias.length, media: medias };
+  });
+}
+
+// ------------------------------------------------------------
+//  GET /api/account
+// ------------------------------------------------------------
+app.get("/api/account", requireIgAuth, async (req, res) => {
+  const refresh = req.query.refresh === "1" || req.query.refresh === "true";
+  try {
+    const result = await getAccountData(refresh, req.ig);
+    res.json(result);
+  } catch (err) {
+    console.error("\n[/api/account] ERROR:", err.details || err.message, "\n");
+    sendError(res, err);
+  }
+});
+
+// ------------------------------------------------------------
+//  GET /api/media?limit=50
+// ------------------------------------------------------------
+app.get("/api/media", requireIgAuth, async (req, res) => {
+  const refresh = req.query.refresh === "1" || req.query.refresh === "true";
+  const limit = Math.min(parseInt(req.query.limit, 10) || 50, 100);
+  try {
+    const result = await getMediaData(limit, refresh, req.ig);
+    res.json(result);
+  } catch (err) {
+    console.error("\n[/api/media] ERROR:", err.details || err.message, "\n");
+    sendError(res, err);
+  }
+});
+
+// ------------------------------------------------------------
+//  GET /api/report?limit=50
+//  Cuenta + posts + analisis (indice de quemado) en una sola llamada.
+// ------------------------------------------------------------
+app.get("/api/report", requireIgAuth, async (req, res) => {
+  const refresh = req.query.refresh === "1" || req.query.refresh === "true";
+  const limit = Math.min(parseInt(req.query.limit, 10) || 50, 100);
+  const ig = req.ig;
+
+  try {
+    const [account, media] = await Promise.all([
+      getAccountData(refresh, ig),
+      getMediaData(limit, refresh, ig),
+    ]);
+
+    const analysis = analyze({
+      account: account.profile,
+      media: media.media,
+    });
+
+    // Si ya se corrio la categorizacion / ideas con IA, se adjuntan al reporte.
+    if (analysis.contentIntelligence) {
+      analysis.contentIntelligence.categorization = getCachedCategorization(ig.igUserId);
+      analysis.contentIntelligence.ideas = getCachedIdeas(ig.igUserId);
+    }
+
+    // Fase 7-8: trayectoria de crecimiento + demografia de audiencia.
+    // Se cachean 6h (cambian poco) y nunca rompen el reporte si fallan.
+    const [growth, demographics, tagged] = await Promise.all([
+      withCache(`growth:${ig.igUserId}`, refresh, () =>
+        fetchGrowth({
+          version: GRAPH_API_VERSION,
+          igUserId: ig.igUserId,
+          token: ig.accessToken,
+          currentFollowers: account.profile.followersCount,
+        }), 6 * 60 * 60 * 1000
+      ).catch((e) => ({ ok: false, error: { message: e.message } })),
+      withCache(`demographics:${ig.igUserId}`, refresh, () =>
+        fetchDemographics({
+          version: GRAPH_API_VERSION,
+          igUserId: ig.igUserId,
+          token: ig.accessToken,
+        }), 6 * 60 * 60 * 1000
+      ).catch((e) => ({ ok: false, error: { message: e.message } })),
+      withCache(`tags:${ig.igUserId}`, refresh, () =>
+        fetchTags({
+          version: GRAPH_API_VERSION,
+          igUserId: ig.igUserId,
+          token: ig.accessToken,
+        }), 6 * 60 * 60 * 1000
+      ).catch((e) => ({ ok: false, error: { message: e.message } })),
+    ]);
+    analysis.growth = growth;
+    analysis.demographics = demographics;
+    if (analysis.mentions) analysis.mentions.tagged = tagged;
+    analysis.sentiment = getCachedSentiment(ig.igUserId); // solo si ya se corrio /api/sentiment
+    analysis.competitors = getCompetitorConfig(ig.igUserId); // solo si ya se corrio /api/competitors
+
+    res.json({
+      ok: true,
+      generatedAt: new Date().toISOString(),
+      account,
+      analysis,
+    });
+  } catch (err) {
+    console.error("\n[/api/report] ERROR:", err.details || err.message, "\n");
+    sendError(res, err);
+  }
+});
+
+// ------------------------------------------------------------
+//  POST /api/transcribe
+//  Transcribe (con Deepgram) el audio de todos los Reels y lo cachea
+//  en disco. La primera vez tarda; luego usa cache. Idempotente.
+// ------------------------------------------------------------
+app.post("/api/transcribe", requireIgAuth, async (req, res) => {
+  if (!DEEPGRAM_API_KEY) {
+    return sendError(res, {
+      details: {
+        status: 500,
+        type: "config_faltante",
+        message: "No hay DEEPGRAM_API_KEY configurada.",
+        hint: "Consigue una key gratis en https://console.deepgram.com y ponla en server/.env.",
+      },
+    });
+  }
+  const force = req.query.force === "1" || req.query.force === "true";
+  const limit = Math.min(parseInt(req.query.limit, 10) || 50, 100);
+
+  try {
+    // Usa URLs frescas (las media_url expiran): refresco forzado del listado.
+    const mediaData = await getMediaData(limit, true, req.ig);
+    const results = await transcribeMediaBatch(req.ig.igUserId, mediaData.media, DEEPGRAM_API_KEY, { concurrency: 3, force });
+
+    const list = Object.values(results);
+    const summary = {
+      ok: true,
+      totalReels: list.length,
+      transcritos: list.filter((r) => r.transcript && !r.error).length,
+      desdeCache: list.filter((r) => r.cached).length,
+      nuevos: list.filter((r) => r.transcript && !r.cached && !r.error).length,
+      errores: list.filter((r) => r.error).map((r) => ({ mediaId: r.mediaId, error: r.error })),
+    };
+
+    console.log(`\n[/api/transcribe] ${summary.transcritos}/${summary.totalReels} reels con transcripcion.`);
+    res.json(summary);
+  } catch (err) {
+    console.error("\n[/api/transcribe] ERROR:", err.details || err.message, "\n");
+    sendError(res, err);
+  }
+});
+
+// ------------------------------------------------------------
+//  POST /api/transcribe/:mediaId
+//  Transcribe un solo video (detalle de publicacion). Reusa
+//  transcribeMedia() con una media_url fresca.
+// ------------------------------------------------------------
+app.post("/api/transcribe/:mediaId", requireIgAuth, async (req, res) => {
+  if (!DEEPGRAM_API_KEY) {
+    return sendError(res, {
+      details: {
+        status: 500,
+        type: "config_faltante",
+        message: "No hay DEEPGRAM_API_KEY configurada.",
+        hint: "Consigue una key gratis en https://console.deepgram.com y ponla en server/.env.",
+      },
+    });
+  }
+  const force = req.query.force === "1" || req.query.force === "true";
+
+  try {
+    // URLs frescas (las media_url expiran): refresco forzado del listado.
+    const mediaData = await getMediaData(100, true, req.ig);
+    const media = mediaData.media.find((m) => m.id === req.params.mediaId);
+    if (!media) {
+      return sendError(res, { details: { status: 404, type: "media", message: "Publicación no encontrada.", hint: "" } });
+    }
+    const result = await transcribeMedia({ igUserId: req.ig.igUserId, mediaId: media.id, mediaUrl: media.mediaUrl, apiKey: DEEPGRAM_API_KEY, force });
+    if (result.error) {
+      return sendError(res, { details: { status: 400, type: "transcripcion", message: result.error, hint: "" } });
+    }
+    console.log(`\n[/api/transcribe/${media.id}] transcrito (cache=${result.cached}).`);
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    console.error("\n[/api/transcribe/:mediaId] ERROR:", err.details || err.message, "\n");
+    sendError(res, err);
+  }
+});
+
+// ------------------------------------------------------------
+//  POST /api/categorize
+//  Usa OpenAI para agrupar transcripciones+captions en categorias
+//  y tipos de hook. Requiere haber transcrito antes (para mejor calidad).
+// ------------------------------------------------------------
+app.post("/api/categorize", requireIgAuth, async (req, res) => {
+  if (!OPENAI_API_KEY) {
+    return sendError(res, {
+      details: {
+        status: 500,
+        type: "config_faltante",
+        message: "No hay OPENAI_API_KEY configurada.",
+        hint: "Consigue una key en https://platform.openai.com/api-keys y ponla en server/.env.",
+      },
+    });
+  }
+  const force = req.query.force === "1" || req.query.force === "true";
+  const limit = Math.min(parseInt(req.query.limit, 10) || 50, 100);
+
+  try {
+    const mediaData = await getMediaData(limit, false, req.ig); // usa transcripciones cacheadas
+    const result = await categorizeContent(req.ig.igUserId, mediaData.media, { apiKey: OPENAI_API_KEY, force });
+    if (!result.ok) {
+      return sendError(res, {
+        details: { status: 400, type: "categorizacion", message: result.error, hint: "" },
+      });
+    }
+    console.log(
+      `\n[/api/categorize] ${result.categorias.length} categorias, ${result.hooks.length} hooks (cache=${result.cached}).`
+    );
+    res.json(result);
+  } catch (err) {
+    console.error("\n[/api/categorize] ERROR:", err.message, "\n");
+    sendError(res, {
+      details: { status: 500, type: "categorizacion", message: err.message, hint: "Revisa la OPENAI_API_KEY y la conexion." },
+    });
+  }
+});
+
+// ------------------------------------------------------------
+//  POST /api/ideas
+//  Genera ideas de contenido para 2 semanas (requiere categorizacion previa).
+// ------------------------------------------------------------
+app.post("/api/ideas", requireIgAuth, async (req, res) => {
+  if (!OPENAI_API_KEY) {
+    return sendError(res, {
+      details: {
+        status: 500,
+        type: "config_faltante",
+        message: "No hay OPENAI_API_KEY configurada.",
+        hint: "Ponla en server/.env como OPENAI_API_KEY.",
+      },
+    });
+  }
+  const force = req.query.force === "1" || req.query.force === "true";
+  const limit = Math.min(parseInt(req.query.limit, 10) || 50, 100);
+  const ig = req.ig;
+
+  try {
+    const [account, media] = await Promise.all([getAccountData(false, ig), getMediaData(limit, false, ig)]);
+    const analysis = analyze({ account: account.profile, media: media.media });
+    const categorization = getCachedCategorization(ig.igUserId);
+
+    // Ejemplos reales: los 3 posts con mejor ER (arranque de su transcripcion/caption).
+    const ejemplos = [...analysis.posts]
+      .filter((p) => p.engagementRate != null)
+      .sort((a, b) => (b.engagementRate ?? 0) - (a.engagementRate ?? 0))
+      .slice(0, 3)
+      .map((p) => (p.transcript || p.caption || "").replace(/\s+/g, " ").slice(0, 280))
+      .filter(Boolean);
+
+    const context = {
+      username: account.profile.username,
+      baselineER: categorization?.baselineER ?? analysis.stats.avgEngagementRate,
+      categorizacion: categorization,
+      timing: analysis.contentIntelligence?.timing,
+      byFormat: analysis.stats.byFormat,
+      ejemplos,
+    };
+
+    const result = await generateIdeas(ig.igUserId, context, { apiKey: OPENAI_API_KEY, force });
+    if (!result.ok) {
+      return sendError(res, { details: { status: 400, type: "ideas", message: result.error, hint: "" } });
+    }
+    console.log(`\n[/api/ideas] ${result.calendario.length} ideas (cache=${result.cached}).`);
+    res.json(result);
+  } catch (err) {
+    console.error("\n[/api/ideas] ERROR:", err.message, "\n");
+    sendError(res, {
+      details: { status: 500, type: "ideas", message: err.message, hint: "Revisa la OPENAI_API_KEY y la conexion." },
+    });
+  }
+});
+
+// ------------------------------------------------------------
+//  POST /api/posts/:mediaId/insight
+//  Resumen inteligente de UN post real (que funciono/no funciono/
+//  recomendaciones), comparado contra el promedio de la cuenta.
+// ------------------------------------------------------------
+app.post("/api/posts/:mediaId/insight", requireIgAuth, async (req, res) => {
+  if (!OPENAI_API_KEY) {
+    return sendError(res, {
+      details: {
+        status: 500,
+        type: "config_faltante",
+        message: "No hay OPENAI_API_KEY configurada.",
+        hint: "Consigue una key en https://platform.openai.com/api-keys y ponla en server/.env.",
+      },
+    });
+  }
+  const force = req.query.force === "1" || req.query.force === "true";
+  const ig = req.ig;
+
+  try {
+    const [account, media] = await Promise.all([getAccountData(false, ig), getMediaData(100, false, ig)]);
+    const analysis = analyze({ account: account.profile, media: media.media });
+    const post = analysis.posts.find((p) => p.id === req.params.mediaId);
+    if (!post) {
+      return sendError(res, { details: { status: 404, type: "media", message: "Publicación no encontrada.", hint: "" } });
+    }
+
+    const categorization = getCachedCategorization(ig.igUserId);
+    const categoria = categorization?.ok ? categorization.categorias.find((c) => c.postIds?.includes(post.id))?.nombre : null;
+    const hook = categorization?.ok ? categorization.hooks?.find((h) => h.postIds?.includes(post.id))?.nombre : null;
+
+    const withER = analysis.posts.filter((p) => p.engagementRate != null);
+    const accountAvgER = withER.length ? Number((withER.reduce((s, p) => s + p.engagementRate, 0) / withER.length).toFixed(2)) : 0;
+    const withReach = analysis.posts.filter((p) => typeof p.insights?.reach === "number");
+    const accountAvgReach = withReach.length ? withReach.reduce((s, p) => s + p.insights.reach, 0) / withReach.length : 0;
+
+    const result = await generatePostInsight(ig.igUserId, { post, categoria, hook, accountAvgER, accountAvgReach }, { apiKey: OPENAI_API_KEY, force });
+    if (!result.ok) {
+      return sendError(res, { details: { status: 400, type: "resumen_post", message: result.error, hint: "" } });
+    }
+    console.log(`\n[/api/posts/${post.id}/insight] generado (cache=${result.cached}).`);
+    res.json(result);
+  } catch (err) {
+    console.error("\n[/api/posts/:mediaId/insight] ERROR:", err.message, "\n");
+    sendError(res, {
+      details: { status: 500, type: "resumen_post", message: err.message, hint: "Revisa la OPENAI_API_KEY y la conexion." },
+    });
+  }
+});
+
+// ------------------------------------------------------------
+//  POST /api/sentiment
+//  Trae los comentarios de los posts con mas conversacion y los
+//  analiza con IA (tono, temas, preguntas frecuentes, spam).
+// ------------------------------------------------------------
+app.post("/api/sentiment", requireIgAuth, async (req, res) => {
+  if (!OPENAI_API_KEY) {
+    return sendError(res, {
+      details: { status: 500, type: "config_faltante", message: "No hay OPENAI_API_KEY configurada.", hint: "Ponla en server/.env como OPENAI_API_KEY." },
+    });
+  }
+  const force = req.query.force === "1" || req.query.force === "true";
+  const ig = req.ig;
+  try {
+    const commentsData = await fetchComments({ version: GRAPH_API_VERSION, igUserId: ig.igUserId, token: ig.accessToken });
+    if (!commentsData.ok) {
+      return sendError(res, {
+        details: {
+          status: 400,
+          type: "comentarios",
+          message: commentsData.error?.message || "No se pudieron obtener comentarios.",
+          hint: commentsData.error?.hint || "Puede faltar el permiso instagram_manage_comments, o tus posts aún no tienen comentarios.",
+        },
+      });
+    }
+    const result = await analyzeSentiment(ig.igUserId, commentsData, { apiKey: OPENAI_API_KEY, force });
+    if (!result.ok) {
+      return sendError(res, { details: { status: 400, type: "sentimiento", message: result.error, hint: "" } });
+    }
+    console.log(`\n[/api/sentiment] ${result.totalComentarios} comentarios de ${result.postsAnalizados} posts (cache=${result.cached}).`);
+    res.json(result);
+  } catch (err) {
+    console.error("\n[/api/sentiment] ERROR:", err.message, "\n");
+    sendError(res, { details: { status: 500, type: "sentimiento", message: err.message, hint: "Revisa la OPENAI_API_KEY y la conexion." } });
+  }
+});
+
+// ------------------------------------------------------------
+//  POST /api/predict
+//  Predice el rendimiento de una idea ANTES de publicarla, usando
+//  los patrones historicos reales de la cuenta + IA.
+// ------------------------------------------------------------
+app.post("/api/predict", requireIgAuth, async (req, res) => {
+  const { descripcion, formato = "Reel", tieneCTA = false, dia = null, hora = null } = req.body || {};
+  const ig = req.ig;
+  try {
+    const [account, media] = await Promise.all([getAccountData(false, ig), getMediaData(50, false, ig)]);
+    const analysis = analyze({ account: account.profile, media: media.media });
+    const categorization = getCachedCategorization(ig.igUserId);
+
+    const ctx = {
+      followers: account.profile.followersCount,
+      baselineER: analysis.stats.avgEngagementRate,
+      meanReach: analysis.stats.meanReach,
+      erRange: analysis.benchmark?.engagementRange,
+      formats: analysis.deepContent?.formats?.formatos || [],
+      byDay: analysis.contentIntelligence?.timing?.byDay || [],
+      cta: analysis.deepContent?.captions?.cta || null,
+      categorias: categorization?.categorias || [],
+      hooks: categorization?.hooks || [],
+      recetaGanadora: analysis.winningFormula?.ok ? analysis.winningFormula.template.join(" ") : null,
+    };
+
+    const result = await predictPost({ descripcion, formato, tieneCTA, dia, hora }, ctx, { apiKey: OPENAI_API_KEY });
+    if (!result.ok) {
+      return sendError(res, { details: { status: 400, type: "prediccion", message: result.error, hint: "" } });
+    }
+    res.json(result);
+  } catch (err) {
+    console.error("\n[/api/predict] ERROR:", err.details || err.message, "\n");
+    sendError(res, err);
+  }
+});
+
+// ------------------------------------------------------------
+//  Chat de estrategia (pestaña Estrategia)
+//  GET    /api/chat  -> historial de la conversacion
+//  POST   /api/chat  -> {message} manda un turno; responde el estratega IA
+//  DELETE /api/chat  -> borra la conversacion
+// ------------------------------------------------------------
+app.get("/api/chat", requireIgAuth, (req, res) => {
+  res.json({ ok: true, messages: getChatMessages(req.ig.igUserId) });
+});
+
+app.delete("/api/chat", requireIgAuth, (req, res) => {
+  res.json({ ok: true, messages: clearChat(req.ig.igUserId) });
+});
+
+// Contexto completo de la cuenta para el estratega IA (chat y completado de
+// piezas). Usa las caches; no dispara llamadas nuevas a Instagram.
+async function buildStrategistContext(ig) {
+  const [account, media] = await Promise.all([getAccountData(false, ig), getMediaData(50, false, ig)]);
+  const analysis = analyze({ account: account.profile, media: media.media });
+  const categorization = getCachedCategorization(ig.igUserId);
+
+  const demographics = await withCache(`demographics:${ig.igUserId}`, false, () =>
+    fetchDemographics({ version: GRAPH_API_VERSION, igUserId: ig.igUserId, token: ig.accessToken }), 6 * 60 * 60 * 1000
+  ).catch(() => null);
+
+  // Ejemplos reales: arranques de los 3 posts con mejor ER (para imitar su voz).
+  const ejemplos = [...analysis.posts]
+    .filter((p) => p.engagementRate != null)
+    .sort((a, b) => (b.engagementRate ?? 0) - (a.engagementRate ?? 0))
+    .slice(0, 3)
+    .map((p) => (p.transcript || p.caption || "").replace(/\s+/g, " ").slice(0, 220))
+    .filter(Boolean);
+
+  return {
+    username: account.profile.username,
+    followers: account.profile.followersCount,
+    baselineER: categorization?.baselineER ?? analysis.stats.avgEngagementRate,
+    erRange: analysis.benchmark?.engagementRange,
+    meanReach: analysis.stats.meanReach,
+    categorias: categorization?.categorias || [],
+    hooks: categorization?.hooks || [],
+    recetaGanadora: analysis.winningFormula?.ok ? analysis.winningFormula.template.join(" ") : null,
+    formats: analysis.deepContent?.formats?.formatos || [],
+    captions: analysis.deepContent?.captions || null,
+    hashtags: analysis.deepContent?.hashtags || null,
+    timing: analysis.contentIntelligence?.timing || null,
+    demographics,
+    sentiment: getCachedSentiment(ig.igUserId),
+    ejemplos,
+  };
+}
+
+// Prediccion heuristica (solo datos historicos, sin llamada a IA) que se
+// guarda junto a la pieza planeada para luego compararla con el resultado real.
+async function heuristicPrediction(ig, { titulo, concepto, formato, dia, copy = "", guion = "" }) {
+  try {
+    const s = await buildStrategistContext(ig);
+    const ctx = {
+      followers: s.followers,
+      baselineER: s.baselineER,
+      meanReach: s.meanReach,
+      erRange: s.erRange,
+      formats: s.formats,
+      byDay: s.timing?.byDay || [],
+      cta: s.captions?.cta || null,
+      categorias: s.categorias,
+      hooks: s.hooks,
+      recetaGanadora: s.recetaGanadora,
+    };
+    const tieneCTA = /coment|comparte|guard|sígue|sigue(me|nos)|cuénta|cuenta(me|nos)|dime|opinas|etiqueta/i.test(`${copy} ${guion}`);
+    const r = await predictPost(
+      { descripcion: `${titulo}. ${concepto || ""}`, formato: formato || "Reel", tieneCTA, dia: dia || null },
+      ctx,
+      {} // sin apiKey: solo la parte deterministica
+    );
+    return r.ok ? { reach: r.estimatedReach, er: r.estimatedER, score: r.score } : null;
+  } catch {
+    return null; // la prediccion nunca bloquea el agendado
+  }
+}
+
+// El turno de chat responde en streaming (SSE): eventos {delta}, {done, messages} o {error}.
+app.post("/api/chat", requireIgAuth, async (req, res) => {
+  if (!OPENAI_API_KEY) {
+    return sendError(res, {
+      details: { status: 500, type: "config_faltante", message: "No hay OPENAI_API_KEY configurada.", hint: "Ponla en server/.env como OPENAI_API_KEY." },
+    });
+  }
+  const { message } = req.body || {};
+  const ig = req.ig;
+
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("Connection", "keep-alive");
+  res.flushHeaders?.();
+  const sse = (obj) => res.write(`data: ${JSON.stringify(obj)}\n\n`);
+
+  try {
+    const ctx = await buildStrategistContext(ig);
+    const result = await sendChatMessage(ig.igUserId, message, ctx, {
+      apiKey: OPENAI_API_KEY,
+      onDelta: (delta) => sse({ delta }),
+    });
+    if (!result.ok) {
+      sse({ error: result.error });
+    } else {
+      sse({ done: true, reply: result.reply, messages: result.messages });
+    }
+  } catch (err) {
+    console.error("\n[/api/chat] ERROR:", err.details || err.message, "\n");
+    sse({ error: err.message || "Error en el chat." });
+  } finally {
+    res.end();
+  }
+});
+
+// POST /api/chat/plan {messageId}: agenda directamente en el planificador
+// la idea desarrollada en una respuesta del chat (extraccion con IA).
+app.post("/api/chat/plan", requireIgAuth, async (req, res) => {
+  if (!OPENAI_API_KEY) {
+    return sendError(res, {
+      details: { status: 500, type: "config_faltante", message: "No hay OPENAI_API_KEY configurada.", hint: "Ponla en server/.env como OPENAI_API_KEY." },
+    });
+  }
+  const { messageId } = req.body || {};
+  const ig = req.ig;
+  const msg = getChatMessages(ig.igUserId).find((m) => m.id === messageId && m.role === "assistant");
+  if (!msg) {
+    return sendError(res, { details: { status: 404, type: "chat", message: "Mensaje no encontrado en la conversación.", hint: "" } });
+  }
+
+  // Si esta respuesta ya se agendó, no se duplica: se devuelve la pieza existente.
+  const existing = getPlan(ig.igUserId).find((p) => p.sourceMessageId === messageId);
+  if (existing) {
+    return res.json({ ok: true, item: existing, plan: getPlan(ig.igUserId), alreadyScheduled: true });
+  }
+
+  try {
+    const extracted = await extractPlanItem(msg.content, { apiKey: OPENAI_API_KEY });
+    const prediccion = await heuristicPrediction(ig, extracted);
+    const item = addPlanItem(ig.igUserId, { ...extracted, estado: "planeado", sourceMessageId: messageId, prediccion });
+    console.log(`\n[/api/chat/plan] "${item.titulo}" agendado (${item.fecha || "sin fecha"} ${item.hora || ""}).`);
+    res.json({ ok: true, item, plan: getPlan(ig.igUserId) });
+  } catch (err) {
+    console.error("\n[/api/chat/plan] ERROR:", err.message, "\n");
+    sendError(res, { details: { status: 500, type: "chat", message: err.message, hint: "Revisa la OPENAI_API_KEY y la conexión." } });
+  }
+});
+
+// ------------------------------------------------------------
+//  Benchmarking de competencia
+//  GET  /api/competitors           -> ultimo benchmarking cacheado
+//  POST /api/competitors {usernames}-> corre el benchmarking y lo guarda
+// ------------------------------------------------------------
+app.get("/api/competitors", requireIgAuth, (req, res) => {
+  res.json({ ok: true, ...getCompetitorConfig(req.ig.igUserId) });
+});
+
+app.post("/api/competitors", requireIgAuth, async (req, res) => {
+  const usernames = Array.isArray(req.body?.usernames) ? req.body.usernames : [];
+  const ig = req.ig;
+  try {
+    // Metricas "proxy" de la cuenta propia, con el mismo criterio publico.
+    const [account, media] = await Promise.all([getAccountData(false, ig), getMediaData(50, false, ig)]);
+    const ownStats = ownCompetitorStats({
+      username: account.profile.username,
+      followers: account.profile.followersCount,
+      mediaCount: account.profile.mediaCount,
+      media: media.media,
+    });
+
+    const cfg = await runCompetitors({
+      version: GRAPH_API_VERSION,
+      igUserId: ig.igUserId,
+      token: ig.accessToken,
+      usernames,
+      ownStats,
+    });
+    console.log(`\n[/api/competitors] ${cfg.results.length} competidores analizados, ${cfg.errors.length} errores.`);
+    res.json({ ok: true, ...cfg });
+  } catch (err) {
+    console.error("\n[/api/competitors] ERROR:", err.details || err.message, "\n");
+    sendError(res, err);
+  }
+});
+
+// ------------------------------------------------------------
+//  Planificador de contenido (CRUD)
+//  GET/POST /api/planner, PATCH/DELETE /api/planner/:id,
+//  POST /api/planner/import (importa el calendario de ideas).
+// ------------------------------------------------------------
+app.get("/api/planner", requireIgAuth, (req, res) => {
+  res.json({ ok: true, plan: getPlan(req.ig.igUserId) });
+});
+
+app.post("/api/planner", requireIgAuth, (req, res) => {
+  try {
+    const item = addPlanItem(req.ig.igUserId, req.body || {});
+    res.json({ ok: true, item, plan: getPlan(req.ig.igUserId) });
+  } catch (err) {
+    sendError(res, { details: { status: 400, type: "planner", message: err.message, hint: "" } });
+  }
+});
+
+app.post("/api/planner/import", requireIgAuth, (req, res) => {
+  const ideas = getCachedIdeas(req.ig.igUserId);
+  if (!ideas?.calendario?.length) {
+    return sendError(res, { details: { status: 400, type: "planner", message: "No hay ideas generadas para importar.", hint: "Genera ideas con IA primero." } });
+  }
+  const r = importIdeas(req.ig.igUserId, ideas.calendario);
+  res.json({ ok: true, ...r, plan: getPlan(req.ig.igUserId) });
+});
+
+// POST /api/planner/:id/complete: la IA genera los campos que le faltan a la
+// pieza (copy, hashtags, guion, dia/hora...) en base a lo que ya tiene.
+app.post("/api/planner/:id/complete", requireIgAuth, async (req, res) => {
+  if (!OPENAI_API_KEY) {
+    return sendError(res, {
+      details: { status: 500, type: "config_faltante", message: "No hay OPENAI_API_KEY configurada.", hint: "Ponla en server/.env como OPENAI_API_KEY." },
+    });
+  }
+  const ig = req.ig;
+  const item = getPlan(ig.igUserId).find((x) => x.id === req.params.id);
+  if (!item) return sendError(res, { details: { status: 404, type: "planner", message: "Item no encontrado.", hint: "" } });
+
+  try {
+    const ctx = await buildStrategistContext(ig);
+    const { missing, values } = await completePlanFields(item, ctx, { apiKey: OPENAI_API_KEY });
+    // Solo se rellenan los campos que estaban vacios; lo escrito nunca se pisa.
+    const patch = {};
+    for (const k of missing) if (String(values[k] || "").trim()) patch[k] = values[k];
+    // La estimacion tambien cuenta como "campo faltante" (piezas viejas no la tienen).
+    if (!item.prediccion) {
+      const prediccion = await heuristicPrediction(ig, { ...item, ...patch });
+      if (prediccion) patch.prediccion = prediccion;
+    }
+    if (!Object.keys(patch).length) {
+      return res.json({ ok: true, item, plan: getPlan(ig.igUserId), completed: [] });
+    }
+    const updated = updatePlanItem(ig.igUserId, item.id, patch);
+    console.log(`\n[/api/planner/complete] "${item.titulo}": completados ${Object.keys(patch).join(", ") || "(nada)"}.`);
+    res.json({ ok: true, item: updated, plan: getPlan(ig.igUserId), completed: Object.keys(patch) });
+  } catch (err) {
+    console.error("\n[/api/planner/complete] ERROR:", err.message, "\n");
+    sendError(res, { details: { status: 500, type: "planner", message: err.message, hint: "Revisa la OPENAI_API_KEY y la conexión." } });
+  }
+});
+
+app.patch("/api/planner/:id", requireIgAuth, (req, res) => {
+  const item = updatePlanItem(req.ig.igUserId, req.params.id, req.body || {});
+  if (!item) return sendError(res, { details: { status: 404, type: "planner", message: "Item no encontrado.", hint: "" } });
+  res.json({ ok: true, item, plan: getPlan(req.ig.igUserId) });
+});
+
+app.delete("/api/planner/:id", requireIgAuth, (req, res) => {
+  const plan = deletePlanItem(req.ig.igUserId, req.params.id);
+  res.json({ ok: true, plan });
+});
+
+// ------------------------------------------------------------
+//  Historial de cambios de estrategia (CRUD)
+// ------------------------------------------------------------
+app.get("/api/changes", requireIgAuth, (req, res) => {
+  res.json({ ok: true, changes: getChanges(req.ig.igUserId) });
+});
+
+app.post("/api/changes", requireIgAuth, (req, res) => {
+  try {
+    const { date, label, note } = req.body || {};
+    const item = addChange(req.ig.igUserId, { date, label, note });
+    res.json({ ok: true, change: item });
+  } catch (err) {
+    sendError(res, { details: { status: 400, type: "cambio", message: err.message, hint: "Envia 'date' y 'label'." } });
+  }
+});
+
+app.delete("/api/changes/:id", requireIgAuth, (req, res) => {
+  deleteChange(req.ig.igUserId, req.params.id);
+  res.json({ ok: true, changes: getChanges(req.ig.igUserId) });
+});
+
+// ------------------------------------------------------------
+//  Notas internas por publicacion (CRUD)
+// ------------------------------------------------------------
+app.get("/api/posts/:mediaId/notes", requireIgAuth, (req, res) => {
+  res.json({ ok: true, notes: getNotes(req.ig.igUserId, req.params.mediaId) });
+});
+
+app.post("/api/posts/:mediaId/notes", requireIgAuth, (req, res) => {
+  try {
+    const item = addNote(req.ig.igUserId, { mediaId: req.params.mediaId, text: req.body?.text });
+    res.json({ ok: true, note: item, notes: getNotes(req.ig.igUserId, req.params.mediaId) });
+  } catch (err) {
+    sendError(res, { details: { status: 400, type: "nota", message: err.message, hint: "Envia 'text'." } });
+  }
+});
+
+app.delete("/api/posts/:mediaId/notes/:noteId", requireIgAuth, (req, res) => {
+  deleteNote(req.ig.igUserId, req.params.noteId);
+  res.json({ ok: true, notes: getNotes(req.ig.igUserId, req.params.mediaId) });
+});
+
+// Recorre me/accounts y devuelve el instagram_business_account.id de cada
+// pagina vinculada a un token — pieza clave del login (manual o por OAuth):
+// con solo el Access Token, resuelve que cuenta(s) de IG puede analizar.
+// Reusada por /api/find-ig-user-id (token pegado a mano) y /api/auth/callback
+// (token conseguido via el login con Facebook).
+async function resolvePages(token) {
+  const data = await graphGet({
+    version: GRAPH_API_VERSION,
+    path: "me/accounts",
+    params: { fields: "id,name,instagram_business_account" },
+    token,
+  });
+  return (data.data || []).map((p) => ({
+    pageId: p.id,
+    pageName: p.name,
+    igUserId: p.instagram_business_account?.id || null,
+  }));
+}
+
+// ------------------------------------------------------------
+//  Ruta de ayuda: GET /api/find-ig-user-id
+// ------------------------------------------------------------
+app.get("/api/find-ig-user-id", requireIgToken, async (req, res) => {
+  try {
+    const pages = await resolvePages(req.igToken);
+    const withIg = pages.filter((p) => p.igUserId);
+
+    res.json({
+      ok: true,
+      pages,
+      sugerencia: withIg.length
+        ? `Cuenta de Instagram encontrada: ${withIg[0].igUserId}`
+        : "Ninguna página tiene una cuenta de Instagram Business vinculada. Vincula tu IG a una página de Facebook.",
+    });
+  } catch (err) {
+    console.error("\n[/api/find-ig-user-id] ERROR:", err.details || err.message, "\n");
+    sendError(res, err);
+  }
+});
+
+// ------------------------------------------------------------
+//  Login real con Facebook/Instagram (OAuth) — alternativa a pegar el
+//  Access Token a mano. Reemplaza SOLO el paso de "conseguir el token":
+//  de ahi en mas, el frontend sigue el mismo flujo de elegir pagina /
+//  confirmar cuenta que ya existia.
+//
+//  El Valid OAuth Redirect URI registrado en Meta apunta a la RAIZ del
+//  FRONTEND (http://localhost:5173/), no al backend: Meta redirige el
+//  navegador ahi con ?code&state, y es el frontend (App.jsx) quien detecta
+//  esos query params y llama a este endpoint para completar el intercambio.
+//  El "code" es de un solo uso y de corta vida (estandar en cualquier
+//  integracion OAuth); el ACCESS TOKEN real solo viaja en la respuesta
+//  JSON de este endpoint, nunca en una URL.
+//
+//  GET /api/auth/login     -> redirige a la pantalla de consentimiento de Facebook
+//  GET /api/auth/complete  -> recibe ?code&state, hace el intercambio completo
+//                             (code -> token corto -> token de larga duracion
+//                             -> paginas/cuentas de IG) y devuelve el resultado
+// ------------------------------------------------------------
+app.get("/api/auth/login", (req, res) => {
+  if (!META_APP_ID || !META_APP_SECRET) {
+    return sendError(res, {
+      details: {
+        status: 500,
+        type: "config_faltante",
+        message: "El login con Facebook no está configurado en el servidor.",
+        hint: "Falta META_APP_ID / META_APP_SECRET en server/.env (ver server/.env.example).",
+      },
+    });
+  }
+  const state = createState();
+  const url = buildLoginUrl({ version: GRAPH_API_VERSION, appId: META_APP_ID, redirectUri: META_OAUTH_REDIRECT_URI, state });
+  res.redirect(url);
+});
+
+app.get("/api/auth/complete", async (req, res) => {
+  const { code, state } = req.query;
+
+  if (!consumeState(state)) {
+    return sendError(res, { details: { status: 400, type: "oauth_error", message: "El enlace de login expiró o ya fue usado. Probá de nuevo.", hint: "" } });
+  }
+  if (!code) {
+    return sendError(res, { details: { status: 400, type: "oauth_error", message: "Facebook no devolvió un código de autorización.", hint: "" } });
+  }
+
+  try {
+    const shortToken = await exchangeCodeForToken({
+      version: GRAPH_API_VERSION,
+      appId: META_APP_ID,
+      appSecret: META_APP_SECRET,
+      redirectUri: META_OAUTH_REDIRECT_URI,
+      code,
+    });
+    const longToken = await exchangeForLongLivedToken({
+      version: GRAPH_API_VERSION,
+      appId: META_APP_ID,
+      appSecret: META_APP_SECRET,
+      shortToken,
+    });
+    const pages = await resolvePages(longToken);
+
+    if (!pages.some((p) => p.igUserId)) {
+      return sendError(res, {
+        details: {
+          status: 400,
+          type: "oauth_error",
+          message: "Ninguna página de Facebook vinculada a tu cuenta tiene una cuenta de Instagram Business/Creator conectada.",
+          hint: "",
+        },
+      });
+    }
+
+    res.json({ ok: true, accessToken: longToken, pages });
+  } catch (err) {
+    console.error("\n[/api/auth/complete] ERROR:", err.details || err.message, "\n");
+    sendError(res, err);
+  }
+});
+
+// ============================================================
+//  SUITE CREADOR/AGENCIA — Reportes, Cobros, Propuestas, Tarifas.
+//  Rutas privadas bajo requireIgAuth; los links compartibles publicos
+//  pasan por /api/share/:token (validado contra el share-index global).
+// ============================================================
+
+// ---- Branding compartido de documentos ----
+app.get("/api/branding", requireIgAuth, (req, res) => {
+  res.json({ ok: true, branding: getBranding(req.ig.igUserId) });
+});
+app.put("/api/branding", requireIgAuth, (req, res) => {
+  res.json({ ok: true, branding: setBranding(req.ig.igUserId, req.body || {}) });
+});
+
+// ---- MODULO 1: Reportes ----
+app.get("/api/reports", requireIgAuth, (req, res) => {
+  res.json({ ok: true, reports: getReports(req.ig.igUserId) });
+});
+app.post("/api/reports", requireIgAuth, (req, res) => {
+  try {
+    const report = createReport(req.ig.igUserId, req.body || {}, req.body?.accountAvg || {});
+    console.log(`\n[/api/reports] Reporte creado: "${report.name}" (${report.posts.length} posts, ${report.externalPosts.length} externos).`);
+    res.json({ ok: true, report });
+  } catch (err) {
+    sendError(res, { details: { status: err.status || 500, type: "reportes", message: err.message, hint: "" } });
+  }
+});
+app.get("/api/reports/:id", requireIgAuth, (req, res) => {
+  const report = getReport(req.ig.igUserId, req.params.id);
+  if (!report) return sendError(res, { details: { status: 404, type: "reportes", message: "Reporte no encontrado.", hint: "" } });
+  res.json({ ok: true, report });
+});
+app.patch("/api/reports/:id", requireIgAuth, (req, res) => {
+  const report = updateReport(req.ig.igUserId, req.params.id, req.body || {}, req.body?.accountAvg || {});
+  if (!report) return sendError(res, { details: { status: 404, type: "reportes", message: "Reporte no encontrado.", hint: "" } });
+  res.json({ ok: true, report });
+});
+app.delete("/api/reports/:id", requireIgAuth, (req, res) => {
+  res.json({ ok: true, reports: deleteReport(req.ig.igUserId, req.params.id) });
+});
+
+// ---- MODULO 2: Publicaciones externas ----
+app.post("/api/external-posts", requireIgAuth, async (req, res) => {
+  try {
+    const post = await fetchExternalPost(req.body || {});
+    res.json({ ok: true, provider: activeProvider, post });
+  } catch (err) {
+    sendError(res, { details: { status: err.status || 500, type: "post_externo", message: err.message, hint: "" } });
+  }
+});
+
+// ---- MODULO 3: Cuentas de cobro ----
+app.get("/api/billing", requireIgAuth, (req, res) => {
+  res.json({
+    ok: true,
+    profile: getBillingProfile(req.ig.igUserId),
+    invoices: getInvoices(req.ig.igUserId),
+    template: billingTemplate,
+  });
+});
+app.put("/api/billing/profile", requireIgAuth, (req, res) => {
+  res.json({ ok: true, profile: setBillingProfile(req.ig.igUserId, req.body || {}) });
+});
+app.post("/api/invoices", requireIgAuth, (req, res) => {
+  try {
+    const invoice = createInvoice(req.ig.igUserId, req.body || {});
+    console.log(`\n[/api/invoices] Cuenta de cobro N° ${String(invoice.number).padStart(3, "0")} creada (${invoice.client.name}).`);
+    res.json({ ok: true, invoice });
+  } catch (err) {
+    sendError(res, { details: { status: err.status || 500, type: "cobros", message: err.message, hint: "" } });
+  }
+});
+app.patch("/api/invoices/:id", requireIgAuth, (req, res) => {
+  const invoice = updateInvoice(req.ig.igUserId, req.params.id, req.body || {});
+  if (!invoice) return sendError(res, { details: { status: 404, type: "cobros", message: "Cuenta de cobro no encontrada.", hint: "" } });
+  res.json({ ok: true, invoice });
+});
+app.post("/api/invoices/:id/duplicate", requireIgAuth, (req, res) => {
+  const invoice = duplicateInvoice(req.ig.igUserId, req.params.id);
+  if (!invoice) return sendError(res, { details: { status: 404, type: "cobros", message: "Cuenta de cobro no encontrada.", hint: "" } });
+  res.json({ ok: true, invoice });
+});
+app.delete("/api/invoices/:id", requireIgAuth, (req, res) => {
+  res.json({ ok: true, invoices: deleteInvoice(req.ig.igUserId, req.params.id) });
+});
+
+// ---- MODULO 4: Propuestas ----
+app.get("/api/proposals", requireIgAuth, (req, res) => {
+  res.json({ ok: true, proposals: getProposals(req.ig.igUserId), defaultIntro: DEFAULT_INTRO });
+});
+app.post("/api/proposals", requireIgAuth, (req, res) => {
+  const proposal = createProposal(req.ig.igUserId, req.body || {});
+  console.log(`\n[/api/proposals] Propuesta creada para "${proposal.client}" (${proposal.packages.length} paquetes).`);
+  res.json({ ok: true, proposal });
+});
+app.patch("/api/proposals/:id", requireIgAuth, (req, res) => {
+  const proposal = updateProposal(req.ig.igUserId, req.params.id, req.body || {});
+  if (!proposal) return sendError(res, { details: { status: 404, type: "propuestas", message: "Propuesta no encontrada.", hint: "" } });
+  res.json({ ok: true, proposal });
+});
+app.delete("/api/proposals/:id", requireIgAuth, (req, res) => {
+  res.json({ ok: true, proposals: deleteProposal(req.ig.igUserId, req.params.id) });
+});
+
+// ---- MODULO 5: Configuracion de la calculadora de tarifas ----
+app.get("/api/rates/config", requireIgAuth, (req, res) => {
+  res.json({
+    ok: true,
+    config: {
+      cpmTable: rateFormula.CPM_TABLE,
+      nichos: rateFormula.NICHOS,
+      paises: rateFormula.PAISES,
+      erMultiplier: rateFormula.ER_MULTIPLIER,
+      usageRightsSurcharge: rateFormula.USAGE_RIGHTS_SURCHARGE,
+      exclusivitySurcharge: rateFormula.EXCLUSIVITY_SURCHARGE,
+      range: rateFormula.RANGE,
+      storyReachFactor: rateFormula.STORY_REACH_FACTOR,
+      defaultUsdRate: rateFormula.DEFAULT_USD_RATE,
+    },
+  });
+});
+
+// ---- Links publicos compartibles (SIN auth; validan el shareToken) ----
+function loadSharedDoc(token) {
+  const entry = resolveShare(token);
+  if (!entry) return null;
+  if (entry.type === "report") return { type: "report", doc: getReport(entry.igUserId, entry.id), entry };
+  if (entry.type === "proposal") return { type: "proposal", doc: getProposals(entry.igUserId).find((p) => p.id === entry.id) || null, entry };
+  if (entry.type === "invoice") return { type: "invoice", doc: getInvoices(entry.igUserId).find((i) => i.id === entry.id) || null, entry };
+  return null;
+}
+
+app.get("/api/share/:token", (req, res) => {
+  const found = loadSharedDoc(req.params.token);
+  if (!found?.doc) {
+    return sendError(res, { details: { status: 404, type: "share", message: "Este enlace no existe o fue eliminado.", hint: "" } });
+  }
+  res.json({ ok: true, type: found.type, doc: found.doc });
+});
+
+// Aceptacion publica de propuestas: solo cambia el estado, sin pagos.
+app.post("/api/share/:token/accept", (req, res) => {
+  const found = loadSharedDoc(req.params.token);
+  if (!found?.doc || found.type !== "proposal") {
+    return sendError(res, { details: { status: 404, type: "share", message: "Este enlace no existe o no corresponde a una propuesta.", hint: "" } });
+  }
+  const proposal = acceptProposal(found.entry.igUserId, found.entry.id, req.body?.packageName);
+  console.log(`\n[/api/share] Propuesta ACEPTADA por el cliente: "${proposal.client}" (paquete: ${proposal.acceptedPackage || "-"}).`);
+  res.json({ ok: true, proposal: { status: proposal.status, acceptedPackage: proposal.acceptedPackage } });
+});
+
+// Raiz simple para confirmar que el servidor esta vivo.
+app.get("/", (req, res) => {
+  res.json({
+    ok: true,
+    service: "InstaPulse - API",
+    endpoints: [
+      "/api/health",
+      "/api/account",
+      "/api/media?limit=50",
+      "/api/report?limit=50",
+      "/api/find-ig-user-id",
+    ],
+    note: "Multi-cuenta: mandá X-IG-Access-Token y X-IG-User-Id en cada pedido.",
+  });
+});
+
+app.listen(PORT, () => {
+  console.log("============================================================");
+  console.log(" InstaPulse - backend en marcha");
+  console.log(` Escuchando en: http://localhost:${PORT}`);
+  console.log(` Graph API:     ${GRAPH_API_VERSION}`);
+  console.log(` Prueba salud:  http://localhost:${PORT}/api/health (requiere headers X-IG-Access-Token / X-IG-User-Id)`);
+  console.log("============================================================");
+});
