@@ -185,13 +185,6 @@ export default function ReportsTab({ posts, profile, stats, isDemo, onCreateInvo
       .catch((e) => setError(e.message));
   }, [isDemo]);
 
-  const visiblePosts = useMemo(() => {
-    let list = posts || [];
-    if (from) list = list.filter((p) => new Date(p.timestamp) >= new Date(from));
-    if (to) list = list.filter((p) => new Date(p.timestamp) <= new Date(`${to}T23:59:59`));
-    return list;
-  }, [posts, from, to]);
-
   if (isDemo) return <DemoNotice />;
 
   const handleWizardClose = () => {
