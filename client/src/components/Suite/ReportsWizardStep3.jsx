@@ -2,8 +2,8 @@
 import { useState } from "react";
 
 export default function ReportsWizardStep3({ initialData, onSave }) {
-  const [fromDate, setFromDate] = useState(initialData?.dateRange?.from?.split("T")[0] || "");
-  const [toDate, setToDate] = useState(initialData?.dateRange?.to?.split("T")[0] || "");
+  const [fromDate, setFromDate] = useState((initialData?.dateRange?.from || "").split("T")[0] || "");
+  const [toDate, setToDate] = useState((initialData?.dateRange?.to || "").split("T")[0] || "");
   const [formats, setFormats] = useState(initialData?.formats || ["REELS", "CAROUSEL_ALBUM", "FEED"]);
 
   const FORMAT_OPTIONS = ["REELS", "CAROUSEL_ALBUM", "FEED", "IGTV", "STORY"];

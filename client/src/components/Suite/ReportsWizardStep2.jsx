@@ -4,7 +4,7 @@ import { Plus, X, Loader2, Check, LinkIcon } from "lucide-react";
 
 export default function ReportsWizardStep2({ initialData, posts, onSave }) {
   const [activeTab, setActiveTab] = useState("own");
-  const [selectedOwn, setSelectedOwn] = useState(initialData?.sources?.own?.map(p => p.id) || []);
+  const [selectedOwn, setSelectedOwn] = useState((initialData?.sources?.own || []).map(p => p.id));
   const [selectedExternal, setSelectedExternal] = useState(initialData?.sources?.external || []);
   const [selectedCampaigns, setSelectedCampaigns] = useState(initialData?.sources?.campaigns || []);
   const [externalUrl, setExternalUrl] = useState("");
