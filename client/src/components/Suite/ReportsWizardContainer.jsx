@@ -15,8 +15,8 @@ const STEPS = [
 ];
 
 export default function ReportsWizardContainer({ posts, onClose, onSuccess }) {
-  const [currentStep, setCurrentStep] = useState(1);
-  const [wizardData, setWizardData] = useState({ steps: {} });
+  const [currentStep, setCurrentStep] = useState(2); // Comienza en Paso 2
+  const [wizardData, setWizardData] = useState({ steps: { "1": { type: "completo" } } }); // Predefinir tipo
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
@@ -26,7 +26,8 @@ export default function ReportsWizardContainer({ posts, onClose, onSuccess }) {
         const data = await getWizard();
         setWizardData(data);
         if (data?.steps && Object.keys(data.steps).length > 0) {
-          setCurrentStep(Math.max(...Object.keys(data.steps).map(Number)) + 1);
+          const maxStep = Math.max(...Object.keys(data.steps).map(Number));
+          setCurrentStep(Math.min(maxStep + 1, 4)); // No pasar de paso 4
         }
       } catch (err) {
         console.error("Error cargando wizard:", err);
@@ -76,41 +77,6 @@ export default function ReportsWizardContainer({ posts, onClose, onSuccess }) {
 
   const stepData = wizardData.steps || {};
   const progress = (currentStep / STEPS.length) * 100;
-
-  // ---- PASO 1: Fullscreen simple ----
-  if (currentStep === 1) {
-    return (
-      <div className="min-h-screen bg-white p-8">
-        <button onClick={handleCancel} className="text-sm font-semibold text-slate-600 hover:text-slate-900 mb-8 flex items-center gap-1">
-          <ChevronLeft size={16} /> Volver a informes
-        </button>
-
-        <div className="max-w-3xl mx-auto">
-          <div className="mb-8">
-            <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">Paso 1 de 4</div>
-            <h1 className="text-3xl font-extrabold text-slate-900 mt-3 mb-2">¿Qué tipo de informe deseas crear?</h1>
-            <p className="text-slate-600">Elige cómo presentar tu análisis: completo y detallado o resumen ejecutivo en una página.</p>
-          </div>
-
-          <div className="mb-8 flex gap-1">
-            {STEPS.map((step, i) => (
-              <div
-                key={step.id}
-                className={`h-1 flex-1 rounded-full transition ${
-                  i + 1 <= currentStep ? "bg-accent" : "bg-slate-200"
-                }`}
-              />
-            ))}
-          </div>
-
-          <ReportsWizardStep1
-            onSelect={(type) => handleSaveStep("1", { type })}
-            initialType={stepData["1"]?.type}
-          />
-        </div>
-      </div>
-    );
-  }
 
   // ---- PASOS 2, 3, 4: Página con sidebar ----
   return (
