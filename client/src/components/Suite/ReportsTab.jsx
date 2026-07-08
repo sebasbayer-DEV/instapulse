@@ -72,6 +72,17 @@ export default function ReportsTab({ posts, profile, stats, isDemo, onCreateInvo
     descargas: reports?.length || 0,
   };
 
+  // ---- WIZARD VIEW ----
+  if (view === "wizard") {
+    return (
+      <ReportsWizardContainer
+        posts={posts || []}
+        onClose={handleWizardClose}
+        onSuccess={handleWizardSuccess}
+      />
+    );
+  }
+
   // ---- DETAIL VIEW ----
   if (view === "detail" && current) {
     return (
@@ -86,7 +97,7 @@ export default function ReportsTab({ posts, profile, stats, isDemo, onCreateInvo
     );
   }
 
-  // ---- LIST VIEW ----
+  // ---- LIST VIEW (DEFAULT) ----
   return (
     <>
       <div className="space-y-6">
@@ -207,17 +218,4 @@ export default function ReportsTab({ posts, profile, stats, isDemo, onCreateInvo
 
     </>
   );
-
-  // ---- WIZARD PAGE ----
-  if (view === "wizard") {
-    return (
-      <ReportsWizardContainer
-        posts={posts || []}
-        onClose={handleWizardClose}
-        onSuccess={handleWizardSuccess}
-      />
-    );
-  }
-
-  return null;
 }
