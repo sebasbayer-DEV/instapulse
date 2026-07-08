@@ -1,10 +1,10 @@
-// MODULO 1+2 — Pestaña "Reportes": lista, creador (seleccion de posts
-// propios + publicaciones externas + branding) y detalle con link
+// MODULO 1+2 — Pestaña "Reportes": lista, wizard multi-paso, y detalle con link
 // compartible + PDF. Recibe los posts ya cargados del dashboard.
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Trash2, Link2, Printer, FileText, Loader2, ArrowLeft, Receipt, Check, Upload, X } from "lucide-react";
-import { getReports, createReport, deleteReport, getBranding, saveBranding, addExternalPost } from "../../lib/suiteApi.js";
+import { getReports, deleteReport, getBranding, saveBranding } from "../../lib/suiteApi.js";
 import ReportView from "./ReportView.jsx";
+import ReportsWizardContainer from "./ReportsWizardContainer.jsx";
 import { fmtNum } from "../../lib/money.js";
 
 const FMT_LABEL = { REELS: "Reels", FEED: "Post", CAROUSEL_ALBUM: "Carrusel", IGTV: "Video", STORY: "Historia" };
@@ -168,20 +168,12 @@ function ExternalPostForm({ onAdd }) {
 }
 
 export default function ReportsTab({ posts, profile, stats, isDemo, onCreateInvoiceFromReport }) {
-  const [view, setView] = useState("list"); // list | create | detail
+  const [view, setView] = useState("list"); // list | detail
   const [reports, setReports] = useState(null);
   const [branding, setBranding] = useState(null);
   const [current, setCurrent] = useState(null);
   const [error, setError] = useState(null);
-  const [busy, setBusy] = useState(false);
-
-  // Creador
-  const [name, setName] = useState("");
-  const [clientName, setClientName] = useState("");
-  const [selected, setSelected] = useState(() => new Set());
-  const [externals, setExternals] = useState([]);
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
+  const [wizardOpen, setWizardOpen] = useState(false);
 
   useEffect(() => {
     if (isDemo) return;
@@ -202,35 +194,15 @@ export default function ReportsTab({ posts, profile, stats, isDemo, onCreateInvo
 
   if (isDemo) return <DemoNotice />;
 
-  const toggle = (id) => {
-    const next = new Set(selected);
-    next.has(id) ? next.delete(id) : next.add(id);
-    setSelected(next);
+  const handleWizardClose = () => {
+    setWizardOpen(false);
   };
 
-  const generate = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const chosen = (posts || []).filter((p) => selected.has(p.id)).map(toSnapshot);
-      const report = await createReport({
-        name,
-        clientName,
-        dateRange: from || to ? { from: from || null, to: to || null } : null,
-        posts: chosen,
-        externalPosts: externals,
-        accountSnapshot: { username: profile?.username, followersCount: profile?.followersCount },
-        accountAvg: { meanReach: stats?.meanReach || 0, avgER: stats?.avgEngagementRate || 0 },
-      });
-      setReports([report, ...(reports || [])]);
-      setCurrent(report);
-      setView("detail");
-      setName(""); setClientName(""); setSelected(new Set()); setExternals([]); setFrom(""); setTo("");
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setBusy(false);
-    }
+  const handleWizardSuccess = (report) => {
+    setReports([report, ...(reports || [])]);
+    setCurrent(report);
+    setView("detail");
+    setWizardOpen(false);
   };
 
   const remove = async (id) => {
@@ -250,8 +222,8 @@ export default function ReportsTab({ posts, profile, stats, isDemo, onCreateInvo
             <h2 className="text-lg font-extrabold text-slate-900">Reportes para clientes</h2>
             <p className="text-sm text-slate-600">Informes profesionales de campaña, listos para presentar a una marca.</p>
           </div>
-          <button onClick={() => setView("create")} className="flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-sm font-semibold text-white hover:bg-accent-dark">
-            <Plus size={15} /> Nuevo reporte
+          <button onClick={() => setWizardOpen(true)} className="flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-sm font-semibold text-white hover:bg-accent-dark">
+            <Plus size={15} /> Crear informe
           </button>
         </div>
         {error && <p className="text-sm text-quemada">⚠️ {error}</p>}
@@ -318,79 +290,54 @@ export default function ReportsTab({ posts, profile, stats, isDemo, onCreateInvo
     );
   }
 
-  // ---- Creador ----
+  // Wizard siempre disponible
   return (
-    <div className="space-y-4">
-      <button onClick={() => setView("list")} className="flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-700">
-        <ArrowLeft size={13} /> Volver a reportes
-      </button>
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="text-base font-extrabold text-slate-900">Nuevo reporte</h2>
-        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder='Nombre del reporte (ej. "Campaña Zapatos XYZ — Junio")' className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400" />
-          <input value={clientName} onChange={(e) => setClientName(e.target.value)} placeholder="Cliente / marca (opcional)" className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400" />
-        </div>
-
-        <div className="mt-4">{branding && <BrandingEditor branding={branding} onChange={setBranding} />}</div>
-
-        {/* Seleccion de publicaciones */}
-        <div className="mt-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
-              Publicaciones ({selected.size} seleccionadas)
-            </span>
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs" />
-              <span className="text-slate-400">a</span>
-              <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs" />
-              <button onClick={() => setSelected(new Set(visiblePosts.map((p) => p.id)))} className="font-semibold text-accent-light hover:underline">
-                Seleccionar visibles
-              </button>
-              <button onClick={() => setSelected(new Set())} className="font-semibold text-slate-500 hover:underline">Limpiar</button>
-            </div>
+    <>
+      {/* Vista "list" por default */}
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-extrabold text-slate-900">Reportes para clientes</h2>
+            <p className="text-sm text-slate-600">Informes profesionales de campaña, listos para presentar a una marca.</p>
           </div>
-          <div className="mt-2 grid max-h-96 grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3 lg:grid-cols-4">
-            {visiblePosts.map((p) => {
-              const on = selected.has(p.id);
-              return (
-                <button key={p.id} onClick={() => toggle(p.id)} className={`relative rounded-xl border-2 p-2.5 text-left transition ${on ? "border-accent bg-accent/5" : "border-slate-200 hover:border-slate-300"}`}>
-                  {on && <span className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-accent text-white"><Check size={12} /></span>}
-                  <div className="text-[10px] font-bold text-slate-500">{FMT_LABEL[p.mediaProductType] || "Post"} · {fmtDate(p.timestamp)}</div>
-                  <div className="mt-0.5 truncate text-xs text-slate-700">{p.caption || "(sin caption)"}</div>
-                  <div className="mt-1 text-[10px] text-slate-500">
-                    Alcance <b className="text-slate-800">{fmtNum(p.insights?.reach)}</b>
-                    {typeof p.engagementRate === "number" && <> · ER <b className="text-slate-800">{p.engagementRate}%</b></>}
+          <button onClick={() => setWizardOpen(true)} className="flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-sm font-semibold text-white hover:bg-accent-dark">
+            <Plus size={15} /> Crear informe
+          </button>
+        </div>
+        {error && <p className="text-sm text-quemada">⚠️ {error}</p>}
+        {reports === null ? (
+          <div className="flex justify-center py-10"><Loader2 size={22} className="animate-spin text-slate-400" /></div>
+        ) : reports.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-slate-300 p-10 text-center">
+            <FileText size={28} className="mx-auto text-slate-300" />
+            <p className="mt-2 text-sm font-semibold text-slate-600">Todavía no tenés reportes</p>
+            <p className="text-xs text-slate-500">Creá el primero: seleccioná publicaciones y generá un informe con tu marca.</p>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {reports.map((r) => (
+              <button key={r.id} onClick={() => { setCurrent(r); setView("detail"); }} className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-accent/40">
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-bold text-slate-900">{r.name}</div>
+                  <div className="text-xs text-slate-500">
+                    {r.clientName && `${r.clientName} · `}{(r.sources?.own?.length || 0) + (r.sources?.external?.length || 0)} publicaciones · {fmtNum(r.aggregates?.totalReach)} alcance · {fmtDate(r.createdAt)}
                   </div>
-                </button>
-              );
-            })}
-            {!visiblePosts.length && <p className="col-span-full py-6 text-center text-xs text-slate-400">No hay publicaciones en ese rango.</p>}
+                </div>
+                <FileText size={16} className="shrink-0 text-slate-400" />
+              </button>
+            ))}
           </div>
-        </div>
-
-        {/* Externas */}
-        <div className="mt-5 space-y-2">
-          {externals.map((p, i) => (
-            <div key={p.id || i} className="flex items-center justify-between rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-2 text-xs">
-              <span className="truncate text-slate-700">
-                <b>{p.type}</b>{p.accountName && ` de @${p.accountName}`} · {fmtNum(p.metrics.likes)} likes · <span className="text-alerta">métricas públicas</span>
-              </span>
-              <button onClick={() => setExternals(externals.filter((_, j) => j !== i))} className="ml-2 shrink-0 text-slate-400 hover:text-quemada"><X size={13} /></button>
-            </div>
-          ))}
-          <ExternalPostForm onAdd={(p) => setExternals([...externals, p])} />
-        </div>
-
-        {error && <p className="mt-3 text-sm text-quemada">⚠️ {error}</p>}
-        <button
-          onClick={generate}
-          disabled={busy || !name.trim() || (selected.size === 0 && externals.length === 0)}
-          className="mt-5 flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-white hover:bg-accent-dark disabled:opacity-40"
-        >
-          {busy ? <Loader2 size={15} className="animate-spin" /> : <FileText size={15} />}
-          {busy ? "Generando…" : "Generar reporte"}
-        </button>
+        )}
       </div>
-    </div>
+
+      {/* Wizard modal */}
+      {wizardOpen && (
+        <ReportsWizardContainer
+          posts={posts?.map(toSnapshot) || []}
+          onClose={handleWizardClose}
+          onSuccess={handleWizardSuccess}
+        />
+      )}
+    </>
   );
 }
