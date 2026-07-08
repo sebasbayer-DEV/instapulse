@@ -1,13 +1,17 @@
-// Wizard Paso 2: Selecciona orígenes (Mis publicaciones + Externos + Campañas)
+// Wizard Paso 2: Selecciona orígenes (Mis publicaciones + Externos + Meta Ads)
 import { useState } from "react";
-import { Plus, X, Loader2, Check } from "lucide-react";
+import { Plus, X, Loader2, Check, LinkIcon } from "lucide-react";
 
 export default function ReportsWizardStep2({ initialData, posts, onSave }) {
   const [activeTab, setActiveTab] = useState("own");
   const [selectedOwn, setSelectedOwn] = useState(initialData?.sources?.own?.map(p => p.id) || []);
   const [selectedExternal, setSelectedExternal] = useState(initialData?.sources?.external || []);
+  const [selectedCampaigns, setSelectedCampaigns] = useState(initialData?.sources?.campaigns || []);
   const [externalUrl, setExternalUrl] = useState("");
   const [addingExternal, setAddingExternal] = useState(false);
+  const [campaignLink, setCampaignLink] = useState("");
+  const [campaignManual, setCampaignManual] = useState({ reach: "", views: "", interactions: "" });
+  const [addingCampaign, setAddingCampaign] = useState(false);
   const [error, setError] = useState(null);
 
   const handleToggleOwn = (postId) => {
@@ -25,7 +29,6 @@ export default function ReportsWizardStep2({ initialData, posts, onSave }) {
     setAddingExternal(true);
     setError(null);
     try {
-      // Simulación: en la vida real llamaría a addExternalPost
       setSelectedExternal(prev => [...prev, { url: externalUrl, type: "post", accountName: "externo" }]);
       setExternalUrl("");
     } catch (err) {
@@ -35,19 +38,56 @@ export default function ReportsWizardStep2({ initialData, posts, onSave }) {
     }
   };
 
+  const handleAddCampaignLink = async () => {
+    if (!campaignLink.trim()) return;
+    setAddingCampaign(true);
+    setError(null);
+    try {
+      setSelectedCampaigns(prev => [...prev, { id: `campaign-${Date.now()}`, link: campaignLink, source: "link" }]);
+      setCampaignLink("");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setAddingCampaign(false);
+    }
+  };
+
+  const handleAddCampaignManual = () => {
+    if (!campaignManual.reach || !campaignManual.views || !campaignManual.interactions) {
+      setError("Completa todos los campos");
+      return;
+    }
+    setError(null);
+    setSelectedCampaigns(prev => [
+      ...prev,
+      {
+        id: `campaign-${Date.now()}`,
+        reach: Number(campaignManual.reach),
+        views: Number(campaignManual.views),
+        interactions: Number(campaignManual.interactions),
+        source: "manual"
+      }
+    ]);
+    setCampaignManual({ reach: "", views: "", interactions: "" });
+  };
+
+  const handleRemoveCampaign = (index) => {
+    setSelectedCampaigns(prev => prev.filter((_, i) => i !== index));
+  };
+
   const handleSave = () => {
     const ownPosts = (posts || []).filter(p => selectedOwn.includes(p.id));
     onSave({
       sources: {
         own: ownPosts,
         external: selectedExternal,
-        campaigns: []
+        campaigns: selectedCampaigns
       },
       accountSnapshot: { username: "tu_cuenta", followersCount: 0 }
     });
   };
 
-  const totalSelected = selectedOwn.length + selectedExternal.length;
+  const totalSelected = selectedOwn.length + selectedExternal.length + selectedCampaigns.length;
 
   return (
     <div className="space-y-4">
@@ -79,6 +119,17 @@ export default function ReportsWizardStep2({ initialData, posts, onSave }) {
           style={activeTab === "external" ? { borderColor: "#1e40af" } : {}}
         >
           🔗 Enlaces externos ({selectedExternal.length})
+        </button>
+        <button
+          onClick={() => setActiveTab("campaigns")}
+          className={`px-4 py-2 text-sm font-semibold transition ${
+            activeTab === "campaigns"
+              ? "border-b-2 text-accent"
+              : "text-slate-600 hover:text-slate-900"
+          }`}
+          style={activeTab === "campaigns" ? { borderColor: "#1e40af" } : {}}
+        >
+          📊 Campaña digital ({selectedCampaigns.length})
         </button>
       </div>
 
@@ -151,12 +202,108 @@ export default function ReportsWizardStep2({ initialData, posts, onSave }) {
             </div>
           </div>
         )}
+
+        {activeTab === "campaigns" && (
+          <div className="space-y-6">
+            {/* Opción 1: Pegar link */}
+            <div className="space-y-3 rounded-lg border border-slate-200 p-4 bg-slate-50">
+              <h4 className="text-sm font-bold text-slate-900">Opción 1: Pegar link de Meta Ads</h4>
+              <div className="flex gap-2">
+                <input
+                  value={campaignLink}
+                  onChange={e => setCampaignLink(e.target.value)}
+                  placeholder="https://ads.facebook.com/..."
+                  className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                />
+                <button
+                  onClick={handleAddCampaignLink}
+                  disabled={!campaignLink.trim() || addingCampaign}
+                  className="rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-white hover:bg-accent-dark disabled:opacity-40"
+                >
+                  {addingCampaign ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
+                </button>
+              </div>
+            </div>
+
+            {/* Opción 2: Agregar manual */}
+            <div className="space-y-3 rounded-lg border border-slate-200 p-4 bg-slate-50">
+              <h4 className="text-sm font-bold text-slate-900">Opción 2: Ingresar datos manualmente</h4>
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">Alcance</label>
+                  <input
+                    type="number"
+                    value={campaignManual.reach}
+                    onChange={e => setCampaignManual({ ...campaignManual, reach: e.target.value })}
+                    placeholder="ej: 5000"
+                    className="w-full mt-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">Views</label>
+                  <input
+                    type="number"
+                    value={campaignManual.views}
+                    onChange={e => setCampaignManual({ ...campaignManual, views: e.target.value })}
+                    placeholder="ej: 10000"
+                    className="w-full mt-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">Interacciones</label>
+                  <input
+                    type="number"
+                    value={campaignManual.interactions}
+                    onChange={e => setCampaignManual({ ...campaignManual, interactions: e.target.value })}
+                    placeholder="ej: 250"
+                    className="w-full mt-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+              {error && <p className="text-xs text-quemada">{error}</p>}
+              <button
+                onClick={handleAddCampaignManual}
+                className="w-full rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-white hover:bg-accent-dark"
+              >
+                <Plus size={14} className="inline mr-1" /> Agregar campaña
+              </button>
+            </div>
+
+            {/* Campañas agregadas */}
+            {selectedCampaigns.length > 0 && (
+              <div className="space-y-2">
+                <h4 className="text-sm font-bold text-slate-900">Campañas agregadas</h4>
+                {selectedCampaigns.map((camp, i) => (
+                  <div key={i} className="flex items-center justify-between rounded-lg border border-dashed border-slate-300 bg-slate-50 p-3">
+                    <div className="flex-1 min-w-0">
+                      {camp.source === "link" && (
+                        <>
+                          <p className="text-xs font-semibold text-slate-700">Link de Meta Ads</p>
+                          <p className="truncate text-[10px] text-slate-500">{camp.link}</p>
+                        </>
+                      )}
+                      {camp.source === "manual" && (
+                        <>
+                          <p className="text-xs font-semibold text-slate-700">Datos manuales</p>
+                          <p className="text-[10px] text-slate-500">Alcance: {camp.reach} | Views: {camp.views} | Int: {camp.interactions}</p>
+                        </>
+                      )}
+                    </div>
+                    <button onClick={() => handleRemoveCampaign(i)} className="ml-2 shrink-0 text-slate-400 hover:text-quemada">
+                      <X size={16} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Resumen */}
       <div className="rounded-lg bg-slate-50 p-3">
         <p className="text-xs font-semibold text-slate-600">
-          <strong>{totalSelected} elementos seleccionados</strong> ({selectedOwn.length} propios + {selectedExternal.length} externos)
+          <strong>{totalSelected} elementos seleccionados</strong> ({selectedOwn.length} propios + {selectedExternal.length} externos + {selectedCampaigns.length} campañas)
         </p>
       </div>
 
