@@ -20,9 +20,8 @@ export default function ReportsTab({ posts, profile, stats, isDemo, onCreateInvo
   const [reports, setReports] = useState(null);
   const [branding, setBranding] = useState(null);
   const [current, setCurrent] = useState(null);
-  const [view, setView] = useState("list"); // list | detail
+  const [view, setView] = useState("list"); // list | detail | wizard
   const [error, setError] = useState(null);
-  const [wizardOpen, setWizardOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [filterType, setFilterType] = useState("all");
   const [sortBy, setSortBy] = useState("recent");
@@ -39,12 +38,11 @@ export default function ReportsTab({ posts, profile, stats, isDemo, onCreateInvo
 
   if (isDemo) return <DemoNotice />;
 
-  const handleWizardClose = () => setWizardOpen(false);
+  const handleWizardClose = () => setView("list");
   const handleWizardSuccess = (report) => {
     setReports([report, ...(reports || [])]);
     setCurrent(report);
     setView("list");
-    setWizardOpen(false);
   };
 
   const remove = async (id) => {
@@ -99,12 +97,9 @@ export default function ReportsTab({ posts, profile, stats, isDemo, onCreateInvo
             <p className="mt-1 text-sm text-slate-600">Crea, gestiona y descarga todos tus análisis profesionales.</p>
           </div>
           <div className="relative">
-            <button onClick={() => setWizardOpen(true)} className="flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-white hover:bg-accent-dark">
+            <button onClick={() => setView("wizard")} className="flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-white hover:bg-accent-dark">
               <Plus size={16} /> Crear informe
-              <span className="text-xs opacity-75">▼</span>
             </button>
-            {/* Dropdown hint */}
-            <p className="mt-1 text-[10px] text-slate-500 text-right">Click para abrir wizard</p>
           </div>
         </div>
 
@@ -210,14 +205,19 @@ export default function ReportsTab({ posts, profile, stats, isDemo, onCreateInvo
         )}
       </div>
 
-      {/* Wizard Modal */}
-      {wizardOpen && (
-        <ReportsWizardContainer
-          posts={posts || []}
-          onClose={handleWizardClose}
-          onSuccess={handleWizardSuccess}
-        />
-      )}
     </>
   );
+
+  // ---- WIZARD PAGE ----
+  if (view === "wizard") {
+    return (
+      <ReportsWizardContainer
+        posts={posts || []}
+        onClose={handleWizardClose}
+        onSuccess={handleWizardSuccess}
+      />
+    );
+  }
+
+  return null;
 }
