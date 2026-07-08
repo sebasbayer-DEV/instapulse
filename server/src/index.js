@@ -33,7 +33,7 @@ import { getChatMessages, clearChat, sendChatMessage, extractPlanItem, completeP
 import { buildLoginUrl, exchangeCodeForToken, exchangeForLongLivedToken } from "./lib/meta-oauth.js";
 import { createState, consumeState } from "./lib/oauth-handoff.js";
 import { getBranding, setBranding } from "./lib/branding.js";
-import { getReports, getReport, createReport, updateReport, deleteReport } from "./lib/reports.js";
+import { getReports, getReport, createReport, updateReport, deleteReport, getOrCreateWizard, saveWizardStep, finishWizard, refreshReportMetrics } from "./lib/reports.js";
 import { fetchExternalPost, activeProvider } from "./services/externalPostProvider.js";
 import { getBillingProfile, setBillingProfile, getInvoices, createInvoice, updateInvoice, duplicateInvoice, deleteInvoice, billingTemplate } from "./lib/invoices.js";
 import { getProposals, createProposal, updateProposal, acceptProposal, deleteProposal, DEFAULT_INTRO } from "./lib/proposals.js";
@@ -1053,28 +1053,75 @@ app.put("/api/branding", requireIgAuth, (req, res) => {
 });
 
 // ---- MODULO 1: Reportes ----
-app.get("/api/reports", requireIgAuth, (req, res) => {
-  res.json({ ok: true, reports: getReports(req.ig.igUserId) });
+// ---- MODULO 1: Reportes (multi-origen + trazabilidad) ----
+
+// Wizard: obtener o crear
+app.get("/api/reports/wizard", requireIgAuth, (req, res) => {
+  const wizard = getOrCreateWizard(req.ig.igUserId);
+  res.json({ ok: true, wizard: wizard || { steps: {} } });
 });
-app.post("/api/reports", requireIgAuth, (req, res) => {
+
+// Wizard: guardar paso
+app.post("/api/reports/wizard/step/:step", requireIgAuth, (req, res) => {
+  const wizard = saveWizardStep(req.ig.igUserId, req.params.step, req.body || {});
+  res.json({ ok: true, wizard });
+});
+
+// Wizard: finalizar y crear reporte
+app.post("/api/reports/wizard/finish", requireIgAuth, (req, res) => {
   try {
-    const report = createReport(req.ig.igUserId, req.body || {}, req.body?.accountAvg || {});
-    console.log(`\n[/api/reports] Reporte creado: "${report.name}" (${report.posts.length} posts, ${report.externalPosts.length} externos).`);
+    const wizard = getOrCreateWizard(req.ig.igUserId);
+    if (!wizard || !wizard.steps) return sendError(res, { details: { status: 400, type: "reportes", message: "No hay datos en el wizard.", hint: "" } });
+
+    const payload = {
+      type: wizard.steps["1"]?.type || "completo",
+      name: wizard.steps["4"]?.name || "Informe sin nombre",
+      clientName: wizard.steps["4"]?.clientName || "",
+      dateRange: wizard.steps["3"]?.dateRange || null,
+      sources: wizard.steps["2"]?.sources || { own: [], external: [], campaigns: [] },
+      accountSnapshot: wizard.steps["2"]?.accountSnapshot || {},
+      accountAvg: req.body?.accountAvg || {},
+    };
+
+    const report = createReport(req.ig.igUserId, payload);
+    finishWizard(req.ig.igUserId);
+
+    console.log(`\n[/api/reports] Reporte ${payload.type} creado: "${report.name}" (${report.sources.own.length} propios, ${report.sources.external.length} externos).`);
     res.json({ ok: true, report });
   } catch (err) {
     sendError(res, { details: { status: err.status || 500, type: "reportes", message: err.message, hint: "" } });
   }
 });
+
+// Wizard: cancelar
+app.delete("/api/reports/wizard", requireIgAuth, (req, res) => {
+  finishWizard(req.ig.igUserId);
+  res.json({ ok: true, message: "Wizard cancelado" });
+});
+
+// CRUD clásico
+app.get("/api/reports", requireIgAuth, (req, res) => {
+  res.json({ ok: true, reports: getReports(req.ig.igUserId) });
+});
+
 app.get("/api/reports/:id", requireIgAuth, (req, res) => {
   const report = getReport(req.ig.igUserId, req.params.id);
   if (!report) return sendError(res, { details: { status: 404, type: "reportes", message: "Reporte no encontrado.", hint: "" } });
   res.json({ ok: true, report });
 });
+
 app.patch("/api/reports/:id", requireIgAuth, (req, res) => {
-  const report = updateReport(req.ig.igUserId, req.params.id, req.body || {}, req.body?.accountAvg || {});
+  const report = updateReport(req.ig.igUserId, req.params.id, req.body || {});
   if (!report) return sendError(res, { details: { status: 404, type: "reportes", message: "Reporte no encontrado.", hint: "" } });
   res.json({ ok: true, report });
 });
+
+app.post("/api/reports/:id/refresh", requireIgAuth, (req, res) => {
+  const report = refreshReportMetrics(req.ig.igUserId, req.params.id, req.body?.newMetrics || []);
+  if (!report) return sendError(res, { details: { status: 404, type: "reportes", message: "Reporte no encontrado.", hint: "" } });
+  res.json({ ok: true, report });
+});
+
 app.delete("/api/reports/:id", requireIgAuth, (req, res) => {
   res.json({ ok: true, reports: deleteReport(req.ig.igUserId, req.params.id) });
 });

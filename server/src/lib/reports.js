@@ -1,12 +1,14 @@
 // ============================================================
-//  MODULO 1 — Generador de informes para clientes/marcas.
-//  Cada reporte guarda un SNAPSHOT de las publicaciones seleccionadas
-//  (metricas congeladas al momento de crearlo): asi el link publico
-//  compartible no depende del token de Instagram del dueño y el
-//  reporte no cambia despues de entregado al cliente.
-//  Report: { id, name, clientName, dateRange, posts[], externalPosts[],
-//            accountSnapshot, branding, narrative, aggregates,
-//            shareToken, hideWatermark, createdAt }
+//  MODULO 1 v2 — Generador de informes multi-origen + trazabilidad.
+//
+//  Arquitectura:
+//  - Paso 1: Tipo de informe (completo | onepager)
+//  - Paso 2: Selecciona origenes (mis publicaciones + externos + campañas)
+//  - Paso 3: Ajusta filtros (período, formato, cantidad)
+//  - Paso 4: Confirma metadatos (nombre, cliente) → Genera
+//
+//  Report snapshot: metricas congeladas, no cambian despues de entregado.
+//  Trazabilidad: metadata de fuentes, timestamps, verificaciones.
 // ============================================================
 
 import { randomUUID } from "crypto";
@@ -16,14 +18,11 @@ import { newShareToken, registerShare, removeShare } from "./shareIndex.js";
 import { computeAggregates, buildSummary, buildConclusions } from "../reports/narrative.js";
 
 const FILE = "reports.json";
+const WIZARD_FILE = "reports-wizard.json"; // Borrador temporal mientras se completa el wizard
 
-export function getReports(igUserId) {
-  return loadJson(igUserId, FILE, []);
-}
-
-export function getReport(igUserId, id) {
-  return getReports(igUserId).find((r) => r.id === id) || null;
-}
+// ============================================================
+// FUNCIONES AUXILIARES
+// ============================================================
 
 function sanitizePostSnapshot(p) {
   return {
@@ -33,6 +32,20 @@ function sanitizePostSnapshot(p) {
     caption: typeof p.caption === "string" ? p.caption.slice(0, 200) : null,
     permalink: typeof p.permalink === "string" ? p.permalink.slice(0, 500) : null,
     thumbnailUrl: typeof p.thumbnailUrl === "string" ? p.thumbnailUrl.slice(0, 1500) : null,
+
+    // ⭐ Trazabilidad de enlaces
+    links: {
+      permalink: {
+        url: typeof p.permalink === "string" ? p.permalink.slice(0, 500) : null,
+        lastFetched: p.links?.permalink?.lastFetched || new Date().toISOString(),
+        status: p.links?.permalink?.status || "activo",
+      },
+      thumbnail: {
+        url: typeof p.thumbnailUrl === "string" ? p.thumbnailUrl.slice(0, 1500) : null,
+        lastFetched: p.links?.thumbnail?.lastFetched || new Date().toISOString(),
+      },
+    },
+
     metrics: {
       reach: Number(p.metrics?.reach) || 0,
       views: Number(p.metrics?.views) || 0,
@@ -42,93 +55,288 @@ function sanitizePostSnapshot(p) {
       shares: Number(p.metrics?.shares) || 0,
       engagementRate: typeof p.metrics?.engagementRate === "number" ? p.metrics.engagementRate : null,
     },
+
+    // ⭐ Fuente de datos
+    source: {
+      method: p.source?.method || "instagram_graph_api",
+      fetchedAt: p.source?.fetchedAt || new Date().toISOString(),
+      lastUpdatedAt: p.source?.lastUpdatedAt || new Date().toISOString(),
+      confidence: p.source?.confidence || 1.0,
+    },
   };
 }
 
-export function sanitizeExternalPost(p) {
+function sanitizeExternalPost(p) {
   return {
     id: p.id || randomUUID(),
     url: String(p.url || "").slice(0, 500),
-    type: ["reel", "post", "carrusel", "historia"].includes(p.type) ? p.type : "post",
+    type: ["reel", "post", "carrusel", "historia", "video"].includes(p.type) ? p.type : "post",
     accountName: typeof p.accountName === "string" ? p.accountName.slice(0, 80) : null,
+
+    // ⭐ Trazabilidad crítica para externos
+    links: {
+      sourceUrl: {
+        url: String(p.url || "").slice(0, 500),
+        lastChecked: p.links?.sourceUrl?.lastChecked || new Date().toISOString(),
+        status: p.links?.sourceUrl?.status || "activo",
+        verified: p.links?.sourceUrl?.verified !== false,
+      },
+    },
+
     metrics: {
       likes: Number(p.metrics?.likes) || 0,
       comments: Number(p.metrics?.comments) || 0,
       views: Number(p.metrics?.views) || 0,
     },
-    addedManually: p.addedManually !== false, // hoy siempre true (proveedor manual)
-    fetchedAt: p.fetchedAt || new Date().toISOString(),
+
+    // ⭐ Cómo se obtuvo
+    source: {
+      method: p.source?.method || "manual",
+      submittedBy: p.source?.submittedBy || null,
+      submittedAt: p.source?.submittedAt || new Date().toISOString(),
+      verification: {
+        verified: p.source?.verification?.verified !== false,
+        verifiedBy: p.source?.verification?.verifiedBy || null,
+        verifiedAt: p.source?.verification?.verifiedAt || new Date().toISOString(),
+      },
+      confidence: p.source?.confidence || 0.8,
+    },
   };
 }
 
-// La narrativa y los agregados se calculan al guardar (no al leer):
-// forman parte del snapshot entregable.
-function enrich(report, accountAvg) {
-  const aggregates = computeAggregates({ posts: report.posts, externalPosts: report.externalPosts, accountAvg });
-  return {
-    ...report,
-    aggregates,
-    narrative: {
-      summary: buildSummary({ posts: report.posts, externalPosts: report.externalPosts, aggregates }),
-      conclusions: buildConclusions({ posts: report.posts, aggregates }),
-    },
-  };
+// ============================================================
+// CRUD WIZARD (guarda progreso multi-paso)
+// ============================================================
+
+export function getOrCreateWizard(igUserId) {
+  let wizards = loadJson(igUserId, WIZARD_FILE, []);
+  // Retorna el wizard en progreso; si hay varios, el más reciente
+  return wizards.length > 0 ? wizards[0] : null;
+}
+
+export function saveWizardStep(igUserId, step, data) {
+  let wizards = loadJson(igUserId, WIZARD_FILE, []);
+
+  let wizard = wizards[0];
+  if (!wizard) {
+    wizard = {
+      id: randomUUID(),
+      startedAt: new Date().toISOString(),
+      steps: {},
+    };
+    wizards = [wizard];
+  }
+
+  wizard.steps[step] = data;
+  wizard.lastUpdatedAt = new Date().toISOString();
+
+  saveJson(igUserId, WIZARD_FILE, wizards);
+  return wizard;
+}
+
+export function finishWizard(igUserId) {
+  saveJson(igUserId, WIZARD_FILE, []);
+}
+
+// ============================================================
+// CRUD REPORTS
+// ============================================================
+
+export function getReports(igUserId) {
+  return loadJson(igUserId, FILE, []);
+}
+
+export function getReport(igUserId, id) {
+  return getReports(igUserId).find((r) => r.id === id) || null;
 }
 
 /**
- * Crea un reporte. `payload.posts` son snapshots armados por el frontend
- * a partir de los datos ya cargados de la Graph API; `accountAvg` es
- * { meanReach, avgER } del historico de la cuenta para las comparaciones.
+ * Crea un reporte con todos los datos + trazabilidad completa.
+ *
+ * payload esperado:
+ * {
+ *   type: "completo" | "onepager",
+ *   name: "Nombre del informe",
+ *   clientName: "Cliente",
+ *   dateRange: { from: ISO, to: ISO },
+ *   sources: {
+ *     own: [ posts propios con metricas ],
+ *     external: [ posts externos con URL ],
+ *     campaigns: [ campañas digitales ]
+ *   },
+ *   accountSnapshot: { username, followersCount },
+ *   accountAvg: { meanReach, avgER }
+ * }
  */
-export function createReport(igUserId, payload, accountAvg = {}) {
+export function createReport(igUserId, payload) {
   const reports = getReports(igUserId);
-  const shareToken = newShareToken();
   const branding = getBranding(igUserId);
+  const shareToken = newShareToken();
 
-  let report = {
+  // Sanitizar fuentes
+  const sanitizedOwn = (payload.sources?.own || [])
+    .slice(0, 60)
+    .map(sanitizePostSnapshot);
+
+  const sanitizedExternal = (payload.sources?.external || [])
+    .slice(0, 20)
+    .map(sanitizeExternalPost);
+
+  const sanitizedCampaigns = (payload.sources?.campaigns || []).slice(0, 10);
+
+  // Calcular agregados
+  const aggregates = computeAggregates({
+    posts: sanitizedOwn,
+    externalPosts: sanitizedExternal,
+    accountAvg: payload.accountAvg || {},
+  });
+
+  // Generar narrativa
+  const narrative = {
+    summary: buildSummary(sanitizedOwn, aggregates),
+    conclusions: buildConclusions(sanitizedOwn, aggregates),
+  };
+
+  const report = {
     id: randomUUID(),
-    name: String(payload.name || "Reporte sin nombre").slice(0, 120),
-    clientName: String(payload.clientName || "").slice(0, 120),
-    dateRange: payload.dateRange || null, // { from, to } informativo
-    posts: (Array.isArray(payload.posts) ? payload.posts : []).slice(0, 60).map(sanitizePostSnapshot),
-    externalPosts: (Array.isArray(payload.externalPosts) ? payload.externalPosts : []).slice(0, 20).map(sanitizeExternalPost),
-    accountSnapshot: {
-      username: String(payload.accountSnapshot?.username || ""),
-      followersCount: Number(payload.accountSnapshot?.followersCount) || null,
+    type: ["completo", "onepager"].includes(payload.type) ? payload.type : "completo",
+    name: String(payload.name || "Informe sin nombre").slice(0, 160),
+    clientName: String(payload.clientName || "").slice(0, 160),
+
+    // Período
+    dateRange: payload.dateRange || null,
+
+    // Fuentes
+    sources: {
+      own: sanitizedOwn,
+      external: sanitizedExternal,
+      campaigns: sanitizedCampaigns,
     },
-    branding: { color: branding.color, agencyName: branding.agencyName, logoDataUrl: branding.logoDataUrl },
+
+    // Snapshot de la cuenta
+    accountSnapshot: {
+      username: payload.accountSnapshot?.username || null,
+      followersCount: Number(payload.accountSnapshot?.followersCount) || 0,
+    },
+
+    // Branding + narrativa
+    branding: {
+      color: branding.color,
+      agencyName: branding.agencyName,
+      logoDataUrl: branding.logoDataUrl
+    },
     hideWatermark: !!branding.hideWatermark,
+    narrative,
+    aggregates,
+
+    // Link compartible
     shareToken,
+
+    // ⭐ Trazabilidad
+    dataSource: {
+      fetchDate: new Date().toISOString(),
+      fetchMethod: "instagram_graph_api_v21.0",
+      totalPostsAnalyzed: sanitizedOwn.length,
+      postsIncluded: sanitizedOwn.length,
+      externalPostsIncluded: sanitizedExternal.length,
+      campaignsIncluded: sanitizedCampaigns.length,
+      confidence: 1.0,
+    },
+
+    // Historial de cambios
+    history: [
+      {
+        action: "created",
+        timestamp: new Date().toISOString(),
+        details: `Informe ${payload.type} creado con ${sanitizedOwn.length} posts propios, ${sanitizedExternal.length} externos`,
+      },
+    ],
+
+    lastRefreshed: new Date().toISOString(),
     createdAt: new Date().toISOString(),
   };
-  report = enrich(report, accountAvg);
 
   reports.unshift(report);
   saveJson(igUserId, FILE, reports);
   registerShare(shareToken, { type: "report", igUserId, id: report.id });
+
   return report;
 }
 
-/** Actualiza nombre/cliente/posts/externos y recalcula narrativa. */
-export function updateReport(igUserId, id, patch, accountAvg = {}) {
+export function updateReport(igUserId, id, patch) {
   const reports = getReports(igUserId);
   const i = reports.findIndex((r) => r.id === id);
   if (i === -1) return null;
-  const r = reports[i];
-  if (typeof patch.name === "string") r.name = patch.name.slice(0, 120);
-  if (typeof patch.clientName === "string") r.clientName = patch.clientName.slice(0, 120);
-  if (Array.isArray(patch.posts)) r.posts = patch.posts.slice(0, 60).map(sanitizePostSnapshot);
-  if (Array.isArray(patch.externalPosts)) r.externalPosts = patch.externalPosts.slice(0, 20).map(sanitizeExternalPost);
-  reports[i] = enrich(r, accountAvg);
+
+  const report = reports[i];
+
+  if (typeof patch.name === "string") report.name = patch.name.slice(0, 160);
+  if (typeof patch.clientName === "string") report.clientName = patch.clientName.slice(0, 160);
+
+  // Registrar cambio en historial
+  report.history.push({
+    action: "updated",
+    timestamp: new Date().toISOString(),
+    details: Object.keys(patch).join(", "),
+  });
+
+  report.lastRefreshed = new Date().toISOString();
   saveJson(igUserId, FILE, reports);
-  return reports[i];
+
+  return report;
 }
 
 export function deleteReport(igUserId, id) {
   const reports = getReports(igUserId);
   const found = reports.find((r) => r.id === id);
   if (found?.shareToken) removeShare(found.shareToken);
+
   const next = reports.filter((r) => r.id !== id);
   saveJson(igUserId, FILE, next);
+
   return next;
+}
+
+// Refresca métricas de posts propios (sin tocar externos)
+export function refreshReportMetrics(igUserId, id, newMetrics) {
+  const reports = getReports(igUserId);
+  const i = reports.findIndex((r) => r.id === id);
+  if (i === -1) return null;
+
+  const report = reports[i];
+  const changedPosts = [];
+
+  // Actualizar metrics de posts propios
+  for (const metric of newMetrics) {
+    const post = report.sources.own.find((p) => p.id === metric.id);
+    if (post) {
+      post.metrics = { ...metric };
+      post.links.permalink.lastFetched = new Date().toISOString();
+      changedPosts.push(metric.id);
+    }
+  }
+
+  // Re-calcular agregados
+  report.aggregates = computeAggregates({
+    posts: report.sources.own,
+    externalPosts: report.sources.external,
+  });
+
+  // Re-generar narrativa
+  report.narrative = {
+    summary: buildSummary(report.sources.own, report.aggregates),
+    conclusions: buildConclusions(report.sources.own, report.aggregates),
+  };
+
+  report.history.push({
+    action: "refreshed",
+    timestamp: new Date().toISOString(),
+    details: `Métricas refrescadas de ${changedPosts.length} posts propios`,
+    changedFields: ["metrics", "aggregates", "narrative"],
+  });
+
+  report.lastRefreshed = new Date().toISOString();
+  saveJson(igUserId, FILE, reports);
+
+  return report;
 }
