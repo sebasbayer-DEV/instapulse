@@ -272,6 +272,15 @@ export async function verifyIgAccount(accessToken, igUserId) {
   if (!res.ok || !body.ok) throw new Error(body?.error?.message || "No se pudo verificar la cuenta.");
   return body.account;
 }
+
+// Token manual (testing/dev): resuelve el igUserId a partir del token.
+export async function findIgUserIdFromToken(accessToken) {
+  const res = await fetch("/api/find-ig-user-id", { headers: { "X-IG-Access-Token": accessToken } });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || !body.ok) throw new Error(body?.error?.message || "No se pudo resolver la cuenta. Verifica que el token sea válido (long-lived, 60+ días).");
+  return body;
+}
+
 // Login con Facebook (OAuth): Meta redirige el navegador a la raiz del
 // frontend con ?code&state (el Valid OAuth Redirect URI registrado en Meta
 // apunta ahi, no al backend). Este llamado termina el intercambio en el

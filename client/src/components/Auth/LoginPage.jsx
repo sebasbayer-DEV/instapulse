@@ -9,11 +9,11 @@ import {
   Aperture, Activity, Radar, FileText, FileSignature, Receipt, Calculator,
   Check, Plug, BarChart3, Send, User, Building2,
 } from "lucide-react";
-import { verifyIgAccount } from "../../lib/api.js";
+import { verifyIgAccount, findIgUserIdFromToken } from "../../lib/api.js";
 import { setStoredAuth } from "../../lib/auth.js";
 import logoIcon from "../../assets/icon-blue.png";
 
-const STEP = { HOME: "home", CHOOSE: "choose" };
+const STEP = { HOME: "home", CHOOSE: "choose", TOKEN: "token" };
 
 // lucide-react no incluye logos de marca (trademark); "f" generica.
 function FacebookGlyph({ size = 18 }) {
@@ -129,6 +129,74 @@ function FaqItem({ q, a }) {
 }
 
 // Ilustracion decorativa del dashboard para el hero (no son datos reales).
+// Form para pegar token manualmente (testing/dev).
+function TokenForm({ onVerify, loading, error, onBack }) {
+  const [token, setToken] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [localError, setLocalError] = useState(null);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!token.trim()) return;
+    setBusy(true);
+    setLocalError(null);
+    try {
+      // Resuelve el igUserId a partir del token.
+      const { pages } = await findIgUserIdFromToken(token.trim());
+      if (!pages || pages.length === 0) {
+        setLocalError("El token no tiene ninguna cuenta de Instagram vinculada.");
+        return;
+      }
+      // Si hay una sola cuenta, conecta directo; si hay varias, pide que elija.
+      if (pages.length === 1) {
+        await onVerify(token.trim(), pages[0].igUserId);
+      } else {
+        // En este caso, podrías mostrar otra pantalla de elección.
+        // Por ahora, usamos la primera.
+        await onVerify(token.trim(), pages[0].igUserId);
+      }
+    } catch (e) {
+      setLocalError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const displayError = localError || error;
+
+  return (
+    <form onSubmit={submit} className="mt-4 space-y-3">
+      <textarea
+        value={token}
+        onChange={(e) => setToken(e.target.value)}
+        placeholder="Pega aquí tu access token (long-lived, 60+ días)"
+        rows={4}
+        className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 font-mono text-xs"
+      />
+      <p className="text-[11px] text-slate-500">
+        💡 <b>¿Dónde conseguir el token?</b> Meta Developers → tu app → Instagram Graph API → Graph API Explorer → instrucciones en el tutorial (abajo del login).
+      </p>
+      {displayError && <p className="text-xs text-quemada">⚠️ {displayError}</p>}
+      <div className="flex gap-2">
+        <button
+          type="submit"
+          disabled={busy || !token.trim()}
+          className="flex-1 rounded-lg bg-accent px-4 py-2 text-sm font-bold text-white hover:bg-accent-dark disabled:opacity-40"
+        >
+          {busy ? "Verificando…" : "Conectar"}
+        </button>
+        <button
+          type="button"
+          onClick={onBack}
+          className="flex-1 rounded-lg border border-slate-300 px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50"
+        >
+          Volver
+        </button>
+      </div>
+    </form>
+  );
+}
+
 function DashboardPreview() {
   return (
     <div className="relative hidden lg:block">
@@ -232,6 +300,19 @@ export default function LoginPage({ onLogin, onDemo, oauthResult, oauthError }) 
     </a>
   );
 
+  // Form de token manual (para testing/desarrollo).
+  if (step === STEP.TOKEN) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-gradient-to-b from-slate-50 to-white px-4">
+        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-sm p-6">
+          <p className="text-base font-semibold text-slate-900">Conectar con token</p>
+          <p className="mt-1 text-xs text-slate-500">Para desarrollo/testing: pega tu access token de Instagram Graph API.</p>
+          <TokenForm onVerify={verify} loading={loading} error={error} onBack={() => { setStep(STEP.HOME); setError(null); }} />
+        </div>
+      </div>
+    );
+  }
+
   // Seleccion de cuenta (solo si el login resolvio varias paginas).
   if (step === STEP.CHOOSE) {
     return (
@@ -303,6 +384,12 @@ export default function LoginPage({ onLogin, onDemo, oauthResult, oauthError }) 
                 Ver demo
               </button>
             </div>
+            <button
+              onClick={() => setStep(STEP.TOKEN)}
+              className="mt-2 text-xs font-semibold text-slate-500 hover:text-slate-700"
+            >
+              ¿Tenés un token? Conecta aquí
+            </button>
             {error && <p className="mt-3 text-xs text-quemada">⚠️ {error}</p>}
           </div>
           <DashboardPreview />
