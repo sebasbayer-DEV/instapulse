@@ -206,44 +206,57 @@ export default function ReportsTab({ posts, profile, stats, isDemo, onCreateInvo
 
   const shareUrl = (r) => `${window.location.origin}/r/${r.id}/${r.shareToken}`;
 
-  // ---- Lista ----
+  // ---- Lista (siempre visible) ----
+  const listView = (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-extrabold text-slate-900">Reportes para clientes</h2>
+          <p className="text-sm text-slate-600">Informes profesionales de campaña, listos para presentar a una marca.</p>
+        </div>
+        <button onClick={() => setWizardOpen(true)} className="flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-sm font-semibold text-white hover:bg-accent-dark">
+          <Plus size={15} /> Crear informe
+        </button>
+      </div>
+      {error && <p className="text-sm text-quemada">⚠️ {error}</p>}
+      {reports === null ? (
+        <div className="flex justify-center py-10"><Loader2 size={22} className="animate-spin text-slate-400" /></div>
+      ) : reports.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-slate-300 p-10 text-center">
+          <FileText size={28} className="mx-auto text-slate-300" />
+          <p className="mt-2 text-sm font-semibold text-slate-600">Todavía no tenés reportes</p>
+          <p className="text-xs text-slate-500">Creá el primero: seleccioná publicaciones y generá un informe con tu marca.</p>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {reports.map((r) => (
+            <button key={r.id} onClick={() => { setCurrent(r); setView("detail"); }} className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-accent/40">
+              <div className="min-w-0">
+                <div className="truncate text-sm font-bold text-slate-900">{r.name}</div>
+                <div className="text-xs text-slate-500">
+                  {r.clientName && `${r.clientName} · `}{(r.sources?.own?.length || 0) + (r.sources?.external?.length || 0)} publicaciones · {fmtNum(r.aggregates?.totalReach)} alcance · {fmtDate(r.createdAt)}
+                </div>
+              </div>
+              <FileText size={16} className="shrink-0 text-slate-400" />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
   if (view === "list") {
     return (
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-extrabold text-slate-900">Reportes para clientes</h2>
-            <p className="text-sm text-slate-600">Informes profesionales de campaña, listos para presentar a una marca.</p>
-          </div>
-          <button onClick={() => setWizardOpen(true)} className="flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-sm font-semibold text-white hover:bg-accent-dark">
-            <Plus size={15} /> Crear informe
-          </button>
-        </div>
-        {error && <p className="text-sm text-quemada">⚠️ {error}</p>}
-        {reports === null ? (
-          <div className="flex justify-center py-10"><Loader2 size={22} className="animate-spin text-slate-400" /></div>
-        ) : reports.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 p-10 text-center">
-            <FileText size={28} className="mx-auto text-slate-300" />
-            <p className="mt-2 text-sm font-semibold text-slate-600">Todavía no tenés reportes</p>
-            <p className="text-xs text-slate-500">Creá el primero: seleccioná publicaciones y generá un informe con tu marca.</p>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {reports.map((r) => (
-              <button key={r.id} onClick={() => { setCurrent(r); setView("detail"); }} className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-accent/40">
-                <div className="min-w-0">
-                  <div className="truncate text-sm font-bold text-slate-900">{r.name}</div>
-                  <div className="text-xs text-slate-500">
-                    {r.clientName && `${r.clientName} · `}{(r.sources?.own?.length || 0) + (r.sources?.external?.length || 0)} publicaciones · {fmtNum(r.aggregates?.totalReach)} alcance · {fmtDate(r.createdAt)}
-                  </div>
-                </div>
-                <FileText size={16} className="shrink-0 text-slate-400" />
-              </button>
-            ))}
-          </div>
+      <>
+        {listView}
+        {wizardOpen && (
+          <ReportsWizardContainer
+            posts={posts?.map(toSnapshot) || []}
+            onClose={handleWizardClose}
+            onSuccess={handleWizardSuccess}
+          />
         )}
-      </div>
+      </>
     );
   }
 
@@ -283,54 +296,39 @@ export default function ReportsTab({ posts, profile, stats, isDemo, onCreateInvo
     );
   }
 
-  // Wizard siempre disponible
+  // Detail view
   return (
     <>
-      {/* Vista "list" por default */}
       <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-extrabold text-slate-900">Reportes para clientes</h2>
-            <p className="text-sm text-slate-600">Informes profesionales de campaña, listos para presentar a una marca.</p>
-          </div>
-          <button onClick={() => setWizardOpen(true)} className="flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-sm font-semibold text-white hover:bg-accent-dark">
-            <Plus size={15} /> Crear informe
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <button onClick={() => setView("list")} className="flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-700">
+            <ArrowLeft size={13} /> Volver a reportes
           </button>
-        </div>
-        {error && <p className="text-sm text-quemada">⚠️ {error}</p>}
-        {reports === null ? (
-          <div className="flex justify-center py-10"><Loader2 size={22} className="animate-spin text-slate-400" /></div>
-        ) : reports.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 p-10 text-center">
-            <FileText size={28} className="mx-auto text-slate-300" />
-            <p className="mt-2 text-sm font-semibold text-slate-600">Todavía no tenés reportes</p>
-            <p className="text-xs text-slate-500">Creá el primero: seleccioná publicaciones y generá un informe con tu marca.</p>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {reports.map((r) => (
-              <button key={r.id} onClick={() => { setCurrent(r); setView("detail"); }} className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-accent/40">
-                <div className="min-w-0">
-                  <div className="truncate text-sm font-bold text-slate-900">{r.name}</div>
-                  <div className="text-xs text-slate-500">
-                    {r.clientName && `${r.clientName} · `}{(r.sources?.own?.length || 0) + (r.sources?.external?.length || 0)} publicaciones · {fmtNum(r.aggregates?.totalReach)} alcance · {fmtDate(r.createdAt)}
-                  </div>
-                </div>
-                <FileText size={16} className="shrink-0 text-slate-400" />
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => { navigator.clipboard?.writeText(shareUrl(current)); }}
+              className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
+              title="Copiar el link compartible del reporte"
+            >
+              <Link2 size={13} /> Copiar link
+            </button>
+            <button onClick={() => window.open(`${shareUrl(current)}?print=1`, "_blank")} className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50">
+              <Printer size={13} /> Descargar PDF
+            </button>
+            {onCreateInvoiceFromReport && (
+              <button onClick={() => onCreateInvoiceFromReport(current)} className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white hover:bg-accent-dark">
+                <Receipt size={13} /> Generar cuenta de cobro
               </button>
-            ))}
+            )}
+            <button onClick={() => remove(current.id)} className="flex items-center gap-1 rounded-lg border border-quemada/30 px-3 py-1.5 text-xs font-semibold text-quemada hover:bg-quemada/10">
+              <Trash2 size={13} /> Eliminar
+            </button>
           </div>
-        )}
+        </div>
+        <div className="rounded-2xl bg-slate-100 p-3 sm:p-6">
+          <ReportView report={current} />
+        </div>
       </div>
-
-      {/* Wizard modal */}
-      {wizardOpen && (
-        <ReportsWizardContainer
-          posts={posts?.map(toSnapshot) || []}
-          onClose={handleWizardClose}
-          onSuccess={handleWizardSuccess}
-        />
-      )}
     </>
   );
 }
