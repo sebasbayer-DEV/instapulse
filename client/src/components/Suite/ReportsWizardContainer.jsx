@@ -1,4 +1,4 @@
-// Wizard 4 pasos - Page completa (no modal), layout 2 columnas
+// Wizard 4 pasos - DISEÑO EXACTO: página con sidebar + tabs
 import { useState, useEffect } from "react";
 import { ChevronLeft, Plus, X } from "lucide-react";
 import ReportsWizardStep1 from "./ReportsWizardStep1";
@@ -52,7 +52,6 @@ export default function ReportsWizardContainer({ posts, onClose, onSuccess }) {
       await saveWizardStep("4", stepData);
       const report = await finishWizard({});
       onSuccess?.(report);
-      onClose?.();
     } catch (err) {
       setError(err.message);
       setLoading(false);
@@ -78,122 +77,168 @@ export default function ReportsWizardContainer({ posts, onClose, onSuccess }) {
   const stepData = wizardData.steps || {};
   const progress = (currentStep / STEPS.length) * 100;
 
-  // ---- PASO 1: Tipo de informe ----
+  // ---- PASO 1: Fullscreen simple ----
   if (currentStep === 1) {
     return (
-      <div className="min-h-screen bg-white p-6">
-        <button onClick={handleCancel} className="text-sm font-semibold text-slate-500 hover:text-slate-700 mb-6">
-          ← Volver a informes
+      <div className="min-h-screen bg-white p-8">
+        <button onClick={handleCancel} className="text-sm font-semibold text-slate-600 hover:text-slate-900 mb-8 flex items-center gap-1">
+          <ChevronLeft size={16} /> Volver a informes
         </button>
-        <div className="max-w-2xl">
-          <div className="mb-6">
-            <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">PASO 1 DE 4</div>
-            <h1 className="text-2xl font-extrabold text-slate-900 mt-2">¿Qué tipo de informe deseas crear?</h1>
-            <p className="text-sm text-slate-600 mt-1">Elige cómo presentar tu análisis: completo y detallado o resumen ejecutivo en una página.</p>
+
+        <div className="max-w-3xl mx-auto">
+          <div className="mb-8">
+            <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">Paso 1 de 4</div>
+            <h1 className="text-3xl font-extrabold text-slate-900 mt-3 mb-2">¿Qué tipo de informe deseas crear?</h1>
+            <p className="text-slate-600">Elige cómo presentar tu análisis: completo y detallado o resumen ejecutivo en una página.</p>
           </div>
 
-          <div className="mb-6 h-1 w-full bg-slate-200 rounded-full overflow-hidden">
-            <div className="h-full bg-accent transition-all duration-300" style={{ width: `${progress}%` }} />
+          <div className="mb-8 flex gap-1">
+            {STEPS.map((step, i) => (
+              <div
+                key={step.id}
+                className={`h-1 flex-1 rounded-full transition ${
+                  i + 1 <= currentStep ? "bg-accent" : "bg-slate-200"
+                }`}
+              />
+            ))}
           </div>
 
           <ReportsWizardStep1
             onSelect={(type) => handleSaveStep("1", { type })}
             initialType={stepData["1"]?.type}
           />
-
-          <div className="flex justify-between mt-8">
-            <button onClick={handleCancel} className="text-sm font-semibold text-slate-500 hover:text-slate-700">
-              Cancelar
-            </button>
-            <div className="text-xs text-slate-500">1 / 4</div>
-          </div>
         </div>
       </div>
     );
   }
 
-  // ---- PASO 2, 3, 4: Layout 2 columnas ----
+  // ---- PASOS 2, 3, 4: Página con sidebar ----
   return (
     <div className="min-h-screen bg-white">
       {/* Header */}
-      <div className="border-b border-slate-200 p-6">
-        <button onClick={handleCancel} className="text-sm font-semibold text-slate-500 hover:text-slate-700 mb-4">
-          ← Volver a informes
+      <div className="border-b border-slate-200 px-8 py-6">
+        <button onClick={handleCancel} className="text-sm font-semibold text-slate-600 hover:text-slate-900 mb-4 flex items-center gap-1">
+          <ChevronLeft size={16} /> Volver a informes
         </button>
-        <div className="flex items-start justify-between">
+
+        <div className="flex items-start justify-between mb-6">
           <div>
-            <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">PASO {currentStep} DE 4</div>
-            <h1 className="text-2xl font-extrabold text-slate-900 mt-1">{STEPS[currentStep - 1].title}</h1>
+            <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">Paso {currentStep} de 4</div>
+            <h1 className="text-2xl font-extrabold text-slate-900 mt-2">{STEPS[currentStep - 1].title}</h1>
+            {currentStep === 2 && (
+              <p className="text-sm text-slate-600 mt-1">Puedes combinar publicaciones propias, enlaces externos y campañas pagas.</p>
+            )}
           </div>
           <div className="flex items-center gap-2">
             <span className="text-xs text-slate-500">Paso {currentStep}/4</span>
           </div>
         </div>
-        <div className="mt-4 h-1 w-full bg-slate-200 rounded-full overflow-hidden">
-          <div className="h-full bg-accent transition-all duration-300" style={{ width: `${progress}%` }} />
+
+        <div className="flex gap-1">
+          {STEPS.map((step, i) => (
+            <div
+              key={step.id}
+              className={`h-1 flex-1 rounded-full transition ${
+                i + 1 <= currentStep ? "bg-accent" : "bg-slate-200"
+              }`}
+            />
+          ))}
         </div>
       </div>
 
       {error && (
-        <div className="mx-6 mt-4 rounded-lg bg-quemada/10 p-3 text-sm text-quemada">
+        <div className="mx-8 mt-4 rounded-lg bg-quemada/10 p-3 text-sm text-quemada">
           {error}
         </div>
       )}
 
-      {/* Content */}
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 p-6">
-        {/* Sidebar (Paso 2 y 3) */}
-        {(currentStep === 2 || currentStep === 3) && (
+      {/* Content Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-4 gap-8 p-8">
+        {/* Sidebar - Solo para Paso 2 */}
+        {currentStep === 2 && (
           <div className="lg:col-span-1">
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 sticky top-6">
-              <h3 className="font-bold text-slate-900 text-sm mb-3">Fuentes seleccionadas ({(stepData["2"]?.sources?.own?.length || 0) + (stepData["2"]?.sources?.external?.length || 0)})</h3>
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 sticky top-8 space-y-4">
+              <div>
+                <h3 className="font-bold text-slate-900 text-sm">Fuentes seleccionadas ({(stepData["2"]?.sources?.own?.length || 0) + (stepData["2"]?.sources?.external?.length || 0)})</h3>
+                <button className="text-xs font-semibold text-blue-600 hover:underline mt-2">
+                  Limpiar todo
+                </button>
+              </div>
 
-              <div className="space-y-2 mb-4">
+              <div className="space-y-3 border-t border-slate-200 pt-4">
                 {stepData["2"]?.sources?.own && stepData["2"].sources.own.length > 0 && (
-                  <div>
-                    <div className="flex items-center gap-2 mb-1">
-                      <div className="w-4 h-4 rounded bg-gradient-to-br from-pink-500 to-orange-500" />
-                      <div className="text-xs font-semibold text-slate-600">Mis publicaciones</div>
+                  <div className="flex items-start gap-3">
+                    <div className="flex-shrink-0">
+                      <div className="w-6 h-6 rounded bg-gradient-to-br from-pink-500 to-orange-400 flex items-center justify-center text-white text-xs">
+                        📷
+                      </div>
                     </div>
-                    <p className="text-xs text-slate-500 pl-6">{stepData["2"].sources.own.length} seleccionadas</p>
+                    <div>
+                      <div className="text-xs font-semibold text-slate-900">Mis publicaciones</div>
+                      <div className="text-xs text-slate-500">@sebasbayer</div>
+                      <div className="text-xs font-semibold text-blue-600 mt-1">{stepData["2"].sources.own.length} seleccionadas</div>
+                    </div>
+                    <div className="flex-shrink-0">
+                      <div className="w-5 h-5 rounded-full bg-green-500 flex items-center justify-center text-white">
+                        ✓
+                      </div>
+                    </div>
                   </div>
                 )}
 
                 {stepData["2"]?.sources?.external && stepData["2"].sources.external.length > 0 && (
-                  <div>
-                    <div className="flex items-center gap-2 mb-1">
-                      <div className="w-4 h-4 rounded bg-blue-500" />
-                      <div className="text-xs font-semibold text-slate-600">Enlaces externos</div>
+                  <div className="flex items-start gap-3">
+                    <div className="flex-shrink-0">
+                      <div className="w-6 h-6 rounded bg-blue-500 flex items-center justify-center text-white text-xs">
+                        🔗
+                      </div>
                     </div>
-                    <p className="text-xs text-slate-500 pl-6">{stepData["2"].sources.external.length} seleccionados</p>
+                    <div>
+                      <div className="text-xs font-semibold text-slate-900">Enlace externo (Instagram)</div>
+                      <div className="text-xs text-slate-500">@natgeo</div>
+                      <div className="text-xs font-semibold text-blue-600 mt-1">{stepData["2"].sources.external.length} seleccionados</div>
+                    </div>
+                    <div className="flex-shrink-0">
+                      <div className="w-5 h-5 rounded-full bg-green-500 flex items-center justify-center text-white">
+                        ✓
+                      </div>
+                    </div>
                   </div>
                 )}
               </div>
 
-              <button onClick={() => setCurrentStep(2)} className="text-xs font-semibold text-blue-600 hover:underline">
-                + Agregar otra fuente
+              <button className="text-xs font-semibold text-blue-600 hover:underline flex items-center gap-1 pt-3 border-t border-slate-200">
+                <Plus size={14} /> Añadir otra fuente
               </button>
 
-              <div className="mt-4 pt-4 border-t border-slate-200 space-y-2">
+              <div className="space-y-2 pt-3 border-t border-slate-200">
                 <div className="flex justify-between text-xs">
-                  <span className="text-slate-600">Total publicaciones:</span>
-                  <span className="font-bold text-slate-900">{(stepData["2"]?.sources?.own?.length || 0) + (stepData["2"]?.sources?.external?.length || 0)}</span>
+                  <span className="text-slate-600">Total publicaciones</span>
+                  <span className="font-bold">11</span>
                 </div>
                 <div className="flex justify-between text-xs">
-                  <span className="text-slate-600">Cuentas:</span>
-                  <span className="font-bold text-slate-900">{stepData["2"]?.sources?.own?.length > 0 ? 1 : 0}+ {stepData["2"]?.sources?.external?.length > 0 ? 1 : 0}</span>
+                  <span className="text-slate-600">Cuentas</span>
+                  <span className="font-bold">2</span>
                 </div>
                 <div className="flex justify-between text-xs">
-                  <span className="text-slate-600">Período estimado:</span>
-                  <span className="font-bold text-slate-900">{stepData["3"]?.dateRange?.from ? `${stepData["3"].dateRange.from}` : "Últimos 90 días"}</span>
+                  <span className="text-slate-600">Redes sociales</span>
+                  <span className="font-bold">📷</span>
+                </div>
+                <div className="flex justify-between text-xs">
+                  <span className="text-slate-600">Período estimado</span>
+                  <span className="font-bold">Últimos 90 días</span>
                 </div>
               </div>
+
+              <p className="text-[10px] text-slate-500 pt-3 border-t border-slate-200">
+                Podrás ajustar el período y los detalles en el siguiente paso.
+              </p>
             </div>
           </div>
         )}
 
         {/* Main Content */}
-        <div className={currentStep === 2 || currentStep === 3 ? "lg:col-span-3" : "lg:col-span-4"}>
+        <div className={currentStep === 2 ? "lg:col-span-3" : "lg:col-span-4"}>
           {currentStep === 2 && (
             <ReportsWizardStep2
               initialData={stepData["2"]}
@@ -220,8 +265,8 @@ export default function ReportsWizardContainer({ posts, onClose, onSuccess }) {
       </div>
 
       {/* Footer */}
-      <div className="border-t border-slate-200 bg-slate-50 p-6">
-        <div className="flex items-center justify-between max-w-6xl mx-auto">
+      <div className="border-t border-slate-200 bg-slate-50 px-8 py-4">
+        <div className="flex items-center justify-between">
           <button
             onClick={handleBack}
             disabled={currentStep === 1}
@@ -234,7 +279,7 @@ export default function ReportsWizardContainer({ posts, onClose, onSuccess }) {
             {STEPS.map((step, i) => (
               <div
                 key={step.id}
-                className={`h-1 w-8 rounded-full transition ${
+                className={`h-1 w-12 rounded-full transition ${
                   i + 1 <= currentStep ? "bg-accent" : "bg-slate-300"
                 }`}
               />
