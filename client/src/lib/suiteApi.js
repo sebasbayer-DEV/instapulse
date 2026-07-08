@@ -15,10 +15,40 @@ export const saveBranding = async (patch) =>
 
 // ---- Reportes ----
 export const getReports = async () => (await json(await apiFetch("/api/reports"), "No se pudieron cargar los reportes.")).reports;
-export const createReport = async (payload) =>
-  (await json(await apiFetch("/api/reports", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }), "No se pudo crear el reporte.")).report;
 export const deleteReport = async (id) =>
   (await json(await apiFetch(`/api/reports/${id}`, { method: "DELETE" }), "No se pudo eliminar el reporte.")).reports;
+
+// Wizard (multi-paso para crear reporte)
+export const getWizard = async () => {
+  const res = await apiFetch("/api/reports/wizard");
+  return (await res.json()).wizard || { steps: {} };
+};
+export const saveWizardStep = async (step, data) =>
+  (await json(await apiFetch(`/api/reports/wizard/step/${step}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) }), "No se pudo guardar el paso.")).wizard;
+export const finishWizard = async (accountAvg) =>
+  (await json(await apiFetch("/api/reports/wizard/finish", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accountAvg }) }), "No se pudo crear el reporte.")).report;
+export const cancelWizard = async () =>
+  (await json(await apiFetch("/api/reports/wizard", { method: "DELETE" }), "No se pudo cancelar.")).message;
+
+// Compat: crear reporte directamente (sin wizard, para la vieja ReportsTab)
+export const createReport = async (payload) => {
+  // Completa automáticamente el wizard con todos los datos
+  await saveWizardStep("1", { type: payload.type || "completo" });
+  await saveWizardStep("2", {
+    sources: {
+      own: payload.posts || [],
+      external: payload.externalPosts || [],
+      campaigns: []
+    },
+    accountSnapshot: payload.accountSnapshot || {}
+  });
+  await saveWizardStep("3", { dateRange: payload.dateRange || null });
+  await saveWizardStep("4", {
+    name: payload.name,
+    clientName: payload.clientName
+  });
+  return finishWizard(payload.accountAvg);
+};
 
 // ---- Publicaciones externas ----
 export const addExternalPost = async (input) =>
