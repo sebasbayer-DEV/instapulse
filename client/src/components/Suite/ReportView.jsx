@@ -19,11 +19,12 @@ function MetricBox({ label, value, note }) {
 export default function ReportView({ report }) {
   const color = report.branding?.color || "#1e40af";
   const agg = report.aggregates || {};
-  const posts = [...(report.posts || [])].sort((a, b) => (b.metrics?.reach || 0) - (a.metrics?.reach || 0));
-  const externals = report.externalPosts || [];
+  const ownPosts = report.sources?.own || [];
+  const externals = report.sources?.external || [];
+  const posts = [...ownPosts].sort((a, b) => (b.metrics?.reach || 0) - (a.metrics?.reach || 0));
 
   // Datos de graficos (a partir del snapshot).
-  const chronological = [...(report.posts || [])].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+  const chronological = [...ownPosts].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
   const evolution = chronological.map((p, i) => ({
     name: p.timestamp ? new Date(p.timestamp).toLocaleDateString("es-CO", { day: "2-digit", month: "2-digit" }) : `#${i + 1}`,
     alcance: p.metrics?.reach || 0,

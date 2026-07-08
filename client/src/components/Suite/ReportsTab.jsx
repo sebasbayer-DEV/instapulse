@@ -242,7 +242,7 @@ export default function ReportsTab({ posts, profile, stats, isDemo, onCreateInvo
                 <div className="min-w-0">
                   <div className="truncate text-sm font-bold text-slate-900">{r.name}</div>
                   <div className="text-xs text-slate-500">
-                    {r.clientName && `${r.clientName} · `}{r.posts.length + r.externalPosts.length} publicaciones · {fmtNum(r.aggregates?.totalReach)} alcance · {fmtDate(r.createdAt)}
+                    {r.clientName && `${r.clientName} · `}{(r.sources?.own?.length || 0) + (r.sources?.external?.length || 0)} publicaciones · {fmtNum(r.aggregates?.totalReach)} alcance · {fmtDate(r.createdAt)}
                   </div>
                 </div>
                 <FileText size={16} className="shrink-0 text-slate-400" />
