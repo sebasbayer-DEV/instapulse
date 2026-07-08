@@ -16,7 +16,7 @@ const STEPS = [
 
 export default function ReportsWizardContainer({ posts, onClose, onSuccess }) {
   const [currentStep, setCurrentStep] = useState(2); // Comienza en Paso 2
-  const [wizardData, setWizardData] = useState({ steps: { "1": { type: "completo" } } }); // Predefinir tipo
+  const [wizardData, setWizardData] = useState({ steps: {} });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
