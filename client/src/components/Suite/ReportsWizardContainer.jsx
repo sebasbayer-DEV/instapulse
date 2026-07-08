@@ -132,7 +132,7 @@ export default function ReportsWizardContainer({ posts, onClose, onSuccess }) {
               </div>
 
               <div className="space-y-3 border-t border-slate-200 pt-4">
-                {stepData["2"]?.sources?.own && stepData["2"].sources.own.length > 0 && (
+                {stepData["2"]?.sources?.own && stepData["2"]?.sources?.own?.length > 0 && (
                   <div className="flex items-start gap-3">
                     <div className="flex-shrink-0">
                       <div className="w-6 h-6 rounded bg-gradient-to-br from-pink-500 to-orange-400 flex items-center justify-center text-white text-xs">
@@ -142,7 +142,7 @@ export default function ReportsWizardContainer({ posts, onClose, onSuccess }) {
                     <div>
                       <div className="text-xs font-semibold text-slate-900">Mis publicaciones</div>
                       <div className="text-xs text-slate-500">@sebasbayer</div>
-                      <div className="text-xs font-semibold text-blue-600 mt-1">{stepData["2"].sources.own.length} seleccionadas</div>
+                      <div className="text-xs font-semibold text-blue-600 mt-1">{stepData["2"]?.sources?.own?.length || 0} seleccionadas</div>
                     </div>
                     <div className="flex-shrink-0">
                       <div className="w-5 h-5 rounded-full bg-green-500 flex items-center justify-center text-white">
@@ -152,7 +152,7 @@ export default function ReportsWizardContainer({ posts, onClose, onSuccess }) {
                   </div>
                 )}
 
-                {stepData["2"]?.sources?.external && stepData["2"].sources.external.length > 0 && (
+                {stepData["2"]?.sources?.external && stepData["2"]?.sources?.external?.length > 0 && (
                   <div className="flex items-start gap-3">
                     <div className="flex-shrink-0">
                       <div className="w-6 h-6 rounded bg-blue-500 flex items-center justify-center text-white text-xs">
@@ -162,7 +162,7 @@ export default function ReportsWizardContainer({ posts, onClose, onSuccess }) {
                     <div>
                       <div className="text-xs font-semibold text-slate-900">Enlace externo (Instagram)</div>
                       <div className="text-xs text-slate-500">@natgeo</div>
-                      <div className="text-xs font-semibold text-blue-600 mt-1">{stepData["2"].sources.external.length} seleccionados</div>
+                      <div className="text-xs font-semibold text-blue-600 mt-1">{stepData["2"]?.sources?.external?.length || 0} seleccionados</div>
                     </div>
                     <div className="flex-shrink-0">
                       <div className="w-5 h-5 rounded-full bg-green-500 flex items-center justify-center text-white">
