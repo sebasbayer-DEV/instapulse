@@ -16,6 +16,7 @@ import { loadJson, saveJson } from "./jsonStore.js";
 import { getBranding } from "./branding.js";
 import { newShareToken, registerShare, removeShare } from "./shareIndex.js";
 import { computeAggregates, buildSummary, buildConclusions } from "../reports/narrative.js";
+import { fetchExternalPost, activeProvider } from "../services/externalPostProvider.js";
 
 const FILE = "reports.json";
 const WIZARD_FILE = "reports-wizard.json"; // Borrador temporal mientras se completa el wizard
@@ -297,14 +298,18 @@ export function deleteReport(igUserId, id) {
   return next;
 }
 
-// Refresca métricas de posts propios (sin tocar externos)
-export function refreshReportMetrics(igUserId, id, newMetrics) {
+// Refresca métricas: posts propios con los datos que manda el frontend,
+// y posts externos re-consultando el proveedor activo (solo funciona en
+// automático con un proveedor de scraping como Apify; con el proveedor
+// manual las métricas tipeadas se conservan).
+export async function refreshReportMetrics(igUserId, id, newMetrics) {
   const reports = getReports(igUserId);
   const i = reports.findIndex((r) => r.id === id);
   if (i === -1) return null;
 
   const report = reports[i];
   const changedPosts = [];
+  let externalsRefreshed = 0;
 
   // Actualizar metrics de posts propios
   for (const metric of newMetrics) {
@@ -315,6 +320,24 @@ export function refreshReportMetrics(igUserId, id, newMetrics) {
       if (post.links?.permalink) post.links.permalink.lastFetched = new Date().toISOString();
       if (post.source) post.source.lastUpdatedAt = new Date().toISOString();
       changedPosts.push(metric.id);
+    }
+  }
+
+  // Re-consultar publicaciones externas con el proveedor activo
+  if (activeProvider !== "manual") {
+    for (const ext of report.sources.external || []) {
+      try {
+        const fresh = await fetchExternalPost({ url: ext.url });
+        ext.metrics = fresh.metrics;
+        if (ext.links?.sourceUrl) {
+          ext.links.sourceUrl.lastChecked = new Date().toISOString();
+          ext.links.sourceUrl.status = "activo";
+        }
+        externalsRefreshed++;
+      } catch {
+        // El enlace no se pudo re-verificar: conserva las métricas previas
+        if (ext.links?.sourceUrl) ext.links.sourceUrl.status = "no_verificable";
+      }
     }
   }
 
@@ -333,7 +356,11 @@ export function refreshReportMetrics(igUserId, id, newMetrics) {
   report.history.push({
     action: "refreshed",
     timestamp: new Date().toISOString(),
-    details: `Métricas refrescadas de ${changedPosts.length} posts propios`,
+    details:
+      `Métricas refrescadas de ${changedPosts.length} posts propios` +
+      (externalsRefreshed > 0
+        ? ` y ${externalsRefreshed} publicaciones externas re-verificadas (proveedor: ${activeProvider})`
+        : (report.sources.external?.length ? " (externos sin re-verificar: proveedor manual)" : "")),
     changedFields: ["metrics", "aggregates", "narrative"],
   });
 

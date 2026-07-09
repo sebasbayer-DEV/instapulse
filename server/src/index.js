@@ -1116,10 +1116,14 @@ app.patch("/api/reports/:id", requireIgAuth, (req, res) => {
   res.json({ ok: true, report });
 });
 
-app.post("/api/reports/:id/refresh", requireIgAuth, (req, res) => {
-  const report = refreshReportMetrics(req.ig.igUserId, req.params.id, req.body?.newMetrics || []);
-  if (!report) return sendError(res, { details: { status: 404, type: "reportes", message: "Reporte no encontrado.", hint: "" } });
-  res.json({ ok: true, report });
+app.post("/api/reports/:id/refresh", requireIgAuth, async (req, res) => {
+  try {
+    const report = await refreshReportMetrics(req.ig.igUserId, req.params.id, req.body?.newMetrics || []);
+    if (!report) return sendError(res, { details: { status: 404, type: "reportes", message: "Reporte no encontrado.", hint: "" } });
+    res.json({ ok: true, report });
+  } catch (err) {
+    sendError(res, { details: { status: err.status || 500, type: "reportes", message: err.message, hint: "" } });
+  }
 });
 
 app.post("/api/reports/:id/duplicate", requireIgAuth, (req, res) => {

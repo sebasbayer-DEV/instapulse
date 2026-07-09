@@ -8,6 +8,7 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
   const [selectedExternal, setSelectedExternal] = useState(initialData?.sources?.external || []);
   const [selectedCampaigns, setSelectedCampaigns] = useState(initialData?.sources?.campaigns || []);
   const [externalUrl, setExternalUrl] = useState("");
+  const [externalMetrics, setExternalMetrics] = useState({ likes: "", comments: "", views: "" });
   const [addingExternal, setAddingExternal] = useState(false);
   const [campaignLink, setCampaignLink] = useState("");
   const [campaignManual, setCampaignManual] = useState({ reach: "", views: "", interactions: "" });
@@ -29,8 +30,20 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
     setAddingExternal(true);
     setError(null);
     try {
-      setSelectedExternal(prev => [...prev, { url: externalUrl, type: "post", accountName: "externo" }]);
+      // Intenta extraer el @usuario de la URL para etiquetar la fuente
+      const match = externalUrl.match(/instagram\.com\/([A-Za-z0-9_.]+)\//);
+      setSelectedExternal(prev => [...prev, {
+        url: externalUrl.trim(),
+        type: externalUrl.includes("/reel") ? "reel" : "post",
+        accountName: match && !["p", "reel", "tv"].includes(match[1]) ? match[1] : "externo",
+        metrics: {
+          likes: Number(externalMetrics.likes) || 0,
+          comments: Number(externalMetrics.comments) || 0,
+          views: Number(externalMetrics.views) || 0,
+        },
+      }]);
       setExternalUrl("");
+      setExternalMetrics({ likes: "", comments: "", views: "" });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -171,23 +184,55 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
 
         {activeTab === "external" && (
           <div className="space-y-4">
-            <div className="space-y-2">
+            <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-4">
               <label className="text-xs font-semibold text-slate-600">Pegar URL de publicación</label>
-              <div className="flex gap-2">
-                <input
-                  value={externalUrl}
-                  onChange={e => setExternalUrl(e.target.value)}
-                  placeholder="https://instagram.com/p/... o https://tiktok.com/..."
-                  className="flex-1 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm"
-                />
-                <button
-                  onClick={handleAddExternal}
-                  disabled={!externalUrl.trim() || addingExternal}
-                  className="rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-white hover:bg-accent-dark disabled:opacity-40"
-                >
-                  {addingExternal ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
-                </button>
+              <input
+                value={externalUrl}
+                onChange={e => setExternalUrl(e.target.value)}
+                placeholder="https://instagram.com/p/... o https://instagram.com/reel/..."
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+              />
+              <p className="text-[10px] text-slate-500">Métricas públicas visibles en la publicación (las ves abriendo el link):</p>
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="text-[10px] font-semibold text-slate-600">Likes</label>
+                  <input
+                    type="number"
+                    value={externalMetrics.likes}
+                    onChange={e => setExternalMetrics({ ...externalMetrics, likes: e.target.value })}
+                    placeholder="ej: 1200"
+                    className="w-full mt-0.5 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-semibold text-slate-600">Comentarios</label>
+                  <input
+                    type="number"
+                    value={externalMetrics.comments}
+                    onChange={e => setExternalMetrics({ ...externalMetrics, comments: e.target.value })}
+                    placeholder="ej: 45"
+                    className="w-full mt-0.5 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-semibold text-slate-600">Views</label>
+                  <input
+                    type="number"
+                    value={externalMetrics.views}
+                    onChange={e => setExternalMetrics({ ...externalMetrics, views: e.target.value })}
+                    placeholder="ej: 20000"
+                    className="w-full mt-0.5 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm"
+                  />
+                </div>
               </div>
+              <button
+                onClick={handleAddExternal}
+                disabled={!externalUrl.trim() || addingExternal}
+                className="w-full rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-white hover:bg-accent-dark disabled:opacity-40"
+              >
+                {addingExternal ? <Loader2 size={14} className="animate-spin inline" /> : <Plus size={14} className="inline mr-1" />}
+                Agregar enlace
+              </button>
               {error && <p className="text-xs text-quemada">{error}</p>}
             </div>
 
@@ -195,8 +240,11 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
               {selectedExternal.map((ext, i) => (
                 <div key={i} className="flex items-center justify-between rounded-lg border border-dashed border-slate-300 bg-slate-50 p-3">
                   <div className="flex-1 min-w-0">
-                    <p className="truncate text-xs font-semibold text-slate-700">{ext.accountName}</p>
+                    <p className="truncate text-xs font-semibold text-slate-700">@{ext.accountName} · {ext.type}</p>
                     <p className="truncate text-[10px] text-slate-500">{ext.url}</p>
+                    <p className="text-[10px] text-slate-600 mt-0.5">
+                      ❤️ {(ext.metrics?.likes || 0).toLocaleString("es-CO")} · 💬 {(ext.metrics?.comments || 0).toLocaleString("es-CO")} · ▶️ {(ext.metrics?.views || 0).toLocaleString("es-CO")}
+                    </p>
                   </div>
                   <button onClick={() => handleRemoveExternal(i)} className="ml-2 shrink-0 text-slate-400 hover:text-quemada">
                     <X size={16} />

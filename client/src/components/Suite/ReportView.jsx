@@ -17,7 +17,10 @@ function MetricBox({ label, value, note }) {
 }
 
 export default function ReportView({ report }) {
-  const color = report.branding?.color || "#1e40af";
+  // El OnePager usa violeta para distinguirse a simple vista del informe
+  // completo (que usa el color del branding) mientras no tenga plantilla propia.
+  const isOnePager = report.type === "onepager";
+  const color = isOnePager ? "#7c3aed" : (report.branding?.color || "#1e40af");
   const agg = report.aggregates || {};
   const ownPosts = report.sources?.own || [];
   const externals = report.sources?.external || [];
@@ -44,7 +47,7 @@ export default function ReportView({ report }) {
   return (
     <DocShell branding={report.branding} hideWatermark={report.hideWatermark}>
       {/* Portada */}
-      <DocHeader branding={report.branding} title="Reporte de campaña" subtitle={`Generado el ${fmtDate(report.createdAt)}`} />
+      <DocHeader branding={report.branding} title={isOnePager ? "OnePager ejecutivo" : "Reporte de campaña"} subtitle={`Generado el ${fmtDate(report.createdAt)}`} />
       <div className="mt-8 rounded-2xl p-6 text-white" style={{ background: color }}>
         <h1 className="text-2xl font-extrabold leading-tight">{report.name}</h1>
         <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm opacity-90">
