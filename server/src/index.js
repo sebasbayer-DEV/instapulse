@@ -1138,6 +1138,10 @@ app.delete("/api/reports/:id", requireIgAuth, (req, res) => {
 });
 
 // ---- MODULO 2: Publicaciones externas ----
+app.get("/api/external-posts/provider", requireIgAuth, (req, res) => {
+  res.json({ ok: true, provider: activeProvider });
+});
+
 app.post("/api/external-posts", requireIgAuth, async (req, res) => {
   try {
     const post = await fetchExternalPost(req.body || {});

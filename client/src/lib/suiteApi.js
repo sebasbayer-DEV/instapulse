@@ -57,6 +57,14 @@ export const createReport = async (payload) => {
 // ---- Publicaciones externas ----
 export const addExternalPost = async (input) =>
   (await json(await apiFetch("/api/external-posts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input) }), "No se pudo agregar la publicación externa.")).post;
+export const getExternalProvider = async () => {
+  try {
+    const res = await apiFetch("/api/external-posts/provider");
+    return (await res.json()).provider || "manual";
+  } catch {
+    return "manual";
+  }
+};
 
 // ---- Cobros ----
 export const getBilling = async () => json(await apiFetch("/api/billing"), "No se pudieron cargar las cuentas de cobro.");

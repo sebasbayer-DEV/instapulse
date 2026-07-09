@@ -1,6 +1,7 @@
 // Wizard Paso 2: Selecciona orígenes (Mis publicaciones + Externos + Meta Ads)
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Plus, X, Loader2, Check, LinkIcon } from "lucide-react";
+import { addExternalPost, getExternalProvider } from "../../lib/suiteApi.js";
 
 export default function ReportsWizardStep2({ initialData, posts, profile, onSave }) {
   const [activeTab, setActiveTab] = useState("own");
@@ -15,6 +16,13 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
   const [campaignManual, setCampaignManual] = useState({ reach: "", views: "", interactions: "" });
   const [addingCampaign, setAddingCampaign] = useState(false);
   const [error, setError] = useState(null);
+  const [provider, setProvider] = useState("manual"); // "apify" = métricas automáticas
+
+  useEffect(() => {
+    getExternalProvider().then(setProvider);
+  }, []);
+
+  const autoFetch = provider !== "manual";
 
   const handleToggleOwn = (postId) => {
     setSelectedOwn(prev =>
@@ -31,19 +39,29 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
     setAddingExternal(true);
     setError(null);
     try {
-      // El @usuario lo tipea el usuario (las URLs /p/... no lo traen);
-      // si no, intenta extraerlo de la URL como fallback.
+      // El backend resuelve la publicación con el proveedor activo:
+      // - Apify: trae likes/comentarios/views y el @creador automáticamente
+      // - manual: valida la URL y usa las métricas tipeadas como fallback
       const match = externalUrl.match(/instagram\.com\/([A-Za-z0-9_.]+)\//);
       const detected = match && !["p", "reel", "tv", "reels"].includes(match[1]) ? match[1] : null;
-      setSelectedExternal(prev => [...prev, {
+      const typedAccount = externalAccount.trim().replace(/^@/, "");
+
+      const post = await addExternalPost({
         url: externalUrl.trim(),
-        type: externalUrl.includes("/reel") ? "reel" : "post",
-        accountName: externalAccount.trim().replace(/^@/, "") || detected || "externo",
+        accountName: typedAccount || detected || null,
         metrics: {
           likes: Number(externalMetrics.likes) || 0,
           comments: Number(externalMetrics.comments) || 0,
           views: Number(externalMetrics.views) || 0,
         },
+      });
+
+      setSelectedExternal(prev => [...prev, {
+        url: post.url,
+        type: post.type,
+        accountName: post.accountName || typedAccount || detected || "externo",
+        addedManually: post.addedManually,
+        metrics: post.metrics,
       }]);
       setExternalUrl("");
       setExternalAccount("");
@@ -196,53 +214,62 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
                 placeholder="https://instagram.com/p/... o https://instagram.com/reel/..."
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
               />
-              <label className="text-xs font-semibold text-slate-600">Creador (@usuario)</label>
-              <input
-                value={externalAccount}
-                onChange={e => setExternalAccount(e.target.value)}
-                placeholder="ej: @natgeo — para diferenciar creadores en el informe"
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-              />
-              <p className="text-[10px] text-slate-500">Métricas públicas visibles en la publicación (las ves abriendo el link):</p>
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="text-[10px] font-semibold text-slate-600">Likes</label>
+              {autoFetch ? (
+                <p className="rounded-lg bg-sana/10 px-3 py-2 text-[11px] text-slate-600">
+                  ✨ <b>Métricas automáticas activas</b>: al agregar el enlace se obtienen likes, comentarios, views y el @creador directamente de la publicación. "Actualizar datos" en el informe las re-consulta.
+                </p>
+              ) : (
+                <>
+                  <label className="text-xs font-semibold text-slate-600">Creador (@usuario)</label>
                   <input
-                    type="number"
-                    value={externalMetrics.likes}
-                    onChange={e => setExternalMetrics({ ...externalMetrics, likes: e.target.value })}
-                    placeholder="ej: 1200"
-                    className="w-full mt-0.5 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm"
+                    value={externalAccount}
+                    onChange={e => setExternalAccount(e.target.value)}
+                    placeholder="ej: @natgeo — para diferenciar creadores en el informe"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
                   />
-                </div>
-                <div>
-                  <label className="text-[10px] font-semibold text-slate-600">Comentarios</label>
-                  <input
-                    type="number"
-                    value={externalMetrics.comments}
-                    onChange={e => setExternalMetrics({ ...externalMetrics, comments: e.target.value })}
-                    placeholder="ej: 45"
-                    className="w-full mt-0.5 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] font-semibold text-slate-600">Views</label>
-                  <input
-                    type="number"
-                    value={externalMetrics.views}
-                    onChange={e => setExternalMetrics({ ...externalMetrics, views: e.target.value })}
-                    placeholder="ej: 20000"
-                    className="w-full mt-0.5 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm"
-                  />
-                </div>
-              </div>
+                  <p className="text-[10px] text-slate-500">Métricas públicas visibles en la publicación (las ves abriendo el link). Configurá APIFY_TOKEN en server/.env para que se obtengan solas:</p>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div>
+                      <label className="text-[10px] font-semibold text-slate-600">Likes</label>
+                      <input
+                        type="number"
+                        value={externalMetrics.likes}
+                        onChange={e => setExternalMetrics({ ...externalMetrics, likes: e.target.value })}
+                        placeholder="ej: 1200"
+                        className="w-full mt-0.5 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-semibold text-slate-600">Comentarios</label>
+                      <input
+                        type="number"
+                        value={externalMetrics.comments}
+                        onChange={e => setExternalMetrics({ ...externalMetrics, comments: e.target.value })}
+                        placeholder="ej: 45"
+                        className="w-full mt-0.5 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-semibold text-slate-600">Views</label>
+                      <input
+                        type="number"
+                        value={externalMetrics.views}
+                        onChange={e => setExternalMetrics({ ...externalMetrics, views: e.target.value })}
+                        placeholder="ej: 20000"
+                        className="w-full mt-0.5 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm"
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
               <button
                 onClick={handleAddExternal}
                 disabled={!externalUrl.trim() || addingExternal}
                 className="w-full rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-white hover:bg-accent-dark disabled:opacity-40"
               >
-                {addingExternal ? <Loader2 size={14} className="animate-spin inline" /> : <Plus size={14} className="inline mr-1" />}
-                Agregar enlace
+                {addingExternal
+                  ? <><Loader2 size={14} className="animate-spin inline mr-1" /> {autoFetch ? "Consultando métricas..." : "Agregando..."}</>
+                  : <><Plus size={14} className="inline mr-1" /> Agregar enlace</>}
               </button>
               {error && <p className="text-xs text-quemada">{error}</p>}
             </div>

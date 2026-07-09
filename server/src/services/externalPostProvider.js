@@ -61,12 +61,15 @@ async function manualProvider({ url, type, metrics, accountName }) {
   };
 }
 
-// --- Proveedor Apify (stub, desactivado por defecto) ---
+// --- Proveedor Apify (scraping gestionado por un tercero) ---
 // Para activarlo:
-//   1. Crear cuenta en apify.com y elegir un actor de scraping de posts
-//      de Instagram (ej. "apify/instagram-post-scraper").
-//   2. Poner APIFY_TOKEN=... y EXTERNAL_POST_PROVIDER=apify en server/.env.
-//   3. Descomentar y ajustar el fetch de abajo al output del actor elegido.
+//   1. Crear cuenta en apify.com (tiene tier gratis) y copiar el API token
+//      de Settings → Integrations.
+//   2. Poner en server/.env:  APIFY_TOKEN=apify_api_...  y
+//      EXTERNAL_POST_PROVIDER=apify
+//   3. Reiniciar el servidor. Listo: pegar un link trae las metricas solas
+//      y "Actualizar datos" las re-consulta.
+// Usa el actor oficial "apify/instagram-scraper" en modo sincrónico.
 async function apifyProvider({ url }) {
   const token = process.env.APIFY_TOKEN;
   if (!token) {
@@ -76,33 +79,68 @@ async function apifyProvider({ url }) {
   }
   const parsed = parseInstagramUrl(url);
   if (!parsed) {
-    const err = new Error("URL de Instagram inválida.");
+    const err = new Error("URL de Instagram inválida (esperado: instagram.com/p/... o /reel/...).");
     err.status = 400;
     throw err;
   }
-  // const run = await fetch(`https://api.apify.com/v2/acts/apify~instagram-post-scraper/run-sync-get-dataset-items?token=${token}`, {
-  //   method: "POST",
-  //   headers: { "Content-Type": "application/json" },
-  //   body: JSON.stringify({ directUrls: [parsed.cleanUrl], resultsLimit: 1 }),
-  // });
-  // const items = await run.json();
-  // const item = items?.[0];
-  // return {
-  //   url: parsed.cleanUrl,
-  //   type: parsed.type,
-  //   accountName: item?.ownerUsername || null,
-  //   metrics: { likes: item?.likesCount || 0, comments: item?.commentsCount || 0, views: item?.videoViewCount || 0 },
-  //   addedManually: false,
-  //   fetchedAt: new Date().toISOString(),
-  // };
-  const err = new Error("El proveedor Apify está en modo stub: descomenta la integración en externalPostProvider.js.");
-  err.status = 501;
-  throw err;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 90_000); // los actores tardan 20-60s
+  try {
+    const run = await fetch(
+      `https://api.apify.com/v2/acts/apify~instagram-scraper/run-sync-get-dataset-items?token=${token}&timeout=90`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ directUrls: [parsed.cleanUrl], resultsType: "posts", resultsLimit: 1, addParentData: false }),
+        signal: controller.signal,
+      }
+    );
+    if (!run.ok) {
+      const body = await run.text().catch(() => "");
+      const err = new Error(`Apify respondió ${run.status}: ${body.slice(0, 200)}`);
+      err.status = 502;
+      throw err;
+    }
+    const items = await run.json();
+    const item = Array.isArray(items) ? items[0] : null;
+    if (!item) {
+      const err = new Error("Apify no devolvió datos para ese link (¿publicación privada o borrada?).");
+      err.status = 404;
+      throw err;
+    }
+    return {
+      url: parsed.cleanUrl,
+      type: item.type === "Video" || parsed.type === "reel" ? "reel" : parsed.type,
+      accountName: item.ownerUsername || null,
+      metrics: {
+        likes: Number(item.likesCount) || 0,
+        comments: Number(item.commentsCount) || 0,
+        views: Number(item.videoViewCount ?? item.videoPlayCount) || 0,
+      },
+      addedManually: false,
+      fetchedAt: new Date().toISOString(),
+    };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
-/** Punto de entrada unico: resuelve una publicacion externa segun el proveedor activo. */
+/**
+ * Punto de entrada unico: resuelve una publicacion externa segun el proveedor
+ * activo. Con Apify activo intenta el fetch automatico; si falla y el usuario
+ * tipeo metricas a mano, cae al modo manual en lugar de romper el flujo.
+ */
 export async function fetchExternalPost(input) {
-  if (PROVIDER === "apify" && !input.forceManual) return apifyProvider(input);
+  if (PROVIDER === "apify" && !input.forceManual) {
+    try {
+      return await apifyProvider(input);
+    } catch (err) {
+      const hasManualMetrics = input.metrics && (input.metrics.likes || input.metrics.comments || input.metrics.views);
+      if (hasManualMetrics) return manualProvider(input);
+      throw err;
+    }
+  }
   return manualProvider(input);
 }
 
