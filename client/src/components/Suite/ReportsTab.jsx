@@ -42,7 +42,7 @@ export default function ReportsTab({ posts, profile, stats, isDemo, onCreateInvo
   const handleWizardSuccess = (report) => {
     setReports([report, ...(reports || [])]);
     setCurrent(report);
-    setView("list");
+    setView("detail");
   };
 
   const remove = async (id) => {
