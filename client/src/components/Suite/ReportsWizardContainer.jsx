@@ -14,7 +14,7 @@ const STEPS = [
   { id: "4", title: "Confirmación" },
 ];
 
-export default function ReportsWizardContainer({ posts, onClose, onSuccess }) {
+export default function ReportsWizardContainer({ posts, profile, stats, onClose, onSuccess }) {
   const [currentStep, setCurrentStep] = useState(2); // Comienza en Paso 2
   const [wizardData, setWizardData] = useState({ steps: {} });
   const [loading, setLoading] = useState(false);
@@ -51,7 +51,7 @@ export default function ReportsWizardContainer({ posts, onClose, onSuccess }) {
       setLoading(true);
       setError(null);
       await saveWizardStep("4", stepData);
-      const report = await finishWizard({});
+      const report = await finishWizard({ meanReach: stats?.meanReach || 0, avgER: stats?.avgEngagementRate || 0 });
       onSuccess?.(report);
     } catch (err) {
       setError(err.message);
@@ -209,6 +209,7 @@ export default function ReportsWizardContainer({ posts, onClose, onSuccess }) {
             <ReportsWizardStep2
               initialData={stepData["2"]}
               posts={posts}
+              profile={profile}
               onSave={(data) => handleSaveStep("2", data)}
             />
           )}

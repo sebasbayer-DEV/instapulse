@@ -8,6 +8,30 @@ import { fmtNum } from "../../lib/money.js";
 
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString("es-CO", { day: "2-digit", month: "short", year: "2-digit" }) : "-");
 
+const FMT_LABEL = { REELS: "Reels", FEED: "Post", CAROUSEL_ALBUM: "Carrusel", IGTV: "Video", STORY: "Historia" };
+
+// Convierte un post del analisis del dashboard al snapshot que espera el
+// backend de reportes (las metricas viven en p.insights, no en p.metrics).
+function toSnapshot(p) {
+  return {
+    id: p.id,
+    format: FMT_LABEL[p.mediaProductType] || "Publicación",
+    timestamp: p.timestamp,
+    caption: p.caption,
+    permalink: p.permalink,
+    thumbnailUrl: p.thumbnailUrl || null,
+    metrics: {
+      reach: p.insights?.reach || 0,
+      views: p.insights?.views || 0,
+      likes: p.insights?.likes ?? p.likeCount ?? 0,
+      comments: p.insights?.comments ?? p.commentsCount ?? 0,
+      saved: p.insights?.saved || 0,
+      shares: p.insights?.shares || 0,
+      engagementRate: typeof p.engagementRate === "number" ? p.engagementRate : null,
+    },
+  };
+}
+
 function DemoNotice() {
   return (
     <div className="rounded-2xl border border-alerta/30 bg-alerta/10 p-5 text-sm text-slate-700">
@@ -76,7 +100,9 @@ export default function ReportsTab({ posts, profile, stats, isDemo, onCreateInvo
   if (view === "wizard") {
     return (
       <ReportsWizardContainer
-        posts={posts || []}
+        posts={(posts || []).map(toSnapshot)}
+        profile={profile}
+        stats={stats}
         onClose={handleWizardClose}
         onSuccess={handleWizardSuccess}
       />

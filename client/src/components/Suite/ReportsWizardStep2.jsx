@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Plus, X, Loader2, Check, LinkIcon } from "lucide-react";
 
-export default function ReportsWizardStep2({ initialData, posts, onSave }) {
+export default function ReportsWizardStep2({ initialData, posts, profile, onSave }) {
   const [activeTab, setActiveTab] = useState("own");
   const [selectedOwn, setSelectedOwn] = useState((initialData?.sources?.own || []).map(p => p.id));
   const [selectedExternal, setSelectedExternal] = useState(initialData?.sources?.external || []);
@@ -83,7 +83,7 @@ export default function ReportsWizardStep2({ initialData, posts, onSave }) {
         external: selectedExternal,
         campaigns: selectedCampaigns
       },
-      accountSnapshot: { username: "tu_cuenta", followersCount: 0 }
+      accountSnapshot: { username: profile?.username || null, followersCount: profile?.followersCount || 0 }
     });
   };
 
@@ -151,6 +151,10 @@ export default function ReportsWizardStep2({ initialData, posts, onSave }) {
                 >
                   {p.thumbnailUrl && <img src={p.thumbnailUrl} alt="" className="h-20 w-full rounded object-cover" />}
                   <div className="mt-1 text-[10px] font-semibold text-slate-600">{p.format}</div>
+                  <div className="text-[10px] text-slate-500">
+                    Alcance <b className="text-slate-700">{(p.metrics?.reach || 0).toLocaleString("es-CO")}</b>
+                    {typeof p.metrics?.engagementRate === "number" && <> · ER <b className="text-slate-700">{p.metrics.engagementRate}%</b></>}
+                  </div>
                   {selectedOwn.includes(p.id) && (
                     <div className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-accent">
                       <Check size={12} className="text-white" />
