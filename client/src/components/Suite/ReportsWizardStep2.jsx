@@ -8,6 +8,7 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
   const [selectedExternal, setSelectedExternal] = useState(initialData?.sources?.external || []);
   const [selectedCampaigns, setSelectedCampaigns] = useState(initialData?.sources?.campaigns || []);
   const [externalUrl, setExternalUrl] = useState("");
+  const [externalAccount, setExternalAccount] = useState("");
   const [externalMetrics, setExternalMetrics] = useState({ likes: "", comments: "", views: "" });
   const [addingExternal, setAddingExternal] = useState(false);
   const [campaignLink, setCampaignLink] = useState("");
@@ -30,12 +31,14 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
     setAddingExternal(true);
     setError(null);
     try {
-      // Intenta extraer el @usuario de la URL para etiquetar la fuente
+      // El @usuario lo tipea el usuario (las URLs /p/... no lo traen);
+      // si no, intenta extraerlo de la URL como fallback.
       const match = externalUrl.match(/instagram\.com\/([A-Za-z0-9_.]+)\//);
+      const detected = match && !["p", "reel", "tv", "reels"].includes(match[1]) ? match[1] : null;
       setSelectedExternal(prev => [...prev, {
         url: externalUrl.trim(),
         type: externalUrl.includes("/reel") ? "reel" : "post",
-        accountName: match && !["p", "reel", "tv"].includes(match[1]) ? match[1] : "externo",
+        accountName: externalAccount.trim().replace(/^@/, "") || detected || "externo",
         metrics: {
           likes: Number(externalMetrics.likes) || 0,
           comments: Number(externalMetrics.comments) || 0,
@@ -43,6 +46,7 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
         },
       }]);
       setExternalUrl("");
+      setExternalAccount("");
       setExternalMetrics({ likes: "", comments: "", views: "" });
     } catch (err) {
       setError(err.message);
@@ -190,6 +194,13 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
                 value={externalUrl}
                 onChange={e => setExternalUrl(e.target.value)}
                 placeholder="https://instagram.com/p/... o https://instagram.com/reel/..."
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+              />
+              <label className="text-xs font-semibold text-slate-600">Creador (@usuario)</label>
+              <input
+                value={externalAccount}
+                onChange={e => setExternalAccount(e.target.value)}
+                placeholder="ej: @natgeo — para diferenciar creadores en el informe"
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
               />
               <p className="text-[10px] text-slate-500">Métricas públicas visibles en la publicación (las ves abriendo el link):</p>

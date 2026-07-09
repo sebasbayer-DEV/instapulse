@@ -105,6 +105,21 @@ function sanitizeExternalPost(p) {
   };
 }
 
+// Resumen por creador de las publicaciones externas: totales de métricas
+// públicas agrupados por accountName, para el desglose en el informe.
+function groupExternalsByCreator(externals) {
+  const by = {};
+  for (const p of externals || []) {
+    const key = p.accountName || "externo";
+    const g = (by[key] = by[key] || { creator: key, count: 0, likes: 0, comments: 0, views: 0 });
+    g.count += 1;
+    g.likes += p.metrics?.likes || 0;
+    g.comments += p.metrics?.comments || 0;
+    g.views += p.metrics?.views || 0;
+  }
+  return Object.values(by).sort((a, b) => (b.likes + b.comments) - (a.likes + a.comments));
+}
+
 // ============================================================
 // CRUD WIZARD (guarda progreso multi-paso)
 // ============================================================
@@ -185,12 +200,13 @@ export function createReport(igUserId, payload) {
 
   const sanitizedCampaigns = (payload.sources?.campaigns || []).slice(0, 10);
 
-  // Calcular agregados
+  // Calcular agregados (+ desglose de externos por creador)
   const aggregates = computeAggregates({
     posts: sanitizedOwn,
     externalPosts: sanitizedExternal,
     accountAvg: payload.accountAvg || {},
   });
+  aggregates.externalByCreator = groupExternalsByCreator(sanitizedExternal);
 
   // Generar narrativa (firma: objeto con posts/externalPosts/aggregates)
   const narrative = {
@@ -341,11 +357,12 @@ export async function refreshReportMetrics(igUserId, id, newMetrics) {
     }
   }
 
-  // Re-calcular agregados
+  // Re-calcular agregados (+ desglose de externos por creador)
   report.aggregates = computeAggregates({
     posts: report.sources.own,
     externalPosts: report.sources.external,
   });
+  report.aggregates.externalByCreator = groupExternalsByCreator(report.sources.external);
 
   // Re-generar narrativa (firma: objeto con posts/externalPosts/aggregates)
   report.narrative = {

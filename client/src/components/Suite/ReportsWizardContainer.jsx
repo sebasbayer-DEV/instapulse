@@ -5,7 +5,7 @@ import ReportsWizardStep1 from "./ReportsWizardStep1";
 import ReportsWizardStep2 from "./ReportsWizardStep2";
 import ReportsWizardStep3 from "./ReportsWizardStep3";
 import ReportsWizardStep4 from "./ReportsWizardStep4";
-import { getWizard, saveWizardStep, finishWizard, cancelWizard } from "../../lib/suiteApi.js";
+import { saveWizardStep, finishWizard, cancelWizard } from "../../lib/suiteApi.js";
 
 const STEPS = [
   { id: "1", title: "Tipo de informe" },
@@ -21,18 +21,10 @@ export default function ReportsWizardContainer({ posts, profile, stats, onClose,
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    (async () => {
-      try {
-        const data = await getWizard();
-        setWizardData(data);
-        if (data?.steps && Object.keys(data.steps).length > 0) {
-          const maxStep = Math.max(...Object.keys(data.steps).map(Number));
-          setCurrentStep(Math.min(maxStep + 1, 4)); // No pasar de paso 4
-        }
-      } catch (err) {
-        console.error("Error cargando wizard:", err);
-      }
-    })();
+    // Arranca siempre limpio: descarta cualquier borrador anterior del wizard.
+    // Retomar borradores viejos hacía que se generaran informes con datos
+    // guardados por versiones anteriores del formulario (ej. externos sin métricas).
+    cancelWizard().catch(() => {});
   }, []);
 
   const handleSaveStep = async (stepId, data) => {
