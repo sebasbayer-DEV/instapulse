@@ -16,7 +16,7 @@ import { loadJson, saveJson } from "./jsonStore.js";
 import { getBranding } from "./branding.js";
 import { newShareToken, registerShare, removeShare } from "./shareIndex.js";
 import { computeAggregates, buildSummary, buildConclusions } from "../reports/narrative.js";
-import { fetchExternalPost, activeProvider } from "../services/externalPostProvider.js";
+import { fetchExternalPost, getActiveProvider } from "../services/externalPostProvider.js";
 
 const FILE = "reports.json";
 const WIZARD_FILE = "reports-wizard.json"; // Borrador temporal mientras se completa el wizard
@@ -340,7 +340,7 @@ export async function refreshReportMetrics(igUserId, id, newMetrics) {
   }
 
   // Re-consultar publicaciones externas con el proveedor activo
-  if (activeProvider !== "manual") {
+  if (getActiveProvider() !== "manual") {
     for (const ext of report.sources.external || []) {
       try {
         const fresh = await fetchExternalPost({ url: ext.url });
@@ -376,7 +376,7 @@ export async function refreshReportMetrics(igUserId, id, newMetrics) {
     details:
       `Métricas refrescadas de ${changedPosts.length} posts propios` +
       (externalsRefreshed > 0
-        ? ` y ${externalsRefreshed} publicaciones externas re-verificadas (proveedor: ${activeProvider})`
+        ? ` y ${externalsRefreshed} publicaciones externas re-verificadas (proveedor: ${getActiveProvider()})`
         : (report.sources.external?.length ? " (externos sin re-verificar: proveedor manual)" : "")),
     changedFields: ["metrics", "aggregates", "narrative"],
   });

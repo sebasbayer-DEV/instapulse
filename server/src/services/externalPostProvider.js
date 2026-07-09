@@ -18,7 +18,10 @@
 //  NUNCA scrapeamos Instagram directo desde este servidor.
 // ============================================================
 
-const PROVIDER = process.env.EXTERNAL_POST_PROVIDER || "manual";
+// OJO: se lee de forma diferida (funcion, no const de modulo) porque los
+// imports de ES modules se evaluan ANTES de dotenv.config() en index.js —
+// una const aqui congelaria "manual" aunque .env diga apify.
+const getActiveProvider = () => process.env.EXTERNAL_POST_PROVIDER || "manual";
 
 /** Valida y normaliza una URL de post/reel de Instagram. Devuelve null si no lo es. */
 export function parseInstagramUrl(url) {
@@ -132,7 +135,7 @@ async function apifyProvider({ url }) {
  * tipeo metricas a mano, cae al modo manual en lugar de romper el flujo.
  */
 export async function fetchExternalPost(input) {
-  if (PROVIDER === "apify" && !input.forceManual) {
+  if (getActiveProvider() === "apify" && !input.forceManual) {
     try {
       return await apifyProvider(input);
     } catch (err) {
@@ -144,4 +147,4 @@ export async function fetchExternalPost(input) {
   return manualProvider(input);
 }
 
-export const activeProvider = PROVIDER;
+export { getActiveProvider };

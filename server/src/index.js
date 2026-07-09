@@ -34,7 +34,7 @@ import { buildLoginUrl, exchangeCodeForToken, exchangeForLongLivedToken } from "
 import { createState, consumeState } from "./lib/oauth-handoff.js";
 import { getBranding, setBranding } from "./lib/branding.js";
 import { getReports, getReport, createReport, updateReport, deleteReport, getOrCreateWizard, saveWizardStep, finishWizard, refreshReportMetrics, duplicateReportAs } from "./lib/reports.js";
-import { fetchExternalPost, activeProvider } from "./services/externalPostProvider.js";
+import { fetchExternalPost, getActiveProvider } from "./services/externalPostProvider.js";
 import { getBillingProfile, setBillingProfile, getInvoices, createInvoice, updateInvoice, duplicateInvoice, deleteInvoice, billingTemplate } from "./lib/invoices.js";
 import { getProposals, createProposal, updateProposal, acceptProposal, deleteProposal, DEFAULT_INTRO } from "./lib/proposals.js";
 import { resolveShare } from "./lib/shareIndex.js";
@@ -1139,13 +1139,13 @@ app.delete("/api/reports/:id", requireIgAuth, (req, res) => {
 
 // ---- MODULO 2: Publicaciones externas ----
 app.get("/api/external-posts/provider", requireIgAuth, (req, res) => {
-  res.json({ ok: true, provider: activeProvider });
+  res.json({ ok: true, provider: getActiveProvider() });
 });
 
 app.post("/api/external-posts", requireIgAuth, async (req, res) => {
   try {
     const post = await fetchExternalPost(req.body || {});
-    res.json({ ok: true, provider: activeProvider, post });
+    res.json({ ok: true, provider: getActiveProvider(), post });
   } catch (err) {
     sendError(res, { details: { status: err.status || 500, type: "post_externo", message: err.message, hint: "" } });
   }
