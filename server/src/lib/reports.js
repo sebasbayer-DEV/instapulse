@@ -77,7 +77,12 @@ function sanitizeExternalPost(p) {
     ownerFullName: typeof p.ownerFullName === "string" ? p.ownerFullName.slice(0, 120) : null,
     timestamp: p.timestamp || null,
     caption: typeof p.caption === "string" ? p.caption.slice(0, 200) : null,
-    thumbnailUrl: typeof p.thumbnailUrl === "string" ? p.thumbnailUrl.slice(0, 1500) : null,
+    // Las miniaturas incrustadas (data URL) pueden pesar cientos de KB; las
+    // URLs normales se recortan corto como siempre
+    thumbnailUrl:
+      typeof p.thumbnailUrl === "string"
+        ? (p.thumbnailUrl.startsWith("data:image/") ? p.thumbnailUrl.slice(0, 900_000) : p.thumbnailUrl.slice(0, 1500))
+        : null,
     followersCount: Number(p.followersCount) || null,
 
     // ⭐ Trazabilidad crítica para externos

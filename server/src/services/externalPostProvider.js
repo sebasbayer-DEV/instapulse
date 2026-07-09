@@ -141,6 +141,29 @@ function requireToken() {
 const erEstimate = (likes, comments, followers) =>
   followers ? Number((((likes + comments) / followers) * 100).toFixed(2)) : null;
 
+// Descarga la miniatura en el servidor y la incrusta como data URL.
+// Los CDNs de Instagram/TikTok bloquean el hotlinking desde el navegador
+// (CORP same-origin) y sus URLs firmadas expiran — incrustada, la portada
+// del snapshot vive para siempre, incluso en el link publico del informe.
+async function toDataUrl(imageUrl) {
+  if (!imageUrl) return null;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15_000);
+    const res = await fetch(imageUrl, { signal: controller.signal });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const mime = (res.headers.get("content-type") || "image/jpeg").split(";")[0];
+    if (!mime.startsWith("image/")) return null;
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length > 600 * 1024) return null; // no inflar el reporte con imagenes gigantes
+    return `data:${mime};base64,${buf.toString("base64")}`;
+  } catch (e) {
+    console.error("[toDataUrl] fallo:", e.message, "| url:", String(imageUrl).slice(0, 80));
+    return null;
+  }
+}
+
 // Cache en memoria de seguidores por creador de INSTAGRAM (6h): evita pagar
 // una consulta de perfil por cada post del mismo creador. (TikTok no la
 // necesita: los seguidores vienen en el mismo item del post.)
@@ -193,7 +216,7 @@ async function apifyInstagram(parsed) {
     ownerFullName: item.ownerFullName || null,
     timestamp: item.timestamp || null,
     caption: typeof item.caption === "string" ? item.caption.slice(0, 200) : null,
-    thumbnailUrl: item.displayUrl || null,
+    thumbnailUrl: (await toDataUrl(item.displayUrl)) || null,
     followersCount,
     metrics: {
       likes,
@@ -236,7 +259,7 @@ async function apifyTikTok(parsed) {
     ownerFullName: item.authorMeta?.nickName || null,
     timestamp: item.createTimeISO || null,
     caption: typeof item.text === "string" ? item.text.slice(0, 200) : null,
-    thumbnailUrl: item.videoMeta?.coverUrl || item.covers?.[0] || null,
+    thumbnailUrl: (await toDataUrl(item.videoMeta?.coverUrl || item.covers?.[0])) || null,
     followersCount,
     metrics: {
       likes,

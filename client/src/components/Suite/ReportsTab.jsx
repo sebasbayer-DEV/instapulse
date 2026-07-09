@@ -50,6 +50,7 @@ export default function ReportsTab({ posts, profile, stats, isDemo, onCreateInvo
   const [filterType, setFilterType] = useState("all");
   const [sortBy, setSortBy] = useState("recent");
   const [busyAction, setBusyAction] = useState(null); // "refresh" | "duplicate" | null
+  const [selectedIds, setSelectedIds] = useState(() => new Set()); // selección múltiple en la tabla
 
   useEffect(() => {
     if (isDemo) return;
@@ -72,9 +73,38 @@ export default function ReportsTab({ posts, profile, stats, isDemo, onCreateInvo
 
   const remove = async (id) => {
     setReports(await deleteReport(id));
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
     if (current?.id === id) {
       setCurrent(null);
       setView("list");
+    }
+  };
+
+  const toggleSelected = (id) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+  };
+
+  const removeSelected = async () => {
+    if (!selectedIds.size) return;
+    if (!window.confirm(`¿Eliminar ${selectedIds.size} informe${selectedIds.size === 1 ? "" : "s"}? Sus links compartidos dejarán de funcionar.`)) return;
+    setBusyAction("bulk-delete");
+    try {
+      let list = reports;
+      for (const id of selectedIds) list = await deleteReport(id);
+      setReports(list);
+      setSelectedIds(new Set());
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusyAction(null);
     }
   };
 
@@ -275,6 +305,26 @@ export default function ReportsTab({ posts, profile, stats, isDemo, onCreateInvo
 
         {error && <p className="text-sm text-quemada">⚠️ {error}</p>}
 
+        {/* Barra de selección múltiple */}
+        {selectedIds.size > 0 && (
+          <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-4 py-2">
+            <span className="text-sm font-semibold text-slate-700">{selectedIds.size} seleccionado{selectedIds.size === 1 ? "" : "s"}</span>
+            <div className="flex items-center gap-3">
+              <button onClick={() => setSelectedIds(new Set())} className="text-xs font-semibold text-slate-500 hover:text-slate-700">
+                Deseleccionar
+              </button>
+              <button
+                onClick={removeSelected}
+                disabled={busyAction !== null}
+                className="flex items-center gap-1.5 rounded-lg border border-quemada/30 px-3 py-1.5 text-xs font-semibold text-quemada hover:bg-quemada/10 disabled:opacity-40"
+              >
+                {busyAction === "bulk-delete" ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
+                Eliminar seleccionados
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Tabla de reportes */}
         {reports === null ? (
           <div className="flex justify-center py-10">Cargando...</div>
@@ -288,6 +338,15 @@ export default function ReportsTab({ posts, profile, stats, isDemo, onCreateInvo
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50">
+                  <th className="w-10 px-4 py-2">
+                    <input
+                      type="checkbox"
+                      className="accent-accent cursor-pointer"
+                      checked={filtered.length > 0 && filtered.every((r) => selectedIds.has(r.id))}
+                      onChange={(e) => setSelectedIds(e.target.checked ? new Set(filtered.map((r) => r.id)) : new Set())}
+                      title="Seleccionar todos"
+                    />
+                  </th>
                   <th className="px-4 py-2 text-left font-semibold text-slate-600">Nombre</th>
                   <th className="px-4 py-2 text-left font-semibold text-slate-600">Tipo</th>
                   <th className="px-4 py-2 text-left font-semibold text-slate-600">Cliente</th>
@@ -298,7 +357,15 @@ export default function ReportsTab({ posts, profile, stats, isDemo, onCreateInvo
               </thead>
               <tbody>
                 {filtered.map((r) => (
-                  <tr key={r.id} className="border-b border-slate-100 hover:bg-slate-50">
+                  <tr key={r.id} className={`border-b border-slate-100 hover:bg-slate-50 ${selectedIds.has(r.id) ? "bg-accent/5" : ""}`}>
+                    <td className="px-4 py-3">
+                      <input
+                        type="checkbox"
+                        className="accent-accent cursor-pointer"
+                        checked={selectedIds.has(r.id)}
+                        onChange={() => toggleSelected(r.id)}
+                      />
+                    </td>
                     <td className="px-4 py-3">
                       <button onClick={() => { setCurrent(r); setView("detail"); }} className="font-semibold text-slate-900 hover:text-accent">
                         {r.name}
