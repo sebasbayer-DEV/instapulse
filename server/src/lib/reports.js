@@ -191,10 +191,10 @@ export function createReport(igUserId, payload) {
     accountAvg: payload.accountAvg || {},
   });
 
-  // Generar narrativa
+  // Generar narrativa (firma: objeto con posts/externalPosts/aggregates)
   const narrative = {
-    summary: buildSummary(sanitizedOwn, aggregates),
-    conclusions: buildConclusions(sanitizedOwn, aggregates),
+    summary: buildSummary({ posts: sanitizedOwn, externalPosts: sanitizedExternal, aggregates }),
+    conclusions: buildConclusions({ posts: sanitizedOwn, aggregates }),
   };
 
   const report = {
@@ -322,10 +322,10 @@ export function refreshReportMetrics(igUserId, id, newMetrics) {
     externalPosts: report.sources.external,
   });
 
-  // Re-generar narrativa
+  // Re-generar narrativa (firma: objeto con posts/externalPosts/aggregates)
   report.narrative = {
-    summary: buildSummary(report.sources.own, report.aggregates),
-    conclusions: buildConclusions(report.sources.own, report.aggregates),
+    summary: buildSummary({ posts: report.sources.own, externalPosts: report.sources.external, aggregates: report.aggregates }),
+    conclusions: buildConclusions({ posts: report.sources.own, aggregates: report.aggregates }),
   };
 
   report.history.push({
