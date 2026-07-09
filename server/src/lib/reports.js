@@ -73,6 +73,11 @@ function sanitizeExternalPost(p) {
     url: String(p.url || "").slice(0, 500),
     type: ["reel", "post", "carrusel", "historia", "video"].includes(p.type) ? p.type : "post",
     accountName: typeof p.accountName === "string" ? p.accountName.slice(0, 80) : null,
+    ownerFullName: typeof p.ownerFullName === "string" ? p.ownerFullName.slice(0, 120) : null,
+    timestamp: p.timestamp || null,
+    caption: typeof p.caption === "string" ? p.caption.slice(0, 200) : null,
+    thumbnailUrl: typeof p.thumbnailUrl === "string" ? p.thumbnailUrl.slice(0, 1500) : null,
+    followersCount: Number(p.followersCount) || null,
 
     // ⭐ Trazabilidad crítica para externos
     links: {
@@ -88,6 +93,9 @@ function sanitizeExternalPost(p) {
       likes: Number(p.metrics?.likes) || 0,
       comments: Number(p.metrics?.comments) || 0,
       views: Number(p.metrics?.views) || 0,
+      // ER estimado sobre seguidores del creador: (likes+comentarios)/seguidores.
+      // Alcance y guardados NO existen para posts ajenos (privados del dueño).
+      erEstimated: typeof p.metrics?.erEstimated === "number" ? p.metrics.erEstimated : null,
     },
 
     // ⭐ Cómo se obtuvo
@@ -111,13 +119,20 @@ function groupExternalsByCreator(externals) {
   const by = {};
   for (const p of externals || []) {
     const key = p.accountName || "externo";
-    const g = (by[key] = by[key] || { creator: key, count: 0, likes: 0, comments: 0, views: 0 });
+    const g = (by[key] = by[key] || { creator: key, count: 0, likes: 0, comments: 0, views: 0, followers: null, ers: [] });
     g.count += 1;
     g.likes += p.metrics?.likes || 0;
     g.comments += p.metrics?.comments || 0;
     g.views += p.metrics?.views || 0;
+    if (p.followersCount) g.followers = p.followersCount;
+    if (typeof p.metrics?.erEstimated === "number") g.ers.push(p.metrics.erEstimated);
   }
-  return Object.values(by).sort((a, b) => (b.likes + b.comments) - (a.likes + a.comments));
+  return Object.values(by)
+    .map(({ ers, ...g }) => ({
+      ...g,
+      erEstimated: ers.length ? Number((ers.reduce((a, b) => a + b, 0) / ers.length).toFixed(2)) : null,
+    }))
+    .sort((a, b) => (b.likes + b.comments) - (a.likes + a.comments));
 }
 
 // ============================================================
@@ -345,6 +360,13 @@ export async function refreshReportMetrics(igUserId, id, newMetrics) {
       try {
         const fresh = await fetchExternalPost({ url: ext.url });
         ext.metrics = fresh.metrics;
+        // El refresh tambien completa/corrige los datos del creador
+        if (fresh.accountName) ext.accountName = fresh.accountName;
+        if (fresh.ownerFullName) ext.ownerFullName = fresh.ownerFullName;
+        if (fresh.timestamp) ext.timestamp = fresh.timestamp;
+        if (fresh.thumbnailUrl) ext.thumbnailUrl = fresh.thumbnailUrl;
+        if (fresh.followersCount) ext.followersCount = fresh.followersCount;
+        if (fresh.type) ext.type = fresh.type;
         if (ext.links?.sourceUrl) {
           ext.links.sourceUrl.lastChecked = new Date().toISOString();
           ext.links.sourceUrl.status = "activo";

@@ -162,7 +162,10 @@ export default function ReportView({ report }) {
             <MetricBox label="Comentarios" value={fmtNum(externals.reduce((s, p) => s + (p.metrics?.comments || 0), 0))} />
             <MetricBox label="Views" value={fmtNum(externals.reduce((s, p) => s + (p.metrics?.views || 0), 0))} />
           </div>
-          <p className="mb-4 text-[10px] text-slate-400">Publicaciones de terceros: solo métricas visibles públicamente (sin alcance ni guardados).</p>
+          <p className="mb-4 text-[10px] text-slate-400">
+            Publicaciones de terceros: Instagram mantiene privados el alcance y los guardados (solo el dueño los ve). El ER se estima
+            como (likes + comentarios) / seguidores del creador — el estándar para cuentas ajenas.
+          </p>
 
           {/* Un bloque por creador con su resumen y sus publicaciones */}
           <div className="space-y-4">
@@ -176,23 +179,32 @@ export default function ReportView({ report }) {
                     </span>
                     <span className="text-[11px] text-slate-500">
                       {creatorPosts.length} publicación{creatorPosts.length === 1 ? "" : "es"}
+                      {g.followers > 0 && <> · {fmtNum(g.followers)} seguidores</>}
                       {g.creator != null && <> · {fmtNum(g.likes)} likes · {fmtNum(g.comments)} comentarios{g.views > 0 && <> · {fmtNum(g.views)} views</>}</>}
+                      {g.erEstimated != null && <> · ER est. <b className="text-slate-700">{g.erEstimated}%</b></>}
                     </span>
                   </div>
                   <div className="space-y-2">
                     {creatorPosts.map((p, i) => (
                       <div key={p.id || `ext-${i}`} className="flex gap-3 rounded-lg border border-dashed border-slate-300 bg-slate-50 p-2.5">
-                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-slate-200 text-[9px] font-bold uppercase text-slate-500">Externa</div>
+                        {p.thumbnailUrl ? (
+                          <img src={p.thumbnailUrl} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover" />
+                        ) : (
+                          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-slate-200 text-[9px] font-bold uppercase text-slate-500">Externa</div>
+                        )}
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2 text-[11px]">
                             <span className="rounded-full bg-slate-300 px-2 py-0.5 font-bold text-slate-700">{p.type}</span>
+                            {p.timestamp && <span className="text-slate-500">{fmtDate(p.timestamp)}</span>}
                             <span className="rounded-full bg-alerta/15 px-2 py-0.5 font-semibold text-alerta">métricas públicas</span>
                             <a href={p.url} target="_blank" rel="noreferrer" className="text-accent-light hover:underline no-print">Ver post</a>
                           </div>
+                          {p.caption && <p className="mt-0.5 truncate text-xs text-slate-600">{p.caption}</p>}
                           <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-[11px] text-slate-600">
                             <span>Likes <b className="text-slate-900">{fmtNum(p.metrics?.likes)}</b></span>
                             <span>Comentarios <b className="text-slate-900">{fmtNum(p.metrics?.comments)}</b></span>
                             {p.metrics?.views > 0 && <span>Views <b className="text-slate-900">{fmtNum(p.metrics.views)}</b></span>}
+                            {p.metrics?.erEstimated != null && <span>ER est. <b className="text-slate-900">{p.metrics.erEstimated}%</b></span>}
                           </div>
                         </div>
                       </div>

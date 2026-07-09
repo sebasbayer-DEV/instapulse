@@ -57,11 +57,8 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
       });
 
       setSelectedExternal(prev => [...prev, {
-        url: post.url,
-        type: post.type,
+        ...post, // conserva timestamp, caption, thumbnailUrl, followersCount, ownerFullName
         accountName: post.accountName || typedAccount || detected || "externo",
-        addedManually: post.addedManually,
-        metrics: post.metrics,
       }]);
       setExternalUrl("");
       setExternalAccount("");

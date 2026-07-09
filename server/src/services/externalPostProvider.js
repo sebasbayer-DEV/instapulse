@@ -73,6 +73,51 @@ async function manualProvider({ url, type, metrics, accountName }) {
 //   3. Reiniciar el servidor. Listo: pegar un link trae las metricas solas
 //      y "Actualizar datos" las re-consulta.
 // Usa el actor oficial "apify/instagram-scraper" en modo sincrónico.
+// Llamada sincrónica generica al actor apify/instagram-scraper.
+async function runApifyScraper(token, input) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 90_000); // los actores tardan 20-60s
+  try {
+    const run = await fetch(
+      `https://api.apify.com/v2/acts/apify~instagram-scraper/run-sync-get-dataset-items?token=${token}&timeout=90`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+        signal: controller.signal,
+      }
+    );
+    if (!run.ok) {
+      const body = await run.text().catch(() => "");
+      const err = new Error(`Apify respondió ${run.status}: ${body.slice(0, 200)}`);
+      err.status = 502;
+      throw err;
+    }
+    const items = await run.json();
+    return Array.isArray(items) ? items : [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Cache en memoria de seguidores por creador (6h): evita pagar una consulta
+// de perfil por cada post del mismo creador.
+const followersCache = new Map(); // username -> { followers, at }
+
+async function getCreatorFollowers(token, username) {
+  const hit = followersCache.get(username);
+  if (hit && Date.now() - hit.at < 6 * 3600 * 1000) return hit.followers;
+  const items = await runApifyScraper(token, {
+    directUrls: [`https://www.instagram.com/${username}/`],
+    resultsType: "details",
+    resultsLimit: 1,
+    addParentData: false,
+  });
+  const followers = Number(items?.[0]?.followersCount) || null;
+  if (followers) followersCache.set(username, { followers, at: Date.now() });
+  return followers;
+}
+
 async function apifyProvider({ url }) {
   const token = process.env.APIFY_TOKEN;
   if (!token) {
@@ -87,46 +132,51 @@ async function apifyProvider({ url }) {
     throw err;
   }
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 90_000); // los actores tardan 20-60s
-  try {
-    const run = await fetch(
-      `https://api.apify.com/v2/acts/apify~instagram-scraper/run-sync-get-dataset-items?token=${token}&timeout=90`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ directUrls: [parsed.cleanUrl], resultsType: "posts", resultsLimit: 1, addParentData: false }),
-        signal: controller.signal,
-      }
-    );
-    if (!run.ok) {
-      const body = await run.text().catch(() => "");
-      const err = new Error(`Apify respondió ${run.status}: ${body.slice(0, 200)}`);
-      err.status = 502;
-      throw err;
-    }
-    const items = await run.json();
-    const item = Array.isArray(items) ? items[0] : null;
-    if (!item) {
-      const err = new Error("Apify no devolvió datos para ese link (¿publicación privada o borrada?).");
-      err.status = 404;
-      throw err;
-    }
-    return {
-      url: parsed.cleanUrl,
-      type: item.type === "Video" || parsed.type === "reel" ? "reel" : parsed.type,
-      accountName: item.ownerUsername || null,
-      metrics: {
-        likes: Number(item.likesCount) || 0,
-        comments: Number(item.commentsCount) || 0,
-        views: Number(item.videoViewCount ?? item.videoPlayCount) || 0,
-      },
-      addedManually: false,
-      fetchedAt: new Date().toISOString(),
-    };
-  } finally {
-    clearTimeout(timer);
+  const items = await runApifyScraper(token, {
+    directUrls: [parsed.cleanUrl],
+    resultsType: "posts",
+    resultsLimit: 1,
+    addParentData: false,
+  });
+  const item = items[0];
+  if (!item) {
+    const err = new Error("Apify no devolvió datos para ese link (¿publicación privada o borrada?).");
+    err.status = 404;
+    throw err;
   }
+
+  const likes = Number(item.likesCount) || 0;
+  const comments = Number(item.commentsCount) || 0;
+
+  // Seguidores del creador → ER estimado ((likes+comentarios)/seguidores),
+  // el estandar publico para cuentas ajenas. Si la consulta de perfil falla,
+  // el post sale igual, solo sin ER.
+  let followersCount = null;
+  if (item.ownerUsername) {
+    try {
+      followersCount = await getCreatorFollowers(token, item.ownerUsername);
+    } catch { /* no fatal */ }
+  }
+  const erEstimated = followersCount ? Number((((likes + comments) / followersCount) * 100).toFixed(2)) : null;
+
+  return {
+    url: parsed.cleanUrl,
+    type: item.type === "Video" || parsed.type === "reel" ? "reel" : parsed.type,
+    accountName: item.ownerUsername || null,
+    ownerFullName: item.ownerFullName || null,
+    timestamp: item.timestamp || null,
+    caption: typeof item.caption === "string" ? item.caption.slice(0, 200) : null,
+    thumbnailUrl: item.displayUrl || null,
+    followersCount,
+    metrics: {
+      likes,
+      comments,
+      views: Number(item.videoViewCount ?? item.videoPlayCount) || 0,
+      erEstimated,
+    },
+    addedManually: false,
+    fetchedAt: new Date().toISOString(),
+  };
 }
 
 /**
