@@ -71,6 +71,7 @@ function sanitizeExternalPost(p) {
   return {
     id: p.id || randomUUID(),
     url: String(p.url || "").slice(0, 500),
+    network: ["instagram", "tiktok"].includes(p.network) ? p.network : "instagram",
     type: ["reel", "post", "carrusel", "historia", "video"].includes(p.type) ? p.type : "post",
     accountName: typeof p.accountName === "string" ? p.accountName.slice(0, 80) : null,
     ownerFullName: typeof p.ownerFullName === "string" ? p.ownerFullName.slice(0, 120) : null,
@@ -93,8 +94,10 @@ function sanitizeExternalPost(p) {
       likes: Number(p.metrics?.likes) || 0,
       comments: Number(p.metrics?.comments) || 0,
       views: Number(p.metrics?.views) || 0,
-      // ER estimado sobre seguidores del creador: (likes+comentarios)/seguidores.
-      // Alcance y guardados NO existen para posts ajenos (privados del dueño).
+      // TikTok expone compartidos y guardados publicos; Instagram no (privados del dueño)
+      shares: Number(p.metrics?.shares) || 0,
+      saved: Number(p.metrics?.saved) || 0,
+      // ER estimado sobre seguidores del creador: (likes+comentarios)/seguidores
       erEstimated: typeof p.metrics?.erEstimated === "number" ? p.metrics.erEstimated : null,
     },
 
@@ -367,6 +370,7 @@ export async function refreshReportMetrics(igUserId, id, newMetrics) {
         if (fresh.thumbnailUrl) ext.thumbnailUrl = fresh.thumbnailUrl;
         if (fresh.followersCount) ext.followersCount = fresh.followersCount;
         if (fresh.type) ext.type = fresh.type;
+        if (fresh.network) ext.network = fresh.network;
         if (ext.links?.sourceUrl) {
           ext.links.sourceUrl.lastChecked = new Date().toISOString();
           ext.links.sourceUrl.status = "activo";

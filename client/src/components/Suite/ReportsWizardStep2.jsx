@@ -208,7 +208,7 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
               <input
                 value={externalUrl}
                 onChange={e => setExternalUrl(e.target.value)}
-                placeholder="https://instagram.com/p/... o https://instagram.com/reel/..."
+                placeholder="https://instagram.com/p/... · https://instagram.com/reel/... · https://tiktok.com/@usuario/video/..."
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
               />
               {autoFetch ? (

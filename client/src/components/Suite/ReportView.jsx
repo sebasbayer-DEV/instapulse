@@ -71,17 +71,20 @@ export default function ReportView({ report }) {
         </DocSection>
       )}
 
-      {/* Metricas agregadas */}
-      <DocSection color={color} title="Métricas de la campaña">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          <MetricBox label="Alcance total" value={fmtNum(agg.totalReach)} note={agg.vsAccountReachPct != null ? `${agg.vsAccountReachPct >= 0 ? "+" : ""}${agg.vsAccountReachPct}% vs promedio de la cuenta` : null} />
-          <MetricBox label="Interacciones" value={fmtNum(agg.totalInteractions)} />
-          <MetricBox label="ER promedio" value={agg.avgER != null ? `${agg.avgER}%` : "-"} note={agg.vsAccountERPct != null ? `${agg.vsAccountERPct >= 0 ? "+" : ""}${agg.vsAccountERPct}% vs promedio` : null} />
-          <MetricBox label="Guardados" value={fmtNum(agg.totalSaved)} />
-          <MetricBox label="Compartidos" value={fmtNum(agg.totalShares)} />
-          <MetricBox label="Reproducciones" value={fmtNum(agg.totalViews)} />
-        </div>
-      </DocSection>
+      {/* Metricas agregadas — solo si hay posts propios (alcance, guardados
+          y ER real existen unicamente para la cuenta del usuario) */}
+      {posts.length > 0 && (
+        <DocSection color={color} title="Métricas de la campaña">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <MetricBox label="Alcance total" value={fmtNum(agg.totalReach)} note={agg.vsAccountReachPct != null ? `${agg.vsAccountReachPct >= 0 ? "+" : ""}${agg.vsAccountReachPct}% vs promedio de la cuenta` : null} />
+            <MetricBox label="Interacciones" value={fmtNum(agg.totalInteractions)} />
+            {agg.avgER != null && <MetricBox label="ER promedio" value={`${agg.avgER}%`} note={agg.vsAccountERPct != null ? `${agg.vsAccountERPct >= 0 ? "+" : ""}${agg.vsAccountERPct}% vs promedio` : null} />}
+            <MetricBox label="Guardados" value={fmtNum(agg.totalSaved)} />
+            <MetricBox label="Compartidos" value={fmtNum(agg.totalShares)} />
+            {agg.totalViews > 0 && <MetricBox label="Reproducciones" value={fmtNum(agg.totalViews)} />}
+          </div>
+        </DocSection>
+      )}
 
       {/* Graficos */}
       {evolution.length > 1 && (
@@ -116,7 +119,8 @@ export default function ReportView({ report }) {
         </DocSection>
       )}
 
-      {/* Detalle por publicacion */}
+      {/* Detalle por publicacion — solo posts propios */}
+      {posts.length > 0 && (
       <DocSection color={color} title="Detalle por publicación">
         <div className="space-y-3">
           {posts.map((p, i) => (
@@ -151,20 +155,28 @@ export default function ReportView({ report }) {
 
         </div>
       </DocSection>
+      )}
 
       {/* Publicaciones externas: resumen general + desglose por creador */}
       {externals.length > 0 && (
         <DocSection color={color} title="Publicaciones externas por creador">
-          {/* Resumen general de externos */}
-          <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <MetricBox label="Publicaciones" value={fmtNum(externals.length)} />
-            <MetricBox label="Likes" value={fmtNum(externals.reduce((s, p) => s + (p.metrics?.likes || 0), 0))} />
-            <MetricBox label="Comentarios" value={fmtNum(externals.reduce((s, p) => s + (p.metrics?.comments || 0), 0))} />
-            <MetricBox label="Views" value={fmtNum(externals.reduce((s, p) => s + (p.metrics?.views || 0), 0))} />
-          </div>
+          {/* Resumen general de externos (solo lo que cada red expone) */}
+          {(() => {
+            const tot = (k) => externals.reduce((s, p) => s + (p.metrics?.[k] || 0), 0);
+            return (
+              <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <MetricBox label="Publicaciones" value={fmtNum(externals.length)} />
+                <MetricBox label="Likes" value={fmtNum(tot("likes"))} />
+                <MetricBox label="Comentarios" value={fmtNum(tot("comments"))} />
+                {tot("views") > 0 && <MetricBox label="Views" value={fmtNum(tot("views"))} />}
+                {tot("shares") > 0 && <MetricBox label="Compartidos" value={fmtNum(tot("shares"))} />}
+                {tot("saved") > 0 && <MetricBox label="Guardados" value={fmtNum(tot("saved"))} />}
+              </div>
+            );
+          })()}
           <p className="mb-4 text-[10px] text-slate-400">
-            Publicaciones de terceros: Instagram mantiene privados el alcance y los guardados (solo el dueño los ve). El ER se estima
-            como (likes + comentarios) / seguidores del creador — el estándar para cuentas ajenas.
+            Publicaciones de terceros: se muestran solo las métricas que cada red expone públicamente. El ER se estima
+            como (likes + comentarios) / seguidores del creador.
           </p>
 
           {/* Un bloque por creador con su resumen y sus publicaciones */}
@@ -194,6 +206,9 @@ export default function ReportView({ report }) {
                         )}
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                            <span className={`rounded-full px-2 py-0.5 font-bold text-white ${p.network === "tiktok" ? "bg-slate-900" : "bg-gradient-to-r from-pink-500 to-orange-400"}`}>
+                              {p.network === "tiktok" ? "TikTok" : "Instagram"}
+                            </span>
                             <span className="rounded-full bg-slate-300 px-2 py-0.5 font-bold text-slate-700">{p.type}</span>
                             {p.timestamp && <span className="text-slate-500">{fmtDate(p.timestamp)}</span>}
                             <span className="rounded-full bg-alerta/15 px-2 py-0.5 font-semibold text-alerta">métricas públicas</span>
@@ -204,6 +219,8 @@ export default function ReportView({ report }) {
                             <span>Likes <b className="text-slate-900">{fmtNum(p.metrics?.likes)}</b></span>
                             <span>Comentarios <b className="text-slate-900">{fmtNum(p.metrics?.comments)}</b></span>
                             {p.metrics?.views > 0 && <span>Views <b className="text-slate-900">{fmtNum(p.metrics.views)}</b></span>}
+                            {p.metrics?.shares > 0 && <span>Compartidos <b className="text-slate-900">{fmtNum(p.metrics.shares)}</b></span>}
+                            {p.metrics?.saved > 0 && <span>Guardados <b className="text-slate-900">{fmtNum(p.metrics.saved)}</b></span>}
                             {p.metrics?.erEstimated != null && <span>ER est. <b className="text-slate-900">{p.metrics.erEstimated}%</b></span>}
                           </div>
                         </div>

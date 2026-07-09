@@ -1,27 +1,33 @@
 // ============================================================
 //  MODULO 2 — Proveedor de metricas de publicaciones EXTERNAS
-//  (posts/reels de cuentas que no son del usuario).
+//  (posts/reels/videos de cuentas que no son del usuario).
 //
-//  HONESTIDAD SOBRE LIMITACIONES: para contenido de terceros solo
-//  existen las metricas PUBLICAS visibles en Instagram (likes,
-//  comentarios y views en reels). El alcance, los guardados y los
-//  compartidos son privados del dueño de la cuenta — ningun proveedor
-//  legitimo puede dartelos. Por eso el reporte etiqueta estas
-//  publicaciones como "métricas públicas".
+//  Redes soportadas: Instagram y TikTok (via actores de Apify).
+//
+//  HONESTIDAD SOBRE LIMITACIONES:
+//   - Instagram: likes, comentarios y views son publicos. El alcance y
+//     los guardados son privados del dueño — ningun proveedor legitimo
+//     puede dartelos.
+//   - TikTok: expone publicamente likes, comentarios, views, compartidos
+//     y guardados. El alcance sigue siendo privado.
+//   - El ER de cuentas ajenas se ESTIMA: (likes + comentarios) / seguidores.
 //
 //  Implementaciones:
-//   - "manual": el usuario tipea las metricas visibles a mano.
-//     SIEMPRE disponible; es el fallback y el proveedor por defecto.
-//   - "apify": stub listo para conectar un actor de Apify (scraping
-//     gestionado por un tercero, fuera de nuestro servidor). Se activa
-//     poniendo APIFY_TOKEN en server/.env y EXTERNAL_POST_PROVIDER=apify.
-//  NUNCA scrapeamos Instagram directo desde este servidor.
+//   - "manual": el usuario tipea las metricas visibles a mano. SIEMPRE
+//     disponible; fallback y proveedor por defecto.
+//   - "apify": scraping gestionado por un tercero (fuera de este servidor).
+//     Se activa con APIFY_TOKEN y EXTERNAL_POST_PROVIDER=apify en .env.
+//  NUNCA scrapeamos las redes directo desde este servidor.
 // ============================================================
 
 // OJO: se lee de forma diferida (funcion, no const de modulo) porque los
 // imports de ES modules se evaluan ANTES de dotenv.config() en index.js —
 // una const aqui congelaria "manual" aunque .env diga apify.
 const getActiveProvider = () => process.env.EXTERNAL_POST_PROVIDER || "manual";
+
+// Actores de Apify (se pueden pisar por env si el usuario rento otros).
+const IG_ACTOR = () => process.env.APIFY_IG_ACTOR || "apify~instagram-scraper";
+const TIKTOK_ACTOR = () => process.env.APIFY_TIKTOK_ACTOR || "clockworks~tiktok-scraper";
 
 /** Valida y normaliza una URL de post/reel de Instagram. Devuelve null si no lo es. */
 export function parseInstagramUrl(url) {
@@ -31,6 +37,7 @@ export function parseInstagramUrl(url) {
     const m = u.pathname.match(/^\/(?:reel|p|tv)\/([A-Za-z0-9_-]+)/);
     if (!m) return null;
     return {
+      network: "instagram",
       shortcode: m[1],
       type: u.pathname.startsWith("/reel") ? "reel" : "post",
       cleanUrl: `https://www.instagram.com${u.pathname.split("/").slice(0, 3).join("/")}/`,
@@ -40,20 +47,49 @@ export function parseInstagramUrl(url) {
   }
 }
 
+/** Valida una URL de video/foto de TikTok (larga o corta). Devuelve null si no lo es. */
+export function parseTikTokUrl(url) {
+  try {
+    const u = new URL(String(url));
+    if (!/(^|\.)tiktok\.com$/.test(u.hostname)) return null;
+    // Forma larga: tiktok.com/@usuario/video/123 (o /photo/123)
+    const m = u.pathname.match(/^\/@([A-Za-z0-9_.]+)\/(video|photo)\/(\d+)/);
+    if (m) {
+      return {
+        network: "tiktok",
+        username: m[1],
+        type: m[2] === "photo" ? "post" : "video",
+        cleanUrl: `https://www.tiktok.com/@${m[1]}/${m[2]}/${m[3]}`,
+      };
+    }
+    // Formas cortas: vm.tiktok.com/XXX o tiktok.com/t/XXX — el actor las resuelve
+    if (/^vm\./.test(u.hostname) || u.pathname.startsWith("/t/")) {
+      return { network: "tiktok", username: null, type: "video", cleanUrl: String(url) };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/** Detecta la red de una URL externa (o null si no es soportada). */
+export function parseExternalUrl(url) {
+  return parseInstagramUrl(url) || parseTikTokUrl(url);
+}
+
 // --- Proveedor manual (fallback, siempre disponible) ---
-// No busca nada: valida la URL y devuelve la publicacion con las
-// metricas que el usuario tipeo en el formulario.
 async function manualProvider({ url, type, metrics, accountName }) {
-  const parsed = parseInstagramUrl(url);
+  const parsed = parseExternalUrl(url);
   if (!parsed) {
-    const err = new Error("La URL no parece un post o reel de Instagram (esperado: instagram.com/p/... o /reel/...).");
+    const err = new Error("La URL no parece de Instagram ni de TikTok (esperado: instagram.com/p/..., instagram.com/reel/... o tiktok.com/@usuario/video/...).");
     err.status = 400;
     throw err;
   }
   return {
     url: parsed.cleanUrl,
+    network: parsed.network,
     type: type || parsed.type,
-    accountName: accountName || null,
+    accountName: accountName || parsed.username || null,
     metrics: {
       likes: Number(metrics?.likes) || 0,
       comments: Number(metrics?.comments) || 0,
@@ -64,22 +100,16 @@ async function manualProvider({ url, type, metrics, accountName }) {
   };
 }
 
-// --- Proveedor Apify (scraping gestionado por un tercero) ---
-// Para activarlo:
-//   1. Crear cuenta en apify.com (tiene tier gratis) y copiar el API token
-//      de Settings → Integrations.
-//   2. Poner en server/.env:  APIFY_TOKEN=apify_api_...  y
-//      EXTERNAL_POST_PROVIDER=apify
-//   3. Reiniciar el servidor. Listo: pegar un link trae las metricas solas
-//      y "Actualizar datos" las re-consulta.
-// Usa el actor oficial "apify/instagram-scraper" en modo sincrónico.
-// Llamada sincrónica generica al actor apify/instagram-scraper.
-async function runApifyScraper(token, input) {
+// --- Infraestructura Apify compartida ---
+
+// Llamada sincrónica generica a un actor de Apify.
+async function runApify(actorId, input) {
+  const token = process.env.APIFY_TOKEN;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 90_000); // los actores tardan 20-60s
   try {
     const run = await fetch(
-      `https://api.apify.com/v2/acts/apify~instagram-scraper/run-sync-get-dataset-items?token=${token}&timeout=90`,
+      `https://api.apify.com/v2/acts/${actorId}/run-sync-get-dataset-items?token=${token}&timeout=90`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -89,7 +119,7 @@ async function runApifyScraper(token, input) {
     );
     if (!run.ok) {
       const body = await run.text().catch(() => "");
-      const err = new Error(`Apify respondió ${run.status}: ${body.slice(0, 200)}`);
+      const err = new Error(`Apify (${actorId}) respondió ${run.status}: ${body.slice(0, 200)}`);
       err.status = 502;
       throw err;
     }
@@ -100,14 +130,26 @@ async function runApifyScraper(token, input) {
   }
 }
 
-// Cache en memoria de seguidores por creador (6h): evita pagar una consulta
-// de perfil por cada post del mismo creador.
+function requireToken() {
+  if (!process.env.APIFY_TOKEN) {
+    const err = new Error("El proveedor Apify no está configurado (falta APIFY_TOKEN en .env). Usa el modo manual.");
+    err.status = 501;
+    throw err;
+  }
+}
+
+const erEstimate = (likes, comments, followers) =>
+  followers ? Number((((likes + comments) / followers) * 100).toFixed(2)) : null;
+
+// Cache en memoria de seguidores por creador de INSTAGRAM (6h): evita pagar
+// una consulta de perfil por cada post del mismo creador. (TikTok no la
+// necesita: los seguidores vienen en el mismo item del post.)
 const followersCache = new Map(); // username -> { followers, at }
 
-async function getCreatorFollowers(token, username) {
+async function getInstagramFollowers(username) {
   const hit = followersCache.get(username);
   if (hit && Date.now() - hit.at < 6 * 3600 * 1000) return hit.followers;
-  const items = await runApifyScraper(token, {
+  const items = await runApify(IG_ACTOR(), {
     directUrls: [`https://www.instagram.com/${username}/`],
     resultsType: "details",
     resultsLimit: 1,
@@ -118,21 +160,9 @@ async function getCreatorFollowers(token, username) {
   return followers;
 }
 
-async function apifyProvider({ url }) {
-  const token = process.env.APIFY_TOKEN;
-  if (!token) {
-    const err = new Error("El proveedor Apify no está configurado (falta APIFY_TOKEN en .env). Usa el modo manual.");
-    err.status = 501;
-    throw err;
-  }
-  const parsed = parseInstagramUrl(url);
-  if (!parsed) {
-    const err = new Error("URL de Instagram inválida (esperado: instagram.com/p/... o /reel/...).");
-    err.status = 400;
-    throw err;
-  }
-
-  const items = await runApifyScraper(token, {
+// --- Instagram via Apify ---
+async function apifyInstagram(parsed) {
+  const items = await runApify(IG_ACTOR(), {
     directUrls: [parsed.cleanUrl],
     resultsType: "posts",
     resultsLimit: 1,
@@ -140,7 +170,7 @@ async function apifyProvider({ url }) {
   });
   const item = items[0];
   if (!item) {
-    const err = new Error("Apify no devolvió datos para ese link (¿publicación privada o borrada?).");
+    const err = new Error("Apify no devolvió datos para ese link de Instagram (¿publicación privada o borrada?).");
     err.status = 404;
     throw err;
   }
@@ -148,19 +178,16 @@ async function apifyProvider({ url }) {
   const likes = Number(item.likesCount) || 0;
   const comments = Number(item.commentsCount) || 0;
 
-  // Seguidores del creador → ER estimado ((likes+comentarios)/seguidores),
-  // el estandar publico para cuentas ajenas. Si la consulta de perfil falla,
-  // el post sale igual, solo sin ER.
   let followersCount = null;
   if (item.ownerUsername) {
     try {
-      followersCount = await getCreatorFollowers(token, item.ownerUsername);
-    } catch { /* no fatal */ }
+      followersCount = await getInstagramFollowers(item.ownerUsername);
+    } catch { /* no fatal: el post sale igual, solo sin ER */ }
   }
-  const erEstimated = followersCount ? Number((((likes + comments) / followersCount) * 100).toFixed(2)) : null;
 
   return {
     url: parsed.cleanUrl,
+    network: "instagram",
     type: item.type === "Video" || parsed.type === "reel" ? "reel" : parsed.type,
     accountName: item.ownerUsername || null,
     ownerFullName: item.ownerFullName || null,
@@ -172,11 +199,68 @@ async function apifyProvider({ url }) {
       likes,
       comments,
       views: Number(item.videoViewCount ?? item.videoPlayCount) || 0,
-      erEstimated,
+      erEstimated: erEstimate(likes, comments, followersCount),
+      // Instagram NO expone compartidos ni guardados de posts ajenos
     },
     addedManually: false,
     fetchedAt: new Date().toISOString(),
   };
+}
+
+// --- TikTok via Apify ---
+async function apifyTikTok(parsed) {
+  const items = await runApify(TIKTOK_ACTOR(), {
+    postURLs: [parsed.cleanUrl],
+    resultsPerPage: 1,
+    shouldDownloadVideos: false,
+    shouldDownloadCovers: false,
+    shouldDownloadSubtitles: false,
+    shouldDownloadSlideshowImages: false,
+  });
+  const item = items[0];
+  if (!item || item.error) {
+    const err = new Error("Apify no devolvió datos para ese link de TikTok (¿video privado o borrado?).");
+    err.status = 404;
+    throw err;
+  }
+
+  const likes = Number(item.diggCount) || 0;
+  const comments = Number(item.commentCount) || 0;
+  const followersCount = Number(item.authorMeta?.fans) || null;
+
+  return {
+    url: item.webVideoUrl || parsed.cleanUrl,
+    network: "tiktok",
+    type: "video",
+    accountName: item.authorMeta?.name || parsed.username || null,
+    ownerFullName: item.authorMeta?.nickName || null,
+    timestamp: item.createTimeISO || null,
+    caption: typeof item.text === "string" ? item.text.slice(0, 200) : null,
+    thumbnailUrl: item.videoMeta?.coverUrl || item.covers?.[0] || null,
+    followersCount,
+    metrics: {
+      likes,
+      comments,
+      views: Number(item.playCount) || 0,
+      // TikTok SI expone compartidos y guardados publicamente
+      shares: Number(item.shareCount) || 0,
+      saved: Number(item.collectCount) || 0,
+      erEstimated: erEstimate(likes, comments, followersCount),
+    },
+    addedManually: false,
+    fetchedAt: new Date().toISOString(),
+  };
+}
+
+async function apifyProvider({ url }) {
+  requireToken();
+  const parsed = parseExternalUrl(url);
+  if (!parsed) {
+    const err = new Error("URL inválida: se aceptan links de Instagram (p/reel) y TikTok (video).");
+    err.status = 400;
+    throw err;
+  }
+  return parsed.network === "tiktok" ? apifyTikTok(parsed) : apifyInstagram(parsed);
 }
 
 /**
