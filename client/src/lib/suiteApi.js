@@ -17,6 +17,10 @@ export const saveBranding = async (patch) =>
 export const getReports = async () => (await json(await apiFetch("/api/reports"), "No se pudieron cargar los reportes.")).reports;
 export const deleteReport = async (id) =>
   (await json(await apiFetch(`/api/reports/${id}`, { method: "DELETE" }), "No se pudo eliminar el reporte.")).reports;
+export const refreshReport = async (id, newMetrics) =>
+  (await json(await apiFetch(`/api/reports/${id}/refresh`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ newMetrics }) }), "No se pudieron actualizar las métricas.")).report;
+export const duplicateReportAs = async (id, type) =>
+  (await json(await apiFetch(`/api/reports/${id}/duplicate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type }) }), "No se pudo generar la contraparte.")).report;
 
 // Wizard (multi-paso para crear reporte)
 export const getWizard = async () => {

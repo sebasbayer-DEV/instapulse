@@ -33,7 +33,7 @@ import { getChatMessages, clearChat, sendChatMessage, extractPlanItem, completeP
 import { buildLoginUrl, exchangeCodeForToken, exchangeForLongLivedToken } from "./lib/meta-oauth.js";
 import { createState, consumeState } from "./lib/oauth-handoff.js";
 import { getBranding, setBranding } from "./lib/branding.js";
-import { getReports, getReport, createReport, updateReport, deleteReport, getOrCreateWizard, saveWizardStep, finishWizard, refreshReportMetrics } from "./lib/reports.js";
+import { getReports, getReport, createReport, updateReport, deleteReport, getOrCreateWizard, saveWizardStep, finishWizard, refreshReportMetrics, duplicateReportAs } from "./lib/reports.js";
 import { fetchExternalPost, activeProvider } from "./services/externalPostProvider.js";
 import { getBillingProfile, setBillingProfile, getInvoices, createInvoice, updateInvoice, duplicateInvoice, deleteInvoice, billingTemplate } from "./lib/invoices.js";
 import { getProposals, createProposal, updateProposal, acceptProposal, deleteProposal, DEFAULT_INTRO } from "./lib/proposals.js";
@@ -1119,6 +1119,13 @@ app.patch("/api/reports/:id", requireIgAuth, (req, res) => {
 app.post("/api/reports/:id/refresh", requireIgAuth, (req, res) => {
   const report = refreshReportMetrics(req.ig.igUserId, req.params.id, req.body?.newMetrics || []);
   if (!report) return sendError(res, { details: { status: 404, type: "reportes", message: "Reporte no encontrado.", hint: "" } });
+  res.json({ ok: true, report });
+});
+
+app.post("/api/reports/:id/duplicate", requireIgAuth, (req, res) => {
+  const report = duplicateReportAs(req.ig.igUserId, req.params.id, req.body?.type);
+  if (!report) return sendError(res, { details: { status: 404, type: "reportes", message: "Reporte no encontrado.", hint: "" } });
+  console.log(`\n[/api/reports] Contraparte generada: "${report.name}" ahora como ${report.type}.`);
   res.json({ ok: true, report });
 });
 

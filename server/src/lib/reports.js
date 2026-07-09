@@ -310,8 +310,10 @@ export function refreshReportMetrics(igUserId, id, newMetrics) {
   for (const metric of newMetrics) {
     const post = report.sources.own.find((p) => p.id === metric.id);
     if (post) {
-      post.metrics = { ...metric };
-      post.links.permalink.lastFetched = new Date().toISOString();
+      const { id: _id, ...m } = metric;
+      post.metrics = { ...post.metrics, ...m };
+      if (post.links?.permalink) post.links.permalink.lastFetched = new Date().toISOString();
+      if (post.source) post.source.lastUpdatedAt = new Date().toISOString();
       changedPosts.push(metric.id);
     }
   }
@@ -339,4 +341,36 @@ export function refreshReportMetrics(igUserId, id, newMetrics) {
   saveJson(igUserId, FILE, reports);
 
   return report;
+}
+
+// Genera la contraparte de un informe (completo ↔ onepager) con los mismos
+// datos congelados: nuevo id, nuevo shareToken, mismo snapshot y narrativa.
+export function duplicateReportAs(igUserId, id, type) {
+  const reports = getReports(igUserId);
+  const src = reports.find((r) => r.id === id);
+  if (!src) return null;
+
+  const newType = ["completo", "onepager"].includes(type)
+    ? type
+    : src.type === "completo" ? "onepager" : "completo";
+
+  const clone = JSON.parse(JSON.stringify(src));
+  clone.id = randomUUID();
+  clone.type = newType;
+  clone.shareToken = newShareToken();
+  clone.createdAt = new Date().toISOString();
+  clone.history = [
+    ...(src.history || []),
+    {
+      action: "duplicated",
+      timestamp: new Date().toISOString(),
+      details: `Generado como ${newType} a partir del informe original`,
+    },
+  ];
+
+  reports.unshift(clone);
+  saveJson(igUserId, FILE, reports);
+  registerShare(clone.shareToken, { type: "report", igUserId, id: clone.id });
+
+  return clone;
 }

@@ -1,7 +1,7 @@
 // PESTAÑA REPORTES - Diseño nuevo: List view con KPIs, filtros, tabla, sidebar
 import { useEffect, useState } from "react";
-import { Plus, Search, Eye, Download, Trash2, MoreHorizontal, Zap } from "lucide-react";
-import { getReports, deleteReport, getBranding } from "../../lib/suiteApi.js";
+import { Plus, Search, Eye, Download, Trash2, MoreHorizontal, Zap, RefreshCw, Link2, Printer, Loader2 } from "lucide-react";
+import { getReports, deleteReport, getBranding, refreshReport, duplicateReportAs } from "../../lib/suiteApi.js";
 import ReportView from "./ReportView.jsx";
 import ReportsWizardContainer from "./ReportsWizardContainer.jsx";
 import { fmtNum } from "../../lib/money.js";
@@ -49,6 +49,7 @@ export default function ReportsTab({ posts, profile, stats, isDemo, onCreateInvo
   const [searchTerm, setSearchTerm] = useState("");
   const [filterType, setFilterType] = useState("all");
   const [sortBy, setSortBy] = useState("recent");
+  const [busyAction, setBusyAction] = useState(null); // "refresh" | "duplicate" | null
 
   useEffect(() => {
     if (isDemo) return;
@@ -71,9 +72,50 @@ export default function ReportsTab({ posts, profile, stats, isDemo, onCreateInvo
 
   const remove = async (id) => {
     setReports(await deleteReport(id));
+    if (current?.id === id) {
+      setCurrent(null);
+      setView("list");
+    }
   };
 
   const shareUrl = (r) => `${window.location.origin}/r/${r.id}/${r.shareToken}`;
+
+  // Actualiza las métricas del informe con los datos frescos del dashboard.
+  const handleRefresh = async () => {
+    if (!current) return;
+    setBusyAction("refresh");
+    setError(null);
+    try {
+      const fresh = (posts || []).map(toSnapshot);
+      const newMetrics = (current.sources?.own || [])
+        .map((p) => fresh.find((f) => f.id === p.id))
+        .filter(Boolean)
+        .map((f) => ({ id: f.id, ...f.metrics }));
+      const updated = await refreshReport(current.id, newMetrics);
+      setCurrent(updated);
+      setReports((prev) => (prev || []).map((r) => (r.id === updated.id ? updated : r)));
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  // Genera la contraparte (completo ↔ onepager) con los mismos datos.
+  const handleDuplicateAs = async () => {
+    if (!current) return;
+    setBusyAction("duplicate");
+    setError(null);
+    try {
+      const clone = await duplicateReportAs(current.id);
+      setReports((prev) => [clone, ...(prev || [])]);
+      setCurrent(clone);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusyAction(null);
+    }
+  };
 
   // Filtrar y ordenar
   const filtered = (reports || [])
@@ -111,11 +153,60 @@ export default function ReportsTab({ posts, profile, stats, isDemo, onCreateInvo
 
   // ---- DETAIL VIEW ----
   if (view === "detail" && current) {
+    const counterpart = current.type === "onepager" ? "Informe completo" : "OnePager";
     return (
       <div className="space-y-4">
-        <button onClick={() => setView("list")} className="text-xs font-semibold text-slate-500 hover:text-slate-700">
-          ← Volver a reportes
-        </button>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <button onClick={() => setView("list")} className="text-xs font-semibold text-slate-500 hover:text-slate-700">
+            ← Volver a reportes
+          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={handleRefresh}
+              disabled={busyAction !== null}
+              className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 disabled:opacity-40"
+              title="Vuelve a tomar las métricas actuales de tus publicaciones y regenera el análisis"
+            >
+              {busyAction === "refresh" ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
+              Actualizar datos
+            </button>
+            <button
+              onClick={handleDuplicateAs}
+              disabled={busyAction !== null}
+              className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white hover:bg-accent-dark disabled:opacity-40"
+              title={`Genera el ${counterpart} con los mismos datos de este informe`}
+            >
+              {busyAction === "duplicate" ? <Loader2 size={13} className="animate-spin" /> : <Zap size={13} />}
+              Generar {counterpart}
+            </button>
+            <button
+              onClick={() => navigator.clipboard?.writeText(shareUrl(current))}
+              className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
+              title="Copiar el link compartible del reporte"
+            >
+              <Link2 size={13} /> Copiar link
+            </button>
+            <button
+              onClick={() => window.open(`${shareUrl(current)}?print=1`, "_blank")}
+              className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
+            >
+              <Printer size={13} /> Descargar PDF
+            </button>
+            <button
+              onClick={() => remove(current.id)}
+              className="flex items-center gap-1 rounded-lg border border-quemada/30 px-3 py-1.5 text-xs font-semibold text-quemada hover:bg-quemada/10"
+            >
+              <Trash2 size={13} /> Eliminar
+            </button>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+          <span className={`rounded-full px-2 py-0.5 font-semibold ${current.type === "completo" ? "bg-blue-100 text-blue-700" : "bg-purple-100 text-purple-700"}`}>
+            {current.type === "completo" ? "Informe completo" : "OnePager"}
+          </span>
+          {current.lastRefreshed && <span>Datos actualizados: {new Date(current.lastRefreshed).toLocaleString("es-CO", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</span>}
+        </div>
+        {error && <p className="text-sm text-quemada">⚠️ {error}</p>}
         <div className="rounded-2xl bg-slate-100 p-6">
           <ReportView report={current} />
         </div>
