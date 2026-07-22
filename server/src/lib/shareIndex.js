@@ -9,10 +9,9 @@
 import fs from "fs";
 import path from "path";
 import { randomBytes } from "crypto";
-import { fileURLToPath } from "url";
+import { DATA_DIR } from "./dataDir.js";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const INDEX_FILE = path.join(__dirname, "..", "..", ".cache", "share-index.json");
+const INDEX_FILE = path.join(DATA_DIR, "share-index.json");
 
 function loadIndex() {
   try {

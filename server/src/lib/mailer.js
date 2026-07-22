@@ -1,0 +1,100 @@
+// ============================================================
+//  Envio de correo por la cuenta de Gmail del propio usuario (SMTP con
+//  App Password). Sale de verdad desde su direccion, asi que si el
+//  cliente responde la cuenta de cobro, le llega a el.
+// ============================================================
+
+import nodemailer from "nodemailer";
+import { getEmailConfigInternal } from "./emailConfig.js";
+
+// Gmail rechaza adjuntos de mas de 25MB.
+const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
+
+function transportFor(cfg) {
+  return nodemailer.createTransport({
+    service: "gmail",
+    auth: { user: cfg.from, pass: cfg.password },
+  });
+}
+
+// Los errores crudos de SMTP son ilegibles ("535-5.7.8 Username and
+// Password not accepted..."). Los traducimos a algo accionable.
+function friendlyError(err) {
+  const raw = `${err?.response || ""} ${err?.message || ""}`;
+  if (/535|BadCredentials|Username and Password not accepted/i.test(raw)) {
+    return "Gmail rechazó la contraseña. Verificá que sea una contraseña de aplicación (no la de tu cuenta) y que tengas la verificación en 2 pasos activa.";
+  }
+  if (/ENOTFOUND|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN/i.test(raw)) {
+    return "No se pudo conectar con Gmail. Revisá tu conexión a internet.";
+  }
+  if (/552|Message size|too large/i.test(raw)) {
+    return "El correo pesa demasiado para Gmail (máximo 25MB con los adjuntos).";
+  }
+  if (/5\.7\.0|Daily user sending quota|limit/i.test(raw)) {
+    return "Gmail bloqueó el envío por límite de cuota diaria. Probá de nuevo más tarde.";
+  }
+  return `No se pudo enviar el correo: ${err?.message || "error desconocido"}`;
+}
+
+function requireConfig(igUserId) {
+  const cfg = getEmailConfigInternal(igUserId);
+  if (!cfg) {
+    const err = new Error("Configurá tu correo en “Mi documentación” antes de enviar.");
+    err.status = 400;
+    throw err;
+  }
+  return cfg;
+}
+
+/**
+ * Manda un correo. attachments: [{ filename, contentBase64 }].
+ */
+export async function sendMail(igUserId, { to, subject, text, attachments = [] }) {
+  const cfg = requireConfig(igUserId);
+
+  const dest = String(to || "").trim();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(dest)) {
+    const err = new Error("El correo del destinatario no es válido.");
+    err.status = 400;
+    throw err;
+  }
+
+  const parsed = attachments.map((a) => ({
+    filename: String(a.filename || "adjunto.pdf").slice(0, 200),
+    content: Buffer.from(String(a.contentBase64 || ""), "base64"),
+  }));
+  const total = parsed.reduce((s, a) => s + a.content.length, 0);
+  if (total > MAX_ATTACHMENT_BYTES) {
+    const err = new Error("Los adjuntos superan los 25MB que permite Gmail.");
+    err.status = 400;
+    throw err;
+  }
+
+  try {
+    const info = await transportFor(cfg).sendMail({
+      from: cfg.fromName ? `"${cfg.fromName}" <${cfg.from}>` : cfg.from,
+      to: dest,
+      subject: String(subject || "").slice(0, 300),
+      text: String(text || ""),
+      attachments: parsed,
+    });
+    return { messageId: info.messageId, accepted: info.accepted || [] };
+  } catch (err) {
+    const e = new Error(friendlyError(err));
+    e.status = 502;
+    throw e;
+  }
+}
+
+/** Mail de prueba a uno mismo: confirma la credencial sin gastarla en un cliente real. */
+export async function sendTestMail(igUserId) {
+  const cfg = requireConfig(igUserId);
+  return sendMail(igUserId, {
+    to: cfg.from,
+    subject: "InstaPulse — prueba de envío ✅",
+    text:
+      "Tu correo quedó configurado correctamente en InstaPulse.\n\n" +
+      "Desde ahora podés mandar tus cuentas de cobro con el PDF y tus documentos adjuntos, directo desde la app.\n\n" +
+      "Si recibiste este mensaje, no hay nada más que hacer.",
+  });
+}

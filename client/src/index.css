@@ -70,6 +70,15 @@ body {
     break-inside: avoid;
   }
 }
+/* El encabezado/pie con fecha, hora y URL que aparece al imprimir NO lo
+   genera esta app — lo agrega el propio navegador ("Headers and footers"
+   del dialogo de impresion), y le resta alto disponible a la pagina.
+   Reducimos el margen propio para darle a esa franja el espacio que
+   necesita sin que el informe (pensado para 1 sola pagina) se corte o se
+   desborde a una segunda pagina. Para sacar la fecha/hora del todo hay que
+   desactivar esa opcion en el dialogo de impresion (Chrome: "Mas
+   ajustes" -> destildar "Encabezados y pies de pagina"; Safari: el mismo
+   panel de opciones de impresion). El navegador recuerda esa preferencia. */
 @page {
-  margin: 14mm;
+  margin: 10mm;
 }

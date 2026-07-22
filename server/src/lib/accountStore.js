@@ -7,10 +7,9 @@
 
 import fs from "fs";
 import path from "path";
-import { fileURLToPath } from "url";
+import { DATA_DIR } from "./dataDir.js";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const ACCOUNTS_ROOT = path.resolve(__dirname, "../../.cache/accounts");
+const ACCOUNTS_ROOT = path.join(DATA_DIR, "accounts");
 
 // Sanitiza el igUserId antes de usarlo como nombre de carpeta (defensivo:
 // nunca deberia traer nada raro, viene de la Graph API, pero evita path traversal).

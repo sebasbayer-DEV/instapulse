@@ -1,38 +1,66 @@
 // ============================================================
-//  Cache en memoria muy simple con TTL, para no agotar el rate
-//  limit de la Graph API. Se puede forzar refresco con ?refresh=1.
+//  Cache con TTL para no agotar el rate limit de la Graph API y para
+//  que el dashboard cargue rápido en vez de recalcular todo en cada
+//  visita. Se puede forzar refresco puntual con ?refresh=1 (botón
+//  "Actualizar datos").
+//
+//  Dos capas:
+//   - Memoria (Map): lectura instantánea dentro del mismo proceso.
+//   - Disco (accounts/{igUserId}/cache-*.json, vía jsonStore): sobrevive
+//     reinicios del servidor — en dev, `node --watch` reinicia el proceso
+//     en cada guardado de archivo, así que sin esta capa el cache en
+//     memoria se perdía todo el tiempo y terminaba pegándole a Instagram
+//     de nuevo aunque hubieran pasado 30 segundos desde el ultimo fetch.
+//
+//  TTL por defecto: 24h — las metricas de la cuenta se traen una vez al
+//  dia, no en cada refresh de pantalla (antes eran 5 min).
 // ============================================================
 
-const store = new Map(); // key -> { value, expiresAt }
+import { loadJson, saveJson } from "./jsonStore.js";
 
-const DEFAULT_TTL_MS = 5 * 60 * 1000; // 5 minutos
+const memStore = new Map(); // key -> { value, expiresAt }
 
-/**
- * Devuelve el valor cacheado si sigue vigente, o null.
- */
-export function cacheGet(key) {
-  const entry = store.get(key);
-  if (!entry) return null;
-  if (Date.now() > entry.expiresAt) {
-    store.delete(key);
-    return null;
-  }
-  return entry.value;
+const DEFAULT_TTL_MS = 24 * 60 * 60 * 1000; // 24 horas
+
+// Las claves siempre vienen como "tipo:igUserId[:extra]" (ver index.js,
+// ej. "account:178414..." o "media:178414...:50") — de ahi sacamos el
+// igUserId para namespacear el archivo de cache dentro de esa cuenta.
+function igUserIdOf(key) {
+  return key.split(":")[1] || "shared";
 }
 
-/**
- * Guarda un valor con un TTL (por defecto 5 min).
- */
+function fileNameOf(key) {
+  return `cache-${key.replace(/[^a-zA-Z0-9_-]/g, "_")}.json`;
+}
+
+/** Devuelve el valor cacheado si sigue vigente (memoria o disco), o null. */
+export function cacheGet(key) {
+  const hit = memStore.get(key);
+  if (hit && Date.now() <= hit.expiresAt) return hit.value;
+  memStore.delete(key);
+
+  const onDisk = loadJson(igUserIdOf(key), fileNameOf(key), null);
+  if (onDisk && Date.now() <= onDisk.expiresAt) {
+    memStore.set(key, onDisk); // repuebla la capa rapida para la proxima lectura
+    return onDisk.value;
+  }
+  return null;
+}
+
+/** Guarda un valor con TTL (por defecto 24h), en memoria y en disco. */
 export function cacheSet(key, value, ttlMs = DEFAULT_TTL_MS) {
-  store.set(key, { value, expiresAt: Date.now() + ttlMs });
+  const entry = { value, expiresAt: Date.now() + ttlMs };
+  memStore.set(key, entry);
+  saveJson(igUserIdOf(key), fileNameOf(key), entry);
   return value;
 }
 
 /**
  * Envuelve una funcion async con cache.
- * @param {string} key      clave de cache
+ * @param {string} key      clave de cache (formato "tipo:igUserId[:extra]")
  * @param {boolean} refresh si es true, ignora la cache y recalcula
  * @param {Function} fn      funcion async que produce el valor
+ * @param {number} ttlMs    vigencia del cache (por defecto 24h)
  */
 export async function withCache(key, refresh, fn, ttlMs = DEFAULT_TTL_MS) {
   if (!refresh) {

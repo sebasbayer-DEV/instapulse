@@ -10,6 +10,9 @@
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
 
 import { graphGet } from "./lib/graph.js";
 import { withCache } from "./lib/cache.js";
@@ -33,9 +36,18 @@ import { getChatMessages, clearChat, sendChatMessage, extractPlanItem, completeP
 import { buildLoginUrl, exchangeCodeForToken, exchangeForLongLivedToken } from "./lib/meta-oauth.js";
 import { createState, consumeState } from "./lib/oauth-handoff.js";
 import { getBranding, setBranding } from "./lib/branding.js";
-import { getReports, getReport, createReport, updateReport, deleteReport, getOrCreateWizard, saveWizardStep, finishWizard, refreshReportMetrics, duplicateReportAs } from "./lib/reports.js";
+import { getReports, getReport, createReport, updateReport, updateReportSources, deleteReport, getOrCreateWizard, saveWizardStep, finishWizard, refreshReportMetrics, duplicateReportAs } from "./lib/reports.js";
+import { generateBackground } from "./lib/aiBackground.js";
 import { fetchExternalPost, getActiveProvider } from "./services/externalPostProvider.js";
-import { getBillingProfile, setBillingProfile, getInvoices, createInvoice, updateInvoice, duplicateInvoice, deleteInvoice, billingTemplate } from "./lib/invoices.js";
+import { getBillingProfile, setBillingProfile, getInvoices, createInvoice, updateInvoice, duplicateInvoice, deleteInvoice, markInvoiceSent, addInvoiceEvent, billingTemplate } from "./lib/invoices.js";
+import { getEmailConfig, setEmailConfig, deleteEmailConfig } from "./lib/emailConfig.js";
+import { sendMail, sendTestMail } from "./lib/mailer.js";
+import {
+  getInboxLink, createInboxLink, getIncoming, createIncoming,
+  updateIncomingStatus, deleteIncoming, readIncomingDoc,
+} from "./lib/billingInbox.js";
+import { getCompanies, createCompany, updateCompany, deleteCompany } from "./lib/companies.js";
+import { getDocuments, saveDocument, updateDocument, deleteDocument, readDocumentFile } from "./lib/billingDocs.js";
 import { getProposals, createProposal, updateProposal, acceptProposal, deleteProposal, DEFAULT_INTRO } from "./lib/proposals.js";
 import { resolveShare } from "./lib/shareIndex.js";
 import * as rateFormula from "./config/rateFormula.js";
@@ -60,8 +72,26 @@ const {
 
 const app = express();
 app.use(cors());
-// Limite 2mb: el branding de documentos admite un logo en base64.
-app.use(express.json({ limit: "2mb" }));
+// El branding, las miniaturas incrustadas del wizard de reportes y los
+// documentos de cobro (cédula/RUT) viajan como base64 dentro del JSON.
+// 25mb: el envío de una cuenta de cobro manda el PDF ya armado con los
+// escaneos adjuntos, y base64 infla ~33% — 25MB es además el tope de
+// adjunto que acepta Gmail, así que nada que entre acá lo va a superar.
+app.use(express.json({ limit: "25mb" }));
+
+// ------------------------------------------------------------
+//  Frontend compilado (producción).
+//  El client llama a /api/... con rutas relativas, así que en prod lo
+//  servimos ya buildeado desde el MISMO origen: sin CORS, sin segundo
+//  servicio, sin variable de URL de API. En dev esta carpeta no existe
+//  (Vite sirve el front en :5173 con proxy a /api) y esto queda inerte.
+// ------------------------------------------------------------
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const CLIENT_DIST = path.resolve(__dirname, "../../client/dist");
+const HAS_CLIENT_BUILD = fs.existsSync(path.join(CLIENT_DIST, "index.html"));
+if (HAS_CLIENT_BUILD) {
+  app.use(express.static(CLIENT_DIST));
+}
 
 // Pequeno helper para mandar errores interpretados a la UI de forma uniforme.
 function sendError(res, err) {
@@ -146,6 +176,8 @@ app.get("/api/health", requireIgAuth, async (req, res) => {
 // ---- Helpers reutilizables (los usan las rutas y /api/report) ----
 
 async function getAccountData(refresh, ig) {
+  // 24h: el perfil/insights de cuenta se traen 1 vez al dia, no en cada
+  // visita al dashboard — "Actualizar datos" sigue forzando refresh al toque.
   return withCache(`account:${ig.igUserId}`, refresh, async () => {
     // Datos basicos del perfil.
     const profile = await graphGet({
@@ -172,10 +204,12 @@ async function getAccountData(refresh, ig) {
       insights: insights.values,
       insightsErrors: insights.errors, // que metricas no estan disponibles
     };
-  });
+  }, 24 * 60 * 60 * 1000);
 }
 
 async function getMediaData(limit, refresh, ig) {
+  // 24h por la misma razon: los insights de cada post (hasta 100 llamadas
+  // a la Graph API) no hace falta repetirlos en cada F5 de la pagina.
   return withCache(`media:${ig.igUserId}:${limit}`, refresh, async () => {
     // 1) Lista de medias con campos basicos.
     const list = await graphGet({
@@ -218,7 +252,7 @@ async function getMediaData(limit, refresh, ig) {
     );
 
     return { ok: true, count: medias.length, media: medias };
-  });
+  }, 24 * 60 * 60 * 1000);
 }
 
 // ------------------------------------------------------------
@@ -1067,6 +1101,16 @@ app.post("/api/reports/wizard/step/:step", requireIgAuth, (req, res) => {
   res.json({ ok: true, wizard });
 });
 
+// Wizard: generar fondo decorativo con IA (solo atmósfera, nunca datos)
+app.post("/api/reports/wizard/background", requireIgAuth, async (req, res) => {
+  try {
+    const backgroundUrl = await generateBackground({ color: req.body?.color, style: req.body?.style });
+    res.json({ ok: true, backgroundUrl });
+  } catch (err) {
+    sendError(res, { details: { status: err.status || 500, type: "reportes", message: err.message, hint: "" } });
+  }
+});
+
 // Wizard: finalizar y crear reporte
 app.post("/api/reports/wizard/finish", requireIgAuth, (req, res) => {
   try {
@@ -1074,13 +1118,30 @@ app.post("/api/reports/wizard/finish", requireIgAuth, (req, res) => {
     if (!wizard || !wizard.steps) return sendError(res, { details: { status: 400, type: "reportes", message: "No hay datos en el wizard.", hint: "" } });
 
     const payload = {
-      type: wizard.steps["1"]?.type || "completo",
+      // El tipo se elige en el paso de confirmación (4); antes se leía de un
+      // paso "1" que ya no existe, así que TODO reporte quedaba en "completo".
+      type: wizard.steps["4"]?.type || "completo",
       name: wizard.steps["4"]?.name || "Informe sin nombre",
       clientName: wizard.steps["4"]?.clientName || "",
-      dateRange: wizard.steps["3"]?.dateRange || null,
+      // El paso "Ajusta filtros" se eliminó del wizard: el período ahora se
+      // calcula en el paso 2 a partir de las publicaciones seleccionadas.
+      dateRange: wizard.steps["2"]?.dateRange || null,
       sources: wizard.steps["2"]?.sources || { own: [], external: [], campaigns: [] },
       accountSnapshot: wizard.steps["2"]?.accountSnapshot || {},
       accountAvg: req.body?.accountAvg || {},
+      // Personalización de marca por informe (logo del cliente + color +
+      // tipografía) y qué secciones incluir.
+      primaryColor: wizard.steps["4"]?.primaryColor || null,
+      clientLogoDataUrl: wizard.steps["4"]?.clientLogoDataUrl || null,
+      coverBackgroundUrl: wizard.steps["4"]?.coverBackgroundUrl || null,
+      fontFamily: wizard.steps["4"]?.fontFamily || "inter",
+      theme: wizard.steps["4"]?.theme || "light",
+      options: {
+        includeAI: wizard.steps["4"]?.includeAI !== false,
+        includeAudience: wizard.steps["4"]?.includeAudience !== false,
+        includeComparative: wizard.steps["4"]?.includeComparative !== false,
+        includeBenchmark: wizard.steps["4"]?.includeBenchmark !== false,
+      },
     };
 
     const report = createReport(req.ig.igUserId, payload);
@@ -1112,6 +1173,13 @@ app.get("/api/reports/:id", requireIgAuth, (req, res) => {
 
 app.patch("/api/reports/:id", requireIgAuth, (req, res) => {
   const report = updateReport(req.ig.igUserId, req.params.id, req.body || {});
+  if (!report) return sendError(res, { details: { status: 404, type: "reportes", message: "Reporte no encontrado.", hint: "" } });
+  res.json({ ok: true, report });
+});
+
+// Editar el contenido (fuentes) de un informe ya creado, de último momento.
+app.patch("/api/reports/:id/sources", requireIgAuth, (req, res) => {
+  const report = updateReportSources(req.ig.igUserId, req.params.id, req.body || {});
   if (!report) return sendError(res, { details: { status: 404, type: "reportes", message: "Reporte no encontrado.", hint: "" } });
   res.json({ ok: true, report });
 });
@@ -1157,11 +1225,143 @@ app.get("/api/billing", requireIgAuth, (req, res) => {
     ok: true,
     profile: getBillingProfile(req.ig.igUserId),
     invoices: getInvoices(req.ig.igUserId),
+    companies: getCompanies(req.ig.igUserId),
+    documents: getDocuments(req.ig.igUserId),
+    emailConfig: getEmailConfig(req.ig.igUserId),
     template: billingTemplate,
   });
 });
+
+// ---- Envio de correo (credenciales por cuenta, nunca en el .env) ----
+app.get("/api/billing/email", requireIgAuth, (req, res) => {
+  res.json({ ok: true, emailConfig: getEmailConfig(req.ig.igUserId) });
+});
+app.put("/api/billing/email", requireIgAuth, (req, res) => {
+  try {
+    res.json({ ok: true, emailConfig: setEmailConfig(req.ig.igUserId, req.body || {}) });
+  } catch (err) {
+    sendError(res, { details: { status: err.status || 500, type: "cobros", message: err.message, hint: "" } });
+  }
+});
+app.delete("/api/billing/email", requireIgAuth, (req, res) => {
+  res.json({ ok: true, emailConfig: deleteEmailConfig(req.ig.igUserId) });
+});
+// Prueba la credencial mandandose un mail a uno mismo, antes de estrenarla
+// con un cliente real.
+app.post("/api/billing/email/test", requireIgAuth, async (req, res) => {
+  try {
+    const info = await sendTestMail(req.ig.igUserId);
+    console.log(`\n[/api/billing/email/test] Mail de prueba enviado (${info.accepted.join(", ")}).`);
+    res.json({ ok: true, sentTo: info.accepted[0] || null });
+  } catch (err) {
+    sendError(res, { details: { status: err.status || 500, type: "cobros", message: err.message, hint: "" } });
+  }
+});
+
+// Envia la cuenta de cobro por correo. El PDF ya viene armado del
+// navegador (es donde vive el render), el server solo lo adjunta.
+app.post("/api/invoices/:id/send", requireIgAuth, async (req, res) => {
+  try {
+    const { to, subject, message, pdfBase64, fileName } = req.body || {};
+    if (!pdfBase64) {
+      return sendError(res, { details: { status: 400, type: "cobros", message: "Falta el PDF de la cuenta de cobro.", hint: "" } });
+    }
+    await sendMail(req.ig.igUserId, {
+      to,
+      subject,
+      text: message,
+      attachments: [{ filename: fileName || "cuenta-de-cobro.pdf", contentBase64: pdfBase64 }],
+    });
+    const invoice = markInvoiceSent(req.ig.igUserId, req.params.id, to);
+    if (!invoice) return sendError(res, { details: { status: 404, type: "cobros", message: "Cuenta de cobro no encontrada.", hint: "" } });
+    console.log(`\n[/api/invoices] Cuenta N° ${String(invoice.number).padStart(3, "0")} enviada por correo a ${to}.`);
+    res.json({ ok: true, invoice });
+  } catch (err) {
+    sendError(res, { details: { status: err.status || 500, type: "cobros", message: err.message, hint: "" } });
+  }
+});
 app.put("/api/billing/profile", requireIgAuth, (req, res) => {
   res.json({ ok: true, profile: setBillingProfile(req.ig.igUserId, req.body || {}) });
+});
+
+// ---- Empresas cliente ----
+app.get("/api/companies", requireIgAuth, (req, res) => {
+  res.json({ ok: true, companies: getCompanies(req.ig.igUserId) });
+});
+app.post("/api/companies", requireIgAuth, (req, res) => {
+  try {
+    const company = createCompany(req.ig.igUserId, req.body || {});
+    console.log(`\n[/api/companies] Empresa creada: "${company.name}".`);
+    res.json({ ok: true, company });
+  } catch (err) {
+    sendError(res, { details: { status: err.status || 500, type: "cobros", message: err.message, hint: "" } });
+  }
+});
+app.patch("/api/companies/:id", requireIgAuth, (req, res) => {
+  const company = updateCompany(req.ig.igUserId, req.params.id, req.body || {});
+  if (!company) return sendError(res, { details: { status: 404, type: "cobros", message: "Empresa no encontrada.", hint: "" } });
+  res.json({ ok: true, company });
+});
+app.delete("/api/companies/:id", requireIgAuth, (req, res) => {
+  res.json({ ok: true, companies: deleteCompany(req.ig.igUserId, req.params.id) });
+});
+
+// ---- Mi documentacion (cedula, RUT, certificacion bancaria...) ----
+app.get("/api/billing/documents", requireIgAuth, (req, res) => {
+  res.json({ ok: true, documents: getDocuments(req.ig.igUserId) });
+});
+app.post("/api/billing/documents", requireIgAuth, (req, res) => {
+  try {
+    const document = saveDocument(req.ig.igUserId, req.body || {});
+    console.log(`\n[/api/billing/documents] Documento subido: "${document.label}" (${Math.round(document.size / 1024)}KB).`);
+    res.json({ ok: true, document });
+  } catch (err) {
+    sendError(res, { details: { status: err.status || 500, type: "cobros", message: err.message, hint: "" } });
+  }
+});
+app.patch("/api/billing/documents/:id", requireIgAuth, (req, res) => {
+  const document = updateDocument(req.ig.igUserId, req.params.id, req.body || {});
+  if (!document) return sendError(res, { details: { status: 404, type: "cobros", message: "Documento no encontrado.", hint: "" } });
+  res.json({ ok: true, document });
+});
+app.delete("/api/billing/documents/:id", requireIgAuth, (req, res) => {
+  res.json({ ok: true, documents: deleteDocument(req.ig.igUserId, req.params.id) });
+});
+// Bytes crudos del documento: los pide el navegador para incrustarlo en
+// el PDF combinado (cuenta de cobro + soportes en un solo archivo).
+app.get("/api/billing/documents/:id/file", requireIgAuth, (req, res) => {
+  const found = readDocumentFile(req.ig.igUserId, req.params.id);
+  if (!found) return sendError(res, { details: { status: 404, type: "cobros", message: "Documento no encontrado.", hint: "" } });
+  res.setHeader("Content-Type", found.doc.mime);
+  res.send(found.buffer);
+});
+
+// ---- Bandeja "Me cobran": lo que le mandan al usuario para aprobar ----
+app.get("/api/inbox", requireIgAuth, (req, res) => {
+  res.json({ ok: true, link: getInboxLink(req.ig.igUserId), incoming: getIncoming(req.ig.igUserId) });
+});
+app.post("/api/inbox/link", requireIgAuth, (req, res) => {
+  // Regenera el link: invalida el anterior (el token viejo queda huerfano
+  // en el share-index pero ya no apunta a nada util).
+  res.json({ ok: true, link: createInboxLink(req.ig.igUserId) });
+});
+app.patch("/api/inbox/:id", requireIgAuth, (req, res) => {
+  try {
+    const rec = updateIncomingStatus(req.ig.igUserId, req.params.id, req.body?.status, req.body?.note);
+    if (!rec) return sendError(res, { details: { status: 404, type: "cobros", message: "No se encontró la cuenta recibida.", hint: "" } });
+    res.json({ ok: true, incoming: rec });
+  } catch (err) {
+    sendError(res, { details: { status: err.status || 500, type: "cobros", message: err.message, hint: "" } });
+  }
+});
+app.delete("/api/inbox/:id", requireIgAuth, (req, res) => {
+  res.json({ ok: true, incoming: deleteIncoming(req.ig.igUserId, req.params.id) });
+});
+app.get("/api/inbox/:id/documents/:docId/file", requireIgAuth, (req, res) => {
+  const found = readIncomingDoc(req.ig.igUserId, req.params.id, req.params.docId);
+  if (!found) return sendError(res, { details: { status: 404, type: "cobros", message: "Adjunto no encontrado.", hint: "" } });
+  res.setHeader("Content-Type", found.doc.mime);
+  res.send(found.buffer);
 });
 app.post("/api/invoices", requireIgAuth, (req, res) => {
   try {
@@ -1251,20 +1451,102 @@ app.post("/api/share/:token/accept", (req, res) => {
   res.json({ ok: true, proposal: { status: proposal.status, acceptedPackage: proposal.acceptedPackage } });
 });
 
-// Raiz simple para confirmar que el servidor esta vivo.
-app.get("/", (req, res) => {
+// ---- Link publico para recibir cuentas de cobro (lado "Me cobran") ----
+// A quien le estan por cobrar: nombre visible para que el proveedor sepa a
+// donde manda. No expone datos sensibles del receptor.
+function inboxRecipientName(igUserId) {
+  const profile = getBillingProfile(igUserId);
+  const branding = getBranding(igUserId);
+  return profile?.legalName || branding?.agencyName || "esta empresa";
+}
+
+app.get("/api/billing-request/:token", (req, res) => {
+  const entry = resolveShare(req.params.token);
+  if (!entry || entry.type !== "billing-inbox") {
+    return sendError(res, { details: { status: 404, type: "share", message: "Este enlace no existe o fue desactivado.", hint: "" } });
+  }
+  res.json({ ok: true, recipientName: inboxRecipientName(entry.igUserId) });
+});
+
+// Envio de una cuenta de cobro a la bandeja del receptor. Sirve para el
+// tercero sin cuenta (source=link) y para otro usuario de InstaPulse
+// (source=instapulse, detectado por los headers de auth opcionales).
+app.post("/api/billing-request/:token", (req, res) => {
+  const entry = resolveShare(req.params.token);
+  if (!entry || entry.type !== "billing-inbox") {
+    return sendError(res, { details: { status: 404, type: "share", message: "Este enlace no existe o fue desactivado.", hint: "" } });
+  }
+  try {
+    const senderIg = req.headers["x-ig-user-id"];
+    // Un usuario logueado no puede mandarse a su propia bandeja.
+    const isInstaPulse = !!senderIg && senderIg !== entry.igUserId;
+    const record = createIncoming(
+      entry.igUserId,
+      {
+        ...req.body,
+        sourceIgUserId: isInstaPulse ? senderIg : null,
+      },
+      isInstaPulse ? "instapulse" : "link"
+    );
+    // Si vino de otra cuenta InstaPulse y trae el id de la cuenta origen,
+    // dejamos rastro tambien del lado del emisor: los eventos quedan
+    // enlazados de las dos puntas.
+    if (isInstaPulse && req.body?.sourceInvoiceId) {
+      addInvoiceEvent(senderIg, req.body.sourceInvoiceId, {
+        type: "enviada",
+        actor: "vos",
+        note: `Enviada por InstaPulse a ${inboxRecipientName(entry.igUserId)}`,
+      });
+    }
+    console.log(`\n[/api/billing-request] Cuenta recibida en bandeja de ${entry.igUserId} (de "${record.from.name}", ${record.source}).`);
+    res.json({ ok: true, received: true, from: record.from.name });
+  } catch (err) {
+    sendError(res, { details: { status: err.status || 500, type: "cobros", message: err.message, hint: "" } });
+  }
+});
+
+// SPA fallback: cualquier GET que NO sea /api/... lo resuelve el frontend
+// (React maneja el ruteo del lado del cliente, incluidos los links
+// públicos /r/ /p/ /c/). Si no hay build (dev), devolvemos el JSON de
+// salud de siempre para confirmar que el server está vivo.
+app.get("*", (req, res) => {
+  if (req.path.startsWith("/api/")) {
+    return sendError(res, {
+      details: { status: 404, type: "no_encontrado", message: "Ruta de API no encontrada.", hint: "" },
+    });
+  }
+  if (HAS_CLIENT_BUILD) {
+    return res.sendFile(path.join(CLIENT_DIST, "index.html"));
+  }
   res.json({
     ok: true,
     service: "InstaPulse - API",
-    endpoints: [
-      "/api/health",
-      "/api/account",
-      "/api/media?limit=50",
-      "/api/report?limit=50",
-      "/api/find-ig-user-id",
-    ],
-    note: "Multi-cuenta: mandá X-IG-Access-Token y X-IG-User-Id en cada pedido.",
+    endpoints: ["/api/health", "/api/account", "/api/media?limit=50", "/api/report?limit=50"],
+    note: "Frontend sin compilar (modo dev). Multi-cuenta: mandá X-IG-Access-Token y X-IG-User-Id.",
   });
+});
+
+// Un body demasiado grande lo corta express.json ANTES de llegar a la ruta,
+// asi que ninguna validacion nuestra alcanza a explicarlo: sin esto el
+// frontend recibe un 413 en HTML y muestra un error mudo. Aplica a todo lo
+// que sube archivos (documentos de cobro, logos, miniaturas del wizard).
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, next) => {
+  if (err?.type === "entity.too.large" || err?.status === 413) {
+    return sendError(res, {
+      details: {
+        status: 413,
+        type: "archivo_muy_grande",
+        message: "El archivo es demasiado grande (el máximo son 25MB).",
+        hint: "Comprimí el PDF o bajá la resolución del escaneo.",
+      },
+    });
+  }
+  if (err) {
+    console.error("[error no manejado]", err.message);
+    return sendError(res, { details: { status: err.status || 500, type: "servidor", message: err.message || "Error inesperado.", hint: "" } });
+  }
+  next();
 });
 
 app.listen(PORT, () => {

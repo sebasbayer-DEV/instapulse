@@ -143,8 +143,8 @@ export function buildConclusions({ posts = [], aggregates: agg }) {
   if (agg.totalShares >= 20 || (agg.ownCount > 0 && agg.totalShares / agg.ownCount >= 10)) {
     bullets.push(`Los ${fmt(agg.totalShares)} compartidos muestran que el contenido fue "reenviable": humor, identificación o utilidad para un tercero.`);
   }
-  if (!bullets.length) {
-    bullets.push("La muestra es pequeña para detectar patrones fuertes; con más publicaciones el análisis de formato y horario gana precisión.");
-  }
+  // Sin relleno cuando no hay señal suficiente: mejor que la sección de
+  // conclusiones no aparezca (ReportView/OnePagerView ya lo condicionan a
+  // que haya bullets) a mostrar un mensaje de "muestra chica" que no aporta.
   return bullets.slice(0, 5);
 }

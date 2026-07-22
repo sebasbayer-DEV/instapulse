@@ -127,11 +127,13 @@ function groupExternalsByCreator(externals) {
   const by = {};
   for (const p of externals || []) {
     const key = p.accountName || "externo";
-    const g = (by[key] = by[key] || { creator: key, count: 0, likes: 0, comments: 0, views: 0, followers: null, ers: [] });
+    const g = (by[key] = by[key] || { creator: key, count: 0, likes: 0, comments: 0, views: 0, shares: 0, saved: 0, followers: null, ers: [] });
     g.count += 1;
     g.likes += p.metrics?.likes || 0;
     g.comments += p.metrics?.comments || 0;
     g.views += p.metrics?.views || 0;
+    g.shares += p.metrics?.shares || 0; // TikTok expone compartidos y guardados publicos
+    g.saved += p.metrics?.saved || 0;
     if (p.followersCount) g.followers = p.followersCount;
     if (typeof p.metrics?.erEstimated === "number") g.ers.push(p.metrics.erEstimated);
   }
@@ -259,11 +261,34 @@ export function createReport(igUserId, payload) {
       followersCount: Number(payload.accountSnapshot?.followersCount) || 0,
     },
 
-    // Branding + narrativa
+    // Branding: color y logo son personalizables POR INFORME (marca del
+    // cliente de ese reporte puntual); si no se elige nada, cae al perfil
+    // de marca global de la cuenta (branding.js) como venía haciendo antes.
     branding: {
-      color: branding.color,
+      color: /^#[0-9a-fA-F]{6}$/.test(payload.primaryColor || "") ? payload.primaryColor : branding.color,
       agencyName: branding.agencyName,
-      logoDataUrl: branding.logoDataUrl
+      logoDataUrl: branding.logoDataUrl,
+    },
+    clientLogoDataUrl:
+      typeof payload.clientLogoDataUrl === "string" && payload.clientLogoDataUrl.startsWith("data:image/")
+        ? payload.clientLogoDataUrl.slice(0, 3_600_000) // ~2.6MB base64 (imagen fuente de hasta 2MB)
+        : null,
+    // Fondo decorativo generado con IA (gpt-image-1): solo atmósfera/textura,
+    // nunca dibuja datos — los números siempre se superponen como texto real.
+    coverBackgroundUrl:
+      typeof payload.coverBackgroundUrl === "string" && payload.coverBackgroundUrl.startsWith("data:image/")
+        ? payload.coverBackgroundUrl.slice(0, 3_600_000)
+        : null,
+    fontFamily: ["inter", "georgia", "arial"].includes(payload.fontFamily) ? payload.fontFamily : "inter",
+    theme: payload.theme === "dark" ? "dark" : "light",
+    // Que secciones mostrar. includeAI/includeComparative ya controlan
+    // secciones reales del documento; audience/benchmark todavia no tienen
+    // fuente de datos propia, se guardan para cuando se construyan.
+    options: {
+      includeAI: payload.options?.includeAI !== false,
+      includeAudience: payload.options?.includeAudience !== false,
+      includeComparative: payload.options?.includeComparative !== false,
+      includeBenchmark: payload.options?.includeBenchmark !== false,
     },
     hideWatermark: !!branding.hideWatermark,
     narrative,
@@ -312,12 +337,85 @@ export function updateReport(igUserId, id, patch) {
 
   if (typeof patch.name === "string") report.name = patch.name.slice(0, 160);
   if (typeof patch.clientName === "string") report.clientName = patch.clientName.slice(0, 160);
+  if (typeof patch.coverBackgroundUrl === "string" && patch.coverBackgroundUrl.startsWith("data:image/")) {
+    report.coverBackgroundUrl = patch.coverBackgroundUrl.slice(0, 3_600_000);
+  } else if (patch.coverBackgroundUrl === null) {
+    report.coverBackgroundUrl = null;
+  }
 
   // Registrar cambio en historial
   report.history.push({
     action: "updated",
     timestamp: new Date().toISOString(),
     details: Object.keys(patch).join(", "),
+  });
+
+  report.lastRefreshed = new Date().toISOString();
+  saveJson(igUserId, FILE, reports);
+
+  return report;
+}
+
+/**
+ * Reemplaza las fuentes (propias/externas/campañas) de un informe YA
+ * CREADO — para cuando hace falta agregar o quitar contenido de último
+ * momento sin tener que armar un informe nuevo desde cero. Nombre, cliente,
+ * tipo y personalización de marca NO se tocan; solo el contenido y todo lo
+ * que se calcula a partir de él (agregados, narrativa, período).
+ */
+export function updateReportSources(igUserId, id, payload) {
+  const reports = getReports(igUserId);
+  const i = reports.findIndex((r) => r.id === id);
+  if (i === -1) return null;
+
+  const report = reports[i];
+
+  const sanitizedOwn = (payload.sources?.own || []).slice(0, 60).map(sanitizePostSnapshot);
+  const sanitizedExternal = (payload.sources?.external || []).slice(0, 20).map(sanitizeExternalPost);
+  const sanitizedCampaigns = (payload.sources?.campaigns || []).slice(0, 10);
+
+  report.sources = { own: sanitizedOwn, external: sanitizedExternal, campaigns: sanitizedCampaigns };
+
+  if (payload.accountSnapshot?.username) {
+    report.accountSnapshot = {
+      username: payload.accountSnapshot.username,
+      followersCount: Number(payload.accountSnapshot.followersCount) || report.accountSnapshot?.followersCount || 0,
+    };
+  }
+
+  // El período se recalcula solo, a partir del rango real de los posts
+  // propios que quedaron — mismo criterio que al crear el informe.
+  const dates = sanitizedOwn.map((p) => p.timestamp).filter(Boolean).map((d) => new Date(d));
+  report.dateRange = dates.length
+    ? { from: new Date(Math.min(...dates)).toISOString(), to: new Date(Math.max(...dates)).toISOString() }
+    : null;
+
+  const aggregates = computeAggregates({
+    posts: sanitizedOwn,
+    externalPosts: sanitizedExternal,
+    accountAvg: payload.accountAvg || {},
+  });
+  aggregates.externalByCreator = groupExternalsByCreator(sanitizedExternal);
+  report.aggregates = aggregates;
+
+  report.narrative = {
+    summary: buildSummary({ posts: sanitizedOwn, externalPosts: sanitizedExternal, aggregates }),
+    conclusions: buildConclusions({ posts: sanitizedOwn, aggregates }),
+  };
+
+  report.dataSource = {
+    ...report.dataSource,
+    fetchDate: new Date().toISOString(),
+    totalPostsAnalyzed: sanitizedOwn.length,
+    postsIncluded: sanitizedOwn.length,
+    externalPostsIncluded: sanitizedExternal.length,
+    campaignsIncluded: sanitizedCampaigns.length,
+  };
+
+  report.history.push({
+    action: "content_updated",
+    timestamp: new Date().toISOString(),
+    details: `Contenido editado: ${sanitizedOwn.length} propios, ${sanitizedExternal.length} externos, ${sanitizedCampaigns.length} campañas`,
   });
 
   report.lastRefreshed = new Date().toISOString();
@@ -362,30 +460,34 @@ export async function refreshReportMetrics(igUserId, id, newMetrics) {
     }
   }
 
-  // Re-consultar publicaciones externas con el proveedor activo
+  // Re-consultar publicaciones externas con el proveedor activo — EN
+  // PARALELO: cada consulta a Apify tarda 10-20s, en serie un informe con
+  // varios enlaces hacía esperar 40s+ al botón "Actualizar datos".
   if (getActiveProvider() !== "manual") {
-    for (const ext of report.sources.external || []) {
-      try {
-        const fresh = await fetchExternalPost({ url: ext.url });
-        ext.metrics = fresh.metrics;
-        // El refresh tambien completa/corrige los datos del creador
-        if (fresh.accountName) ext.accountName = fresh.accountName;
-        if (fresh.ownerFullName) ext.ownerFullName = fresh.ownerFullName;
-        if (fresh.timestamp) ext.timestamp = fresh.timestamp;
-        if (fresh.thumbnailUrl) ext.thumbnailUrl = fresh.thumbnailUrl;
-        if (fresh.followersCount) ext.followersCount = fresh.followersCount;
-        if (fresh.type) ext.type = fresh.type;
-        if (fresh.network) ext.network = fresh.network;
-        if (ext.links?.sourceUrl) {
-          ext.links.sourceUrl.lastChecked = new Date().toISOString();
-          ext.links.sourceUrl.status = "activo";
+    await Promise.all(
+      (report.sources.external || []).map(async (ext) => {
+        try {
+          const fresh = await fetchExternalPost({ url: ext.url });
+          ext.metrics = fresh.metrics;
+          // El refresh tambien completa/corrige los datos del creador
+          if (fresh.accountName) ext.accountName = fresh.accountName;
+          if (fresh.ownerFullName) ext.ownerFullName = fresh.ownerFullName;
+          if (fresh.timestamp) ext.timestamp = fresh.timestamp;
+          if (fresh.thumbnailUrl) ext.thumbnailUrl = fresh.thumbnailUrl;
+          if (fresh.followersCount) ext.followersCount = fresh.followersCount;
+          if (fresh.type) ext.type = fresh.type;
+          if (fresh.network) ext.network = fresh.network;
+          if (ext.links?.sourceUrl) {
+            ext.links.sourceUrl.lastChecked = new Date().toISOString();
+            ext.links.sourceUrl.status = "activo";
+          }
+          externalsRefreshed++;
+        } catch {
+          // El enlace no se pudo re-verificar: conserva las métricas previas
+          if (ext.links?.sourceUrl) ext.links.sourceUrl.status = "no_verificable";
         }
-        externalsRefreshed++;
-      } catch {
-        // El enlace no se pudo re-verificar: conserva las métricas previas
-        if (ext.links?.sourceUrl) ext.links.sourceUrl.status = "no_verificable";
-      }
-    }
+      })
+    );
   }
 
   // Re-calcular agregados (+ desglose de externos por creador)

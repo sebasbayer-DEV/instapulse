@@ -1,10 +1,13 @@
 // Documento del reporte de campaña (vista web + imprimible a PDF).
 // Renderiza desde el SNAPSHOT guardado — no llama a la Graph API.
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line } from "recharts";
+import { Heart, MessageCircle, ThumbsUp, Share2, Bookmark, Leaf, Megaphone } from "lucide-react";
 import DocShell, { DocHeader, DocSection } from "./DocShell.jsx";
 import { fmtNum } from "../../lib/money.js";
+import { InstagramMark, TikTokMark, FacebookMark, MetaAdsMark } from "./wizard/icons.jsx";
 
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString("es-CO", { day: "2-digit", month: "short", year: "numeric" }) : "-");
+const PLATFORM_MARK = { facebook: FacebookMark, instagram: InstagramMark, tiktok: TikTokMark, other: MetaAdsMark };
 
 function MetricBox({ label, value, note }) {
   return (
@@ -16,15 +19,99 @@ function MetricBox({ label, value, note }) {
   );
 }
 
+function InitialAvatar({ name, color }) {
+  const initial = (name || "?").replace(/^@/, "").charAt(0).toUpperCase();
+  return (
+    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-extrabold text-white" style={{ background: color }}>
+      {initial}
+    </div>
+  );
+}
+
+function Stat({ icon: Icon, value, label, tone }) {
+  return (
+    <div className="flex min-w-0 flex-col items-center gap-1 text-center">
+      <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md ${tone}`}>
+        <Icon size={11} />
+      </span>
+      <div className="min-w-0">
+        <div className="truncate text-xs font-extrabold leading-none text-slate-900">{value}</div>
+        <div className="mt-0.5 truncate text-[8px] font-semibold uppercase tracking-wide text-slate-400">{label}</div>
+      </div>
+    </div>
+  );
+}
+
+// Documento del Informe Completo (multi-página). El OnePager tiene su
+// propio componente (OnePagerView.jsx) con layout de una sola página.
 export default function ReportView({ report }) {
-  // El OnePager usa violeta para distinguirse a simple vista del informe
-  // completo (que usa el color del branding) mientras no tenga plantilla propia.
-  const isOnePager = report.type === "onepager";
-  const color = isOnePager ? "#7c3aed" : (report.branding?.color || "#1e40af");
+  const color = report.branding?.color || "#1e40af";
   const agg = report.aggregates || {};
   const ownPosts = report.sources?.own || [];
   const externals = report.sources?.external || [];
+  const campaigns = report.sources?.campaigns || [];
   const posts = [...ownPosts].sort((a, b) => (b.metrics?.reach || 0) - (a.metrics?.reach || 0));
+
+  // ---- Alcance: orgánico (propio) vs pauta — las dos únicas cosas que
+  // realmente SON alcance y por eso se pueden sumar/comparar entre sí ----
+  const ownReach = agg.totalReach || 0;
+  const campaignsReach = campaigns.reduce((s, c) => s + (Number(c.reach) || 0), 0);
+  const totalReachAll = ownReach + campaignsReach;
+  const ownReachPct = totalReachAll > 0 ? Math.round((ownReach / totalReachAll) * 100) : 0;
+  const campaignsReachPct = totalReachAll > 0 ? 100 - ownReachPct : 0;
+
+  // ---- Resultados por creador: tu cuenta + cada creador externo ----
+  const ownUsername = report.accountSnapshot?.username ? `@${report.accountSnapshot.username}` : "Tu cuenta";
+  const creators = [];
+  if (ownPosts.length) {
+    creators.push({
+      key: "own",
+      name: ownUsername,
+      count: ownPosts.length,
+      headline: { label: "Alcance", value: fmtNum(ownReach) },
+      pct: campaigns.length > 0 ? `${ownReachPct}% del alcance propio+pauta` : null,
+      reactions: ownPosts.reduce((s, p) => s + (p.metrics?.likes || 0), 0),
+      comments: ownPosts.reduce((s, p) => s + (p.metrics?.comments || 0), 0),
+      shares: ownPosts.reduce((s, p) => s + (p.metrics?.shares || 0), 0),
+      saved: ownPosts.reduce((s, p) => s + (p.metrics?.saved || 0), 0),
+    });
+  }
+  const externalTotalLikes = externals.reduce((s, p) => s + (p.metrics?.likes || 0), 0);
+  (agg.externalByCreator || []).forEach((c) => {
+    creators.push({
+      key: c.creator,
+      name: `@${c.creator}`,
+      count: c.count,
+      headline: { label: "Likes", value: fmtNum(c.likes) },
+      pct: externalTotalLikes > 0 ? `${Math.round((c.likes / externalTotalLikes) * 100)}% de los likes externos` : null,
+      reactions: c.likes,
+      comments: c.comments,
+      shares: c.shares || 0,
+      saved: c.saved || 0,
+    });
+  });
+
+  // ---- Top 5 contenidos: todos los creadores compiten por Engagement Rate
+  // (%) — la única métrica comparable entre alcance propio y likes externos.
+  const rankable = [
+    ...ownPosts.map((p) => ({
+      id: p.id,
+      thumbnailUrl: p.thumbnailUrl,
+      caption: p.caption?.slice(0, 60) || p.format,
+      creator: ownUsername,
+      er: p.metrics?.engagementRate,
+      secondary: { label: "Alcance", value: fmtNum(p.metrics?.reach) },
+    })),
+    ...externals.map((p) => ({
+      id: p.id,
+      thumbnailUrl: p.thumbnailUrl,
+      caption: p.caption?.slice(0, 60) || p.type,
+      creator: `@${p.accountName}`,
+      er: p.metrics?.erEstimated,
+      secondary: { label: "Likes", value: fmtNum(p.metrics?.likes) },
+    })),
+  ].filter((p) => typeof p.er === "number");
+  const topContent = [...rankable].sort((a, b) => b.er - a.er).slice(0, 5);
 
   // Datos de graficos (a partir del snapshot).
   const chronological = [...ownPosts].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
@@ -45,10 +132,23 @@ export default function ReportView({ report }) {
       : null;
 
   return (
-    <DocShell branding={report.branding} hideWatermark={report.hideWatermark}>
+    <DocShell branding={report.branding} hideWatermark={report.hideWatermark} fontFamily={report.fontFamily}>
       {/* Portada */}
-      <DocHeader branding={report.branding} title={isOnePager ? "OnePager ejecutivo" : "Reporte de campaña"} subtitle={`Generado el ${fmtDate(report.createdAt)}`} />
-      <div className="mt-8 rounded-2xl p-6 text-white" style={{ background: color }}>
+      <DocHeader
+        branding={report.branding}
+        clientLogoDataUrl={report.clientLogoDataUrl}
+        ownContent={ownPosts.length > 0}
+        title="Reporte de campaña"
+        subtitle={`Generado el ${fmtDate(report.createdAt)}`}
+      />
+      <div
+        className="mt-8 rounded-2xl bg-cover bg-center p-6 text-white"
+        style={{
+          backgroundImage: report.coverBackgroundUrl
+            ? `linear-gradient(160deg, ${color}4d, #0f172a66), url(${report.coverBackgroundUrl})`
+            : `linear-gradient(160deg, ${color}, ${color})`,
+        }}
+      >
         <h1 className="text-2xl font-extrabold leading-tight">{report.name}</h1>
         <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm opacity-90">
           {report.clientName && <span>Cliente: <b>{report.clientName}</b></span>}
@@ -86,6 +186,98 @@ export default function ReportView({ report }) {
         </DocSection>
       )}
 
+      {/* Alcance: orgánico (propio) vs pauta — solo si hay campañas cargadas */}
+      {campaigns.length > 0 && (
+        <DocSection color={color} title="Alcance: orgánico vs pauta digital">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-xl border border-slate-200 p-4">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-sana">
+                <Leaf size={13} /> Orgánico propio
+              </div>
+              <div className="mt-1 text-2xl font-extrabold text-slate-900">{fmtNum(ownReach)}</div>
+              <div className="text-[11px] text-slate-500">{ownReachPct}% del alcance total</div>
+            </div>
+            <div className="rounded-xl border border-slate-200 p-4">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-accent-light">
+                <Megaphone size={13} /> Pauta digital
+              </div>
+              <div className="mt-1 text-2xl font-extrabold text-slate-900">{fmtNum(campaignsReach)}</div>
+              <div className="text-[11px] text-slate-500">{campaignsReachPct}% del alcance total</div>
+            </div>
+          </div>
+          <p className="mt-3 text-[10px] text-slate-400">
+            Alcance total combinado: {fmtNum(totalReachAll)}. Solo se suman aquí las dos fuentes que de verdad son "alcance" (cuentas únicas): tus publicaciones y las campañas pagas.
+          </p>
+        </DocSection>
+      )}
+
+      {/* Resultados por creador: tu cuenta + cada creador externo */}
+      {creators.length > 0 && (
+        <DocSection color={color} title="Resultados por creador">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {creators.map((c, i) => (
+              <div key={c.key} className="rounded-xl border border-slate-200 p-3.5">
+                <div className="flex items-start gap-3">
+                  <InitialAvatar name={c.name} color={i === 0 ? color : `hsl(${(i * 67) % 360} 55% 45%)`} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-sm font-extrabold text-slate-900">{c.name}</span>
+                      <span className="shrink-0 text-[10px] text-slate-400">· {c.count} publicación{c.count === 1 ? "" : "es"}</span>
+                    </div>
+                    <div className="mt-0.5 text-lg font-extrabold" style={{ color }}>
+                      {c.headline.value} <span className="text-xs font-semibold text-slate-400">{c.headline.label}</span>
+                    </div>
+                    {c.pct && <div className="text-[10px] text-slate-400">{c.pct}</div>}
+                  </div>
+                </div>
+                {/* Pulgar = me gusta, nube = comentarios, corazón = suma de los
+                    dos. Compartidos/Guardados solo si la red los expone. */}
+                <div className="mt-2 flex items-center justify-around gap-1 border-t border-slate-100 pt-2">
+                  <Stat icon={ThumbsUp} value={fmtNum(c.reactions)} label="Me gusta" tone="bg-accent/10 text-accent-light" />
+                  <Stat icon={MessageCircle} value={fmtNum(c.comments)} label="Coment." tone="bg-sky-500/10 text-sky-500" />
+                  <Stat icon={Heart} value={fmtNum(c.reactions + c.comments)} label="Interacc." tone="bg-quemada/10 text-quemada" />
+                  {c.shares > 0 && <Stat icon={Share2} value={fmtNum(c.shares)} label="Compart." tone="bg-sana/10 text-sana" />}
+                  {c.saved > 0 && <Stat icon={Bookmark} value={fmtNum(c.saved)} label="Guard." tone="bg-alerta/10 text-alerta" />}
+                </div>
+              </div>
+            ))}
+          </div>
+        </DocSection>
+      )}
+
+      {/* Top 5 contenidos: todos los creadores compiten por Engagement Rate */}
+      {topContent.length > 0 && (
+        <DocSection color={color} title="Top 5 contenidos">
+          <p className="mb-3 text-[10px] text-slate-400">Ranking por Engagement Rate — compara contenido propio y de creadores externos con la misma vara.</p>
+          <div className="space-y-1.5">
+            {topContent.map((p, i) => (
+              <div key={p.id || i} className="flex items-center gap-2.5 rounded-lg border border-slate-100 p-2">
+                <span
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-extrabold text-white"
+                  style={{ background: i === 0 ? color : "#cbd5e1" }}
+                >
+                  {i + 1}
+                </span>
+                {p.thumbnailUrl ? (
+                  <img src={p.thumbnailUrl} alt="" className="h-10 w-10 shrink-0 rounded-md object-cover" />
+                ) : (
+                  <span className="h-10 w-10 shrink-0 rounded-md bg-slate-100" />
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-xs font-semibold text-slate-700">{p.caption}</p>
+                  <p className="truncate text-[10px] text-slate-400">
+                    {p.creator} · {p.secondary.label} {p.secondary.value}
+                  </p>
+                </div>
+                <span className="shrink-0 text-sm font-extrabold" style={{ color }}>
+                  {p.er}% <span className="text-[9px] font-semibold uppercase text-slate-400">ER</span>
+                </span>
+              </div>
+            ))}
+          </div>
+        </DocSection>
+      )}
+
       {/* Graficos */}
       {evolution.length > 1 && (
         <DocSection color={color} title="Evolución del alcance">
@@ -102,7 +294,7 @@ export default function ReportView({ report }) {
           </div>
         </DocSection>
       )}
-      {comparison.length > 1 && (
+      {comparison.length > 1 && report.options?.includeComparative !== false && (
         <DocSection color={color} title="Comparación entre publicaciones">
           <div className="h-52 w-full">
             <ResponsiveContainer width="100%" height="100%">
@@ -157,9 +349,10 @@ export default function ReportView({ report }) {
       </DocSection>
       )}
 
-      {/* Publicaciones externas: resumen general + desglose por creador */}
+      {/* Publicaciones externas: detalle post por post (el resumen agregado por
+          creador ya está más arriba, en "Resultados por creador") */}
       {externals.length > 0 && (
-        <DocSection color={color} title="Publicaciones externas por creador">
+        <DocSection color={color} title="Detalle de publicaciones externas">
           {/* Resumen general de externos (solo lo que cada red expone) */}
           {(() => {
             const tot = (k) => externals.reduce((s, p) => s + (p.metrics?.[k] || 0), 0);
@@ -234,8 +427,44 @@ export default function ReportView({ report }) {
         </DocSection>
       )}
 
-      {/* Conclusiones */}
-      {report.narrative?.conclusions?.length > 0 && (
+      {/* Resultados de pauta digital */}
+      {campaigns.length > 0 && (
+        <DocSection color={color} title="Resultados de pauta digital">
+          <div className="overflow-hidden rounded-xl border border-slate-200">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b border-slate-100 bg-slate-50 text-[9px] font-bold uppercase tracking-wide text-slate-500">
+                  <th className="px-3 py-2 text-left">Campaña</th>
+                  <th className="px-3 py-2 text-left">Plataforma</th>
+                  <th className="px-3 py-2 text-right">Alcance</th>
+                  <th className="px-3 py-2 text-right">Views</th>
+                  <th className="px-3 py-2 text-right">Interacciones</th>
+                  <th className="px-3 py-2 text-right">ER estimado</th>
+                </tr>
+              </thead>
+              <tbody>
+                {campaigns.map((c, i) => {
+                  const Mark = PLATFORM_MARK[c.platform] || MetaAdsMark;
+                  const er = c.reach > 0 ? Number(((c.interactions / c.reach) * 100).toFixed(2)) : null;
+                  return (
+                    <tr key={c.id || i} className="border-b border-slate-50 last:border-0">
+                      <td className="px-3 py-2 font-bold text-slate-800">{c.name}</td>
+                      <td className="px-3 py-2"><Mark size={16} /></td>
+                      <td className="px-3 py-2 text-right font-semibold text-slate-700">{fmtNum(c.reach)}</td>
+                      <td className="px-3 py-2 text-right font-semibold text-slate-700">{fmtNum(c.views)}</td>
+                      <td className="px-3 py-2 text-right font-semibold text-slate-700">{fmtNum(c.interactions)}</td>
+                      <td className="px-3 py-2 text-right font-semibold text-slate-700">{er != null ? `${er}%` : "-"}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </DocSection>
+      )}
+
+      {/* Conclusiones (= "Recomendaciones IA" en el paso de personalización) */}
+      {report.narrative?.conclusions?.length > 0 && report.options?.includeAI !== false && (
         <DocSection color={color} title="Conclusiones y recomendaciones">
           <ul className="space-y-2">
             {report.narrative.conclusions.map((b, i) => (

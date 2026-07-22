@@ -28,6 +28,7 @@ import InvoicesTab from "./components/Suite/InvoicesTab.jsx";
 import ProposalsTab from "./components/Suite/ProposalsTab.jsx";
 import RatesTab from "./components/Suite/RatesTab.jsx";
 import PublicDocPage from "./components/Suite/PublicDocPage.jsx";
+import BillingRequestPage from "./components/Suite/BillingRequestPage.jsx";
 
 // Links publicos compartibles: /r/:id/:token (reporte), /p/ (propuesta),
 // /c/ (cuenta de cobro). Se detectan por pathname (la app no usa router).
@@ -35,6 +36,14 @@ function parsePublicShare() {
   const m = window.location.pathname.match(/^\/(r|p|c)\/[^/]+\/([^/]+)\/?$/);
   if (!m) return null;
   return { token: m[2], autoPrint: new URLSearchParams(window.location.search).get("print") === "1" };
+}
+
+// Link de bandeja "Me cobran": /s/:token (sin id — es la bandeja de la
+// cuenta, no un documento puntual). Un proveedor lo abre para mandar su
+// cuenta de cobro.
+function parseBillingRequest() {
+  const m = window.location.pathname.match(/^\/s\/([^/]+)\/?$/);
+  return m ? m[1] : null;
 }
 
 function Card({ title, children, className = "" }) {
@@ -238,6 +247,12 @@ export default function App() {
   const publicShare = parsePublicShare();
   if (publicShare) {
     return <PublicDocPage token={publicShare.token} autoPrint={publicShare.autoPrint} />;
+  }
+  // Link de bandeja "Me cobran" (/s/:token): pagina publica para enviar
+  // una cuenta de cobro. Funciona con o sin sesion.
+  const billingRequestToken = parseBillingRequest();
+  if (billingRequestToken) {
+    return <BillingRequestPage token={billingRequestToken} />;
   }
 
   if (!authed) {

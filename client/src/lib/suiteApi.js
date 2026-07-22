@@ -1,6 +1,7 @@
 // API de la suite creador/agencia: reportes, cobros, propuestas, tarifas.
 // Todo pasa por apiFetch (headers de auth + manejo de 401 centralizado).
 import { apiFetch } from "./api.js";
+import { authHeaders } from "./auth.js";
 
 async function json(res, fallbackMsg) {
   const body = await res.json().catch(() => ({}));
@@ -21,6 +22,10 @@ export const refreshReport = async (id, newMetrics) =>
   (await json(await apiFetch(`/api/reports/${id}/refresh`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ newMetrics }) }), "No se pudieron actualizar las métricas.")).report;
 export const duplicateReportAs = async (id, type) =>
   (await json(await apiFetch(`/api/reports/${id}/duplicate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type }) }), "No se pudo generar la contraparte.")).report;
+export const updateReport = async (id, patch) =>
+  (await json(await apiFetch(`/api/reports/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) }), "No se pudo actualizar el reporte.")).report;
+export const updateReportSources = async (id, sources, accountSnapshot, accountAvg) =>
+  (await json(await apiFetch(`/api/reports/${id}/sources`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sources, accountSnapshot, accountAvg }) }), "No se pudo actualizar el contenido.")).report;
 
 // Wizard (multi-paso para crear reporte)
 export const getWizard = async () => {
@@ -33,6 +38,8 @@ export const finishWizard = async (accountAvg) =>
   (await json(await apiFetch("/api/reports/wizard/finish", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accountAvg }) }), "No se pudo crear el reporte.")).report;
 export const cancelWizard = async () =>
   (await json(await apiFetch("/api/reports/wizard", { method: "DELETE" }), "No se pudo cancelar.")).message;
+export const generateReportBackground = async (color, style) =>
+  (await json(await apiFetch("/api/reports/wizard/background", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ color, style }) }), "No se pudo generar el fondo.")).backgroundUrl;
 
 // Compat: crear reporte directamente (sin wizard, para la vieja ReportsTab)
 export const createReport = async (payload) => {
@@ -78,6 +85,74 @@ export const duplicateInvoice = async (id) =>
   (await json(await apiFetch(`/api/invoices/${id}/duplicate`, { method: "POST" }), "No se pudo duplicar.")).invoice;
 export const deleteInvoice = async (id) =>
   (await json(await apiFetch(`/api/invoices/${id}`, { method: "DELETE" }), "No se pudo eliminar.")).invoices;
+
+// ---- Empresas cliente ----
+export const getCompanies = async () => (await json(await apiFetch("/api/companies"), "No se pudieron cargar las empresas.")).companies;
+export const createCompany = async (data) =>
+  (await json(await apiFetch("/api/companies", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) }), "No se pudo crear la empresa.")).company;
+export const updateCompany = async (id, patch) =>
+  (await json(await apiFetch(`/api/companies/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) }), "No se pudo actualizar la empresa.")).company;
+export const deleteCompany = async (id) =>
+  (await json(await apiFetch(`/api/companies/${id}`, { method: "DELETE" }), "No se pudo eliminar la empresa.")).companies;
+
+// ---- Mi documentacion (cedula, RUT, certificacion bancaria...) ----
+export const getBillingDocuments = async () =>
+  (await json(await apiFetch("/api/billing/documents"), "No se pudieron cargar los documentos.")).documents;
+export const uploadBillingDocument = async (data) =>
+  (await json(await apiFetch("/api/billing/documents", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) }), "No se pudo subir el documento.")).document;
+export const updateBillingDocument = async (id, patch) =>
+  (await json(await apiFetch(`/api/billing/documents/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) }), "No se pudo actualizar el documento.")).document;
+export const deleteBillingDocument = async (id) =>
+  (await json(await apiFetch(`/api/billing/documents/${id}`, { method: "DELETE" }), "No se pudo eliminar el documento.")).documents;
+
+/** Bytes crudos de un documento — los necesita el PDF combinado para incrustarlo. */
+export const fetchBillingDocumentBytes = async (id) => {
+  const res = await apiFetch(`/api/billing/documents/${id}/file`);
+  if (!res.ok) throw new Error("No se pudo descargar el documento adjunto.");
+  return new Uint8Array(await res.arrayBuffer());
+};
+
+// ---- Envio de correo (credenciales propias de cada usuario) ----
+export const getEmailConfig = async () => (await json(await apiFetch("/api/billing/email"), "No se pudo cargar la configuración de correo.")).emailConfig;
+export const saveEmailConfig = async (data) =>
+  (await json(await apiFetch("/api/billing/email", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) }), "No se pudo guardar la configuración.")).emailConfig;
+export const deleteEmailConfig = async () =>
+  (await json(await apiFetch("/api/billing/email", { method: "DELETE" }), "No se pudo borrar la configuración.")).emailConfig;
+export const sendTestEmail = async () =>
+  (await json(await apiFetch("/api/billing/email/test", { method: "POST" }), "No se pudo enviar el correo de prueba.")).sentTo;
+export const sendInvoiceEmail = async (id, payload) =>
+  (await json(await apiFetch(`/api/invoices/${id}/send`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }), "No se pudo enviar la cuenta de cobro.")).invoice;
+
+// ---- Bandeja "Me cobran" ----
+export const getInbox = async () => json(await apiFetch("/api/inbox"), "No se pudo cargar la bandeja.");
+export const regenerateInboxLink = async () =>
+  (await json(await apiFetch("/api/inbox/link", { method: "POST" }), "No se pudo regenerar el link.")).link;
+export const setIncomingStatus = async (id, status, note) =>
+  (await json(await apiFetch(`/api/inbox/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status, note }) }), "No se pudo actualizar.")).incoming;
+export const deleteIncoming = async (id) =>
+  (await json(await apiFetch(`/api/inbox/${id}`, { method: "DELETE" }), "No se pudo eliminar.")).incoming;
+
+// ---- Pagina publica del link (recibir cuentas de cobro) ----
+// Sin auth: la abre un proveedor que puede no tener cuenta. Por eso usa
+// fetch directo y no apiFetch (que mete headers de sesion y redirige en 401).
+export const fetchBillingRequestInfo = async (token) => {
+  const res = await fetch(`/api/billing-request/${encodeURIComponent(token)}`);
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || !body.ok) throw new Error(body?.error?.message || "Este enlace no está disponible.");
+  return body; // { recipientName }
+};
+// Si hay sesion InstaPulse, se mandan los headers para que quede enlazado
+// del lado del emisor; si no, va anonimo.
+export const submitBillingRequest = async (token, payload) => {
+  const res = await fetch(`/api/billing-request/${encodeURIComponent(token)}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify(payload),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || !body.ok) throw new Error(body?.error?.message || "No se pudo enviar.");
+  return body;
+};
 
 // ---- Propuestas ----
 export const getProposals = async () => json(await apiFetch("/api/proposals"), "No se pudieron cargar las propuestas.");

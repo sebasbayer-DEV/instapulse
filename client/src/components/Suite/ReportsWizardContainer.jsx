@@ -1,21 +1,29 @@
-// Wizard 4 pasos - DISEÑO EXACTO: página con sidebar + tabs
+// Wizard de creacion de informes — 2 pasos reales: Selecciona contenido,
+// Confirmacion. (El tipo Completo/OnePager se elige DENTRO del paso de
+// confirmacion, no como paso aparte — asi lo pidio el usuario).
+// El paso "Ajusta filtros" se elimino: el rango de fechas y el formato ya se
+// deciden en el paso 1 eligiendo publicaciones puntuales (mas preciso que un
+// filtro global), asi que el periodo del informe se calcula solo a partir de
+// lo que el usuario selecciona, sin pedirselo dos veces.
+// Vive dentro del shell normal de la app (Sidebar+Header ya puestos por
+// App.jsx), no rompe a pantalla completa.
 import { useState, useEffect } from "react";
-import { ChevronLeft, Plus, X } from "lucide-react";
-import ReportsWizardStep1 from "./ReportsWizardStep1";
+import { ChevronLeft } from "lucide-react";
 import ReportsWizardStep2 from "./ReportsWizardStep2";
-import ReportsWizardStep3 from "./ReportsWizardStep3";
 import ReportsWizardStep4 from "./ReportsWizardStep4";
+import Stepper from "./wizard/Stepper.jsx";
 import { saveWizardStep, finishWizard, cancelWizard } from "../../lib/suiteApi.js";
 
-const STEPS = [
-  { id: "1", title: "Tipo de informe" },
-  { id: "2", title: "Selecciona contenido" },
-  { id: "3", title: "Ajusta filtros" },
-  { id: "4", title: "Confirmación" },
+// El backend persiste cada paso bajo su propia clave historica ("2","4");
+// currentStep (1..2) es solo la posicion visual en el stepper.
+const STEP_IDS = ["2", "4"];
+const STEP_META = [
+  { title: "Selecciona contenido", subtitle: "Puedes combinar publicaciones propias, enlaces externos y campañas pagas." },
+  { title: "Confirmación", subtitle: "Elegí el tipo de informe y completá los datos finales." },
 ];
 
 export default function ReportsWizardContainer({ posts, profile, stats, onClose, onSuccess }) {
-  const [currentStep, setCurrentStep] = useState(2); // Comienza en Paso 2
+  const [currentStep, setCurrentStep] = useState(1);
   const [wizardData, setWizardData] = useState({ steps: {} });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -32,7 +40,7 @@ export default function ReportsWizardContainer({ posts, profile, stats, onClose,
       setError(null);
       const updated = await saveWizardStep(stepId, data);
       setWizardData(updated);
-      setCurrentStep(currentStep + 1);
+      setCurrentStep((s) => Math.min(s + 1, STEP_IDS.length));
     } catch (err) {
       setError(err.message);
     }
@@ -54,202 +62,54 @@ export default function ReportsWizardContainer({ posts, profile, stats, onClose,
   const handleCancel = async () => {
     try {
       await cancelWizard();
-      onClose?.();
     } catch (err) {
       console.error("Error cancelando:", err);
+    } finally {
       onClose?.();
     }
   };
 
-  const handleBack = () => {
-    if (currentStep > 1) {
-      setCurrentStep(currentStep - 1);
-    }
-  };
+  const handleBack = () => setCurrentStep((s) => Math.max(1, s - 1));
 
   const stepData = wizardData.steps || {};
-  const progress = (currentStep / STEPS.length) * 100;
+  const stepId = STEP_IDS[currentStep - 1];
+  const meta = STEP_META[currentStep - 1];
 
-  // ---- PASOS 2, 3, 4: Página con sidebar ----
   return (
-    <div className="min-h-screen bg-white">
-      {/* Header */}
-      <div className="border-b border-slate-200 px-8 py-6">
-        <button onClick={handleCancel} className="text-sm font-semibold text-slate-600 hover:text-slate-900 mb-4 flex items-center gap-1">
-          <ChevronLeft size={16} /> Volver a informes
-        </button>
+    <div className="space-y-6">
+      <button onClick={handleCancel} className="flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-700">
+        <ChevronLeft size={13} /> Volver a informes
+      </button>
 
-        <div className="flex items-start justify-between mb-6">
-          <div>
-            <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">Paso {currentStep} de 4</div>
-            <h1 className="text-2xl font-extrabold text-slate-900 mt-2">{STEPS[currentStep - 1].title}</h1>
-            {currentStep === 2 && (
-              <p className="text-sm text-slate-600 mt-1">Puedes combinar publicaciones propias, enlaces externos y campañas pagas.</p>
-            )}
+      <div className="space-y-4">
+        <div>
+          <div className="text-xs font-bold uppercase tracking-widest text-accent-light">
+            Paso {currentStep} de {STEP_IDS.length}
           </div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-slate-500">Paso {currentStep}/4</span>
-          </div>
+          <h1 className="mt-1 text-2xl font-extrabold text-slate-900">{meta.title}</h1>
+          <p className="mt-1 text-sm text-slate-600">{meta.subtitle}</p>
         </div>
-
-        <div className="flex gap-1">
-          {STEPS.map((step, i) => (
-            <div
-              key={step.id}
-              className={`h-1 flex-1 rounded-full transition ${
-                i + 1 <= currentStep ? "bg-accent" : "bg-slate-200"
-              }`}
-            />
-          ))}
-        </div>
+        <Stepper steps={STEP_IDS} currentStep={currentStep} />
       </div>
 
-      {error && (
-        <div className="mx-8 mt-4 rounded-lg bg-quemada/10 p-3 text-sm text-quemada">
-          {error}
-        </div>
+      {error && <div className="rounded-lg bg-quemada/10 p-3 text-sm text-quemada">{error}</div>}
+
+      {stepId === "2" && (
+        <ReportsWizardStep2
+          initialData={stepData["2"]}
+          posts={posts}
+          profile={profile}
+          onSave={(data) => handleSaveStep("2", data)}
+        />
       )}
-
-      {/* Content Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-8 p-8">
-        {/* Sidebar - Solo para Paso 2 */}
-        {currentStep === 2 && (
-          <div className="lg:col-span-1">
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 sticky top-8 space-y-4">
-              <div>
-                <h3 className="font-bold text-slate-900 text-sm">Fuentes seleccionadas ({(stepData["2"]?.sources?.own?.length || 0) + (stepData["2"]?.sources?.external?.length || 0)})</h3>
-                <button className="text-xs font-semibold text-blue-600 hover:underline mt-2">
-                  Limpiar todo
-                </button>
-              </div>
-
-              <div className="space-y-3 border-t border-slate-200 pt-4">
-                {stepData["2"]?.sources?.own && stepData["2"]?.sources?.own?.length > 0 && (
-                  <div className="flex items-start gap-3">
-                    <div className="flex-shrink-0">
-                      <div className="w-6 h-6 rounded bg-gradient-to-br from-pink-500 to-orange-400 flex items-center justify-center text-white text-xs">
-                        📷
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-xs font-semibold text-slate-900">Mis publicaciones</div>
-                      <div className="text-xs text-slate-500">@sebasbayer</div>
-                      <div className="text-xs font-semibold text-blue-600 mt-1">{stepData["2"]?.sources?.own?.length || 0} seleccionadas</div>
-                    </div>
-                    <div className="flex-shrink-0">
-                      <div className="w-5 h-5 rounded-full bg-green-500 flex items-center justify-center text-white">
-                        ✓
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {stepData["2"]?.sources?.external && stepData["2"]?.sources?.external?.length > 0 && (
-                  <div className="flex items-start gap-3">
-                    <div className="flex-shrink-0">
-                      <div className="w-6 h-6 rounded bg-blue-500 flex items-center justify-center text-white text-xs">
-                        🔗
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-xs font-semibold text-slate-900">Enlace externo (Instagram)</div>
-                      <div className="text-xs text-slate-500">@natgeo</div>
-                      <div className="text-xs font-semibold text-blue-600 mt-1">{stepData["2"]?.sources?.external?.length || 0} seleccionados</div>
-                    </div>
-                    <div className="flex-shrink-0">
-                      <div className="w-5 h-5 rounded-full bg-green-500 flex items-center justify-center text-white">
-                        ✓
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <button className="text-xs font-semibold text-blue-600 hover:underline flex items-center gap-1 pt-3 border-t border-slate-200">
-                <Plus size={14} /> Añadir otra fuente
-              </button>
-
-              <div className="space-y-2 pt-3 border-t border-slate-200">
-                <div className="flex justify-between text-xs">
-                  <span className="text-slate-600">Total publicaciones</span>
-                  <span className="font-bold">11</span>
-                </div>
-                <div className="flex justify-between text-xs">
-                  <span className="text-slate-600">Cuentas</span>
-                  <span className="font-bold">2</span>
-                </div>
-                <div className="flex justify-between text-xs">
-                  <span className="text-slate-600">Redes sociales</span>
-                  <span className="font-bold">📷</span>
-                </div>
-                <div className="flex justify-between text-xs">
-                  <span className="text-slate-600">Período estimado</span>
-                  <span className="font-bold">Últimos 90 días</span>
-                </div>
-              </div>
-
-              <p className="text-[10px] text-slate-500 pt-3 border-t border-slate-200">
-                Podrás ajustar el período y los detalles en el siguiente paso.
-              </p>
-            </div>
-          </div>
-        )}
-
-        {/* Main Content */}
-        <div className={currentStep === 2 ? "lg:col-span-3" : "lg:col-span-4"}>
-          {currentStep === 2 && (
-            <ReportsWizardStep2
-              initialData={stepData["2"]}
-              posts={posts}
-              profile={profile}
-              onSave={(data) => handleSaveStep("2", data)}
-            />
-          )}
-
-          {currentStep === 3 && (
-            <ReportsWizardStep3
-              initialData={stepData["3"]}
-              onSave={(data) => handleSaveStep("3", data)}
-            />
-          )}
-
-          {currentStep === 4 && (
-            <ReportsWizardStep4
-              initialData={{ ...stepData["1"], ...stepData["2"], ...stepData["3"], ...stepData["4"] }}
-              onFinish={handleFinish}
-              loading={loading}
-            />
-          )}
-        </div>
-      </div>
-
-      {/* Footer */}
-      <div className="border-t border-slate-200 bg-slate-50 px-8 py-4">
-        <div className="flex items-center justify-between">
-          <button
-            onClick={handleBack}
-            disabled={currentStep === 1}
-            className="flex items-center gap-2 text-sm font-semibold text-slate-600 hover:text-slate-900 disabled:opacity-40"
-          >
-            <ChevronLeft size={14} /> Atrás
-          </button>
-
-          <div className="flex gap-1">
-            {STEPS.map((step, i) => (
-              <div
-                key={step.id}
-                className={`h-1 w-12 rounded-full transition ${
-                  i + 1 <= currentStep ? "bg-accent" : "bg-slate-300"
-                }`}
-              />
-            ))}
-          </div>
-
-          <span className="text-xs text-slate-500 font-semibold">
-            {currentStep}/{STEPS.length}
-          </span>
-        </div>
-      </div>
+      {stepId === "4" && (
+        <ReportsWizardStep4
+          initialData={{ ...stepData["2"], ...stepData["4"] }}
+          onBack={handleBack}
+          onFinish={handleFinish}
+          loading={loading}
+        />
+      )}
     </div>
   );
 }

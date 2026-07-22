@@ -1,10 +1,13 @@
 // PESTAÑA REPORTES - Diseño nuevo: List view con KPIs, filtros, tabla, sidebar
-import { useEffect, useState } from "react";
-import { Plus, Search, Eye, Download, Trash2, MoreHorizontal, Zap, RefreshCw, Link2, Printer, Loader2 } from "lucide-react";
-import { getReports, deleteReport, getBranding, refreshReport, duplicateReportAs } from "../../lib/suiteApi.js";
+import { useEffect, useRef, useState } from "react";
+import { Plus, Search, Eye, Download, Trash2, MoreHorizontal, Zap, RefreshCw, Link2, Printer, Camera, Loader2, Wand2, ListPlus, Pencil, Check, X } from "lucide-react";
+import { getReports, deleteReport, getBranding, refreshReport, duplicateReportAs, updateReport, updateReportSources, generateReportBackground } from "../../lib/suiteApi.js";
 import ReportView from "./ReportView.jsx";
+import OnePagerView from "./OnePagerView.jsx";
 import ReportsWizardContainer from "./ReportsWizardContainer.jsx";
+import ReportsWizardStep2 from "./ReportsWizardStep2.jsx";
 import { fmtNum } from "../../lib/money.js";
+import { captureDocAsJpg } from "../../lib/captureImage.js";
 
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString("es-CO", { day: "2-digit", month: "short", year: "2-digit" }) : "-");
 
@@ -51,6 +54,9 @@ export default function ReportsTab({ posts, profile, stats, isDemo, onCreateInvo
   const [sortBy, setSortBy] = useState("recent");
   const [busyAction, setBusyAction] = useState(null); // "refresh" | "duplicate" | null
   const [selectedIds, setSelectedIds] = useState(() => new Set()); // selección múltiple en la tabla
+  const [editingName, setEditingName] = useState(false);
+  const [nameInput, setNameInput] = useState("");
+  const [clientInput, setClientInput] = useState("");
 
   useEffect(() => {
     if (isDemo) return;
@@ -147,6 +153,84 @@ export default function ReportsTab({ posts, profile, stats, isDemo, onCreateInvo
     }
   };
 
+  // Captura el documento tal cual se ve en pantalla como JPG — mas rapido
+  // que el PDF (sin dialogo de impresion) para compartir algo "soft" y
+  // liviano por WhatsApp/redes.
+  const docRef = useRef(null);
+  const handleCapture = async () => {
+    if (!current || !docRef.current) return;
+    setBusyAction("capture");
+    setError(null);
+    try {
+      await captureDocAsJpg(docRef.current, current.name);
+    } catch (e) {
+      setError("No se pudo capturar el informe como imagen.");
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  // Genera (o regenera) el fondo decorativo con IA para un OnePager ya creado.
+  const [bgStyle, setBgStyle] = useState("tech");
+  const handleGenerateBackground = async () => {
+    if (!current) return;
+    setBusyAction("background");
+    setError(null);
+    try {
+      const coverBackgroundUrl = await generateReportBackground(current.branding?.color, bgStyle);
+      const updated = await updateReport(current.id, { coverBackgroundUrl });
+      setCurrent(updated);
+      setReports((prev) => (prev || []).map((r) => (r.id === updated.id ? updated : r)));
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  // Guarda el contenido editado (agregado/quitado de último momento) de un
+  // informe ya creado: nombre, cliente, tipo y marca no se tocan.
+  const handleSaveContentEdit = async (data) => {
+    if (!current) return;
+    setBusyAction("edit-content");
+    setError(null);
+    try {
+      const updated = await updateReportSources(current.id, data.sources, data.accountSnapshot, {
+        meanReach: stats?.meanReach || 0,
+        avgER: stats?.avgEngagementRate || 0,
+      });
+      setCurrent(updated);
+      setReports((prev) => (prev || []).map((r) => (r.id === updated.id ? updated : r)));
+      setView("detail");
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const startEditingName = () => {
+    setNameInput(current.name || "");
+    setClientInput(current.clientName || "");
+    setEditingName(true);
+  };
+
+  const handleSaveNames = async () => {
+    if (!nameInput.trim()) return;
+    setBusyAction("rename");
+    setError(null);
+    try {
+      const updated = await updateReport(current.id, { name: nameInput.trim(), clientName: clientInput.trim() });
+      setCurrent(updated);
+      setReports((prev) => (prev || []).map((r) => (r.id === updated.id ? updated : r)));
+      setEditingName(false);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
   // Filtrar y ordenar
   const filtered = (reports || [])
     .filter(r => {
@@ -181,16 +265,87 @@ export default function ReportsTab({ posts, profile, stats, isDemo, onCreateInvo
     );
   }
 
+  // ---- EDIT CONTENT VIEW: agregar/quitar contenido de un informe ya creado ----
+  if (view === "edit-content" && current) {
+    return (
+      <div className="space-y-4">
+        <button onClick={() => setView("detail")} className="text-xs font-semibold text-slate-500 hover:text-slate-700">
+          ← Volver al informe
+        </button>
+        <div>
+          <h2 className="text-xl font-extrabold text-slate-900">Editar contenido del informe</h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Agregá o quitá publicaciones, enlaces externos o campañas de <b>{current.name}</b>. El nombre, cliente, tipo y personalización de marca no cambian.
+          </p>
+        </div>
+        {error && <div className="rounded-lg bg-quemada/10 p-3 text-sm text-quemada">{error}</div>}
+        <ReportsWizardStep2
+          initialData={{ sources: current.sources, accountSnapshot: current.accountSnapshot }}
+          posts={(posts || []).map(toSnapshot)}
+          profile={profile}
+          submitLabel="Guardar cambios"
+          onCancel={() => setView("detail")}
+          onSave={handleSaveContentEdit}
+        />
+      </div>
+    );
+  }
+
   // ---- DETAIL VIEW ----
   if (view === "detail" && current) {
     const counterpart = current.type === "onepager" ? "Informe completo" : "OnePager";
     return (
       <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <button onClick={() => setView("list")} className="text-xs font-semibold text-slate-500 hover:text-slate-700">
-            ← Volver a reportes
-          </button>
+        <button onClick={() => setView("list")} className="text-xs font-semibold text-slate-500 hover:text-slate-700">
+          ← Volver a reportes
+        </button>
+
+        {editingName ? (
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-accent/30 bg-accent/5 p-3">
+            <input
+              value={nameInput}
+              onChange={(e) => setNameInput(e.target.value)}
+              placeholder="Nombre del informe"
+              className="min-w-48 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold"
+              autoFocus
+            />
+            <input
+              value={clientInput}
+              onChange={(e) => setClientInput(e.target.value)}
+              placeholder="Cliente / marca (opcional)"
+              className="min-w-40 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+            />
+            <button
+              onClick={handleSaveNames}
+              disabled={busyAction !== null || !nameInput.trim()}
+              className="flex items-center gap-1 rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white hover:bg-accent-dark disabled:opacity-40"
+            >
+              {busyAction === "rename" ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />} Guardar
+            </button>
+            <button onClick={() => setEditingName(false)} disabled={busyAction !== null} className="flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50">
+              <X size={13} /> Cancelar
+            </button>
+          </div>
+        ) : (
           <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-lg font-extrabold text-slate-900">{current.name}</h2>
+            {current.clientName && <span className="text-sm text-slate-500">· {current.clientName}</span>}
+            <button onClick={startEditingName} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600" title="Editar nombre / cliente">
+              <Pencil size={13} />
+            </button>
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => setView("edit-content")}
+              disabled={busyAction !== null}
+              className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 disabled:opacity-40"
+              title="Agregar o quitar publicaciones, enlaces externos o campañas de este informe"
+            >
+              <ListPlus size={13} /> Editar contenido
+            </button>
             <button
               onClick={handleRefresh}
               disabled={busyAction !== null}
@@ -209,6 +364,37 @@ export default function ReportsTab({ posts, profile, stats, isDemo, onCreateInvo
               {busyAction === "duplicate" ? <Loader2 size={13} className="animate-spin" /> : <Zap size={13} />}
               Generar {counterpart}
             </button>
+            {current.type === "onepager" && (
+              <>
+                <select
+                  value={bgStyle}
+                  onChange={(e) => setBgStyle(e.target.value)}
+                  disabled={busyAction !== null}
+                  className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs font-semibold text-slate-600 disabled:opacity-40"
+                  title="Estilo del fondo de portada generado con IA"
+                >
+                  <option value="tech">Tech</option>
+                  <option value="gradient">Degradé</option>
+                  <option value="geometric">Geométrico</option>
+                </select>
+                <button
+                  onClick={handleGenerateBackground}
+                  disabled={busyAction !== null}
+                  className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 disabled:opacity-40"
+                  title="Genera una imagen de fondo abstracta para la portada (nunca dibuja datos, solo atmósfera)"
+                >
+                  {busyAction === "background" ? (
+                    <>
+                      <Loader2 size={13} className="animate-spin" /> Generando (~20s)...
+                    </>
+                  ) : (
+                    <>
+                      <Wand2 size={13} /> {current.coverBackgroundUrl ? "Regenerar fondo IA" : "Generar fondo con IA"}
+                    </>
+                  )}
+                </button>
+              </>
+            )}
             <button
               onClick={() => navigator.clipboard?.writeText(shareUrl(current))}
               className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
@@ -221,6 +407,15 @@ export default function ReportsTab({ posts, profile, stats, isDemo, onCreateInvo
               className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
             >
               <Printer size={13} /> Descargar PDF
+            </button>
+            <button
+              onClick={handleCapture}
+              disabled={busyAction !== null}
+              className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 disabled:opacity-40"
+              title="Descarga una foto JPG del informe — más rápida que el PDF, ideal para compartir por WhatsApp"
+            >
+              {busyAction === "capture" ? <Loader2 size={13} className="animate-spin" /> : <Camera size={13} />}
+              Capturar informe
             </button>
             <button
               onClick={() => remove(current.id)}
@@ -237,8 +432,26 @@ export default function ReportsTab({ posts, profile, stats, isDemo, onCreateInvo
           {current.lastRefreshed && <span>Datos actualizados: {new Date(current.lastRefreshed).toLocaleString("es-CO", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</span>}
         </div>
         {error && <p className="text-sm text-quemada">⚠️ {error}</p>}
-        <div className="rounded-2xl bg-slate-100 p-6">
-          <ReportView report={current} />
+        {(busyAction === "background" || busyAction === "refresh") && (
+          <p className="flex items-center gap-2 rounded-lg bg-accent/10 px-3 py-2 text-sm font-semibold text-accent-light">
+            <Loader2 size={14} className="animate-spin" />
+            {busyAction === "background"
+              ? "Generando fondo con IA — esto tarda unos 20 segundos, no cierres esta pantalla..."
+              : "Actualizando métricas — si el informe tiene enlaces externos se re-consultan uno a uno, puede tardar hasta 1 minuto. No cierres esta pantalla..."}
+          </p>
+        )}
+        <div className="relative rounded-2xl bg-slate-100 p-6">
+          {(busyAction === "background" || busyAction === "refresh") && (
+            <div className="absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-white/70 backdrop-blur-sm">
+              <div className="flex flex-col items-center gap-2 text-slate-500">
+                <Loader2 size={28} className="animate-spin" />
+                <span className="text-xs font-semibold">{busyAction === "background" ? "Generando fondo con IA..." : "Actualizando métricas..."}</span>
+              </div>
+            </div>
+          )}
+          <div ref={docRef}>
+            {current.type === "onepager" ? <OnePagerView report={current} /> : <ReportView report={current} />}
+          </div>
         </div>
       </div>
     );

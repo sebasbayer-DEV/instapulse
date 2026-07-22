@@ -1,6 +1,10 @@
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ["./index.html", "./src/**/*.{js,jsx}"],
+  // "class" (no la preferencia del SO): el tema oscuro es una eleccion por
+  // informe (OnePager/Reporte), no una preferencia global de la app — se
+  // activa envolviendo el documento en una clase "dark", no automaticamente.
+  darkMode: "class",
   theme: {
     extend: {
       fontFamily: {

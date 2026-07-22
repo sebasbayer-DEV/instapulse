@@ -221,7 +221,11 @@ async function apifyInstagram(parsed) {
     metrics: {
       likes,
       comments,
-      views: Number(item.videoViewCount ?? item.videoPlayCount) || 0,
+      // Views = videoPlayCount (las reproducciones que muestra la app de
+      // Instagram). OJO: existe tambien videoViewCount, un campo viejo que
+      // trae numeros que no coinciden con lo que se ve en la app (ej. 24
+      // en un reel con 9k plays) — solo se usa como fallback si falta play.
+      views: Number(item.videoPlayCount ?? item.videoViewCount) || 0,
       erEstimated: erEstimate(likes, comments, followersCount),
       // Instagram NO expone compartidos ni guardados de posts ajenos
     },
