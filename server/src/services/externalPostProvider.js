@@ -103,13 +103,16 @@ async function manualProvider({ url, type, metrics, accountName }) {
 // --- Infraestructura Apify compartida ---
 
 // Llamada sincrónica generica a un actor de Apify.
-async function runApify(actorId, input) {
+// Exportada: Viral Radar (services/viralDiscovery.js) corre otros actores
+// con la misma mecanica — un solo lugar donde vive el timeout y el manejo
+// de error de Apify.
+export async function runApify(actorId, input, { timeoutSec = 90 } = {}) {
   const token = process.env.APIFY_TOKEN;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 90_000); // los actores tardan 20-60s
+  const timer = setTimeout(() => controller.abort(), (timeoutSec + 10) * 1000); // los actores tardan 20-60s
   try {
     const run = await fetch(
-      `https://api.apify.com/v2/acts/${actorId}/run-sync-get-dataset-items?token=${token}&timeout=90`,
+      `https://api.apify.com/v2/acts/${actorId}/run-sync-get-dataset-items?token=${token}&timeout=${timeoutSec}`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -119,7 +122,10 @@ async function runApify(actorId, input) {
     );
     if (!run.ok) {
       const body = await run.text().catch(() => "");
-      const err = new Error(`Apify (${actorId}) respondió ${run.status}: ${body.slice(0, 200)}`);
+      // 600 y no 200: los errores utiles de Apify (cuanto credito queda,
+      // que campo del input esta mal) vienen despues del preambulo JSON y
+      // con 200 caracteres se cortaban justo antes del dato que importa.
+      const err = new Error(`Apify (${actorId}) respondió ${run.status}: ${body.slice(0, 600)}`);
       err.status = 502;
       throw err;
     }
@@ -130,7 +136,7 @@ async function runApify(actorId, input) {
   }
 }
 
-function requireToken() {
+export function requireToken() {
   if (!process.env.APIFY_TOKEN) {
     const err = new Error("El proveedor Apify no está configurado (falta APIFY_TOKEN en .env). Usa el modo manual.");
     err.status = 501;
@@ -145,7 +151,7 @@ const erEstimate = (likes, comments, followers) =>
 // Los CDNs de Instagram/TikTok bloquean el hotlinking desde el navegador
 // (CORP same-origin) y sus URLs firmadas expiran — incrustada, la portada
 // del snapshot vive para siempre, incluso en el link publico del informe.
-async function toDataUrl(imageUrl) {
+export async function toDataUrl(imageUrl) {
   if (!imageUrl) return null;
   try {
     const controller = new AbortController();

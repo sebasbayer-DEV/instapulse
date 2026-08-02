@@ -23,6 +23,7 @@ import GrowthTrajectory from "./components/GrowthTrajectory.jsx";
 import AudiencePage from "./components/Audience/AudiencePage.jsx";
 import Planner from "./components/Planner/index.jsx";
 import StrategyChat from "./components/StrategyChat.jsx";
+import ViralRadarPage from "./components/Viral/ViralRadarPage.jsx";
 import ReportsTab from "./components/Suite/ReportsTab.jsx";
 import InvoicesTab from "./components/Suite/InvoicesTab.jsx";
 import ProposalsTab from "./components/Suite/ProposalsTab.jsx";
@@ -462,6 +463,12 @@ export default function App() {
               {(tab === "publicaciones" || printing) && (
                 <PostsPage posts={a.posts} categorization={a.contentIntelligence?.categorization} />
               )}
+
+              {/* === VIRAL RADAR ===
+                  Fuera del `printing`: es una herramienta de investigacion,
+                  no parte del informe exportable — y renderizarla dispararia
+                  llamadas a la API en cada exportacion a PDF. */}
+              {tab === "viral" && <ViralRadarPage isDemo={!!report?.demo} />}
 
               {/* === SUITE CREADOR/AGENCIA === */}
               {tab === "reportes" && (

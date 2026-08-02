@@ -1,0 +1,437 @@
+// ============================================================
+//  VIRAL RADAR — pantalla del módulo.
+//  Tres vistas: Radar (grilla de videos), Tendencias (clústeres) e
+//  Ideas (biblioteca de guiones generados).
+// ============================================================
+import { useEffect, useState } from "react";
+import { Radar, Flame, Lightbulb, AlertTriangle, Loader2, Filter, DatabaseZap } from "lucide-react";
+import SearchBar from "./SearchBar.jsx";
+import VideoCard from "./VideoCard.jsx";
+import VideoDetail from "./VideoDetail.jsx";
+import TrendsDashboard from "./TrendsDashboard.jsx";
+import IdeasLibrary from "./IdeasLibrary.jsx";
+import { getViralConfig, runSearch, adaptVideo, updateIdea, clearSeen, fmtViews } from "../../lib/viralApi.js";
+
+// TikTok solo, y ventana de 90 días: los dos defaults salen de medir los
+// actores reales — ver el comentario en server/src/lib/viral/index.js.
+const DEFAULT_PARAMS = {
+  terms: [],
+  platforms: ["tiktok"],
+  langs: ["en", "es", "pt"], // inglés primero: midió muy por encima del resto
+  days: 90,
+  searchMode: "hashtag", // el método manual del usuario
+  minViews: 500000, // se traen desde 500k; los <1M salen marcados
+};
+
+function DemoNotice() {
+  return (
+    <div className="rounded-2xl border border-alerta/30 bg-alerta/10 p-5 text-sm text-slate-700">
+      Viral Radar consulta un proveedor de datos pago sobre tu cuenta real — <b>no está disponible en modo demo</b>.
+    </div>
+  );
+}
+
+// El embudo es lo que justifica el gasto: cuántos videos se trajeron, cuántos
+// sobrevivieron a cada filtro. Sin esto, "23 resultados" no dice nada.
+function Funnel({ funnel, cost, cached, mode }) {
+  const d = funnel.descartes || {};
+  const items = [
+    ["Traídos del proveedor", funnel.traidos],
+    [`Bajo ${((funnel.piso || 500000) / 1000).toFixed(0)}k de vistas`, -d.pocasVistas],
+    ["Fuera del rango de fechas", -d.fueraDeFecha],
+    ["Cuentas de +5M sin ratio excepcional", -d.cuentaGigante],
+    ["Duplicados unificados", -funnel.duplicadosUnificados],
+    ["Finales", funnel.finales],
+  ].filter(([, n]) => n);
+
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs">
+      <Filter size={13} className="text-slate-400" />
+      {mode === "economico" && (
+        <span className="rounded-full bg-sana/15 px-2 py-0.5 font-bold text-emerald-700">Modo prueba</span>
+      )}
+      {funnel.bajoUmbral > 0 && (
+        <span
+          title="Pasaron el piso pero no llegan al millón. Salen marcados en la tarjeta."
+          className="rounded-full bg-alerta/20 px-2 py-0.5 font-bold text-amber-800"
+        >
+          {funnel.bajoUmbral} bajo 1M
+        </span>
+      )}
+      {items.map(([label, n], i) => (
+        <span key={label} className={i === items.length - 1 ? "font-bold text-slate-900" : "text-slate-500"}>
+          {label}: <b className={n < 0 ? "text-quemada" : ""}>{n < 0 ? n : n.toLocaleString("es-CO")}</b>
+        </span>
+      ))}
+      <span className="ml-auto flex items-center gap-1.5 text-slate-500">
+        {cached ? (
+          <>
+            <DatabaseZap size={13} className="text-sana" /> Desde caché — costo USD 0,00
+          </>
+        ) : (
+          <>
+            Costo real ~USD {(cost?.realUsd ?? 0).toFixed(2)}
+            {funnel.perfilesConsultados > 0 && ` (incl. ${funnel.perfilesConsultados} perfiles)`}
+          </>
+        )}
+      </span>
+    </div>
+  );
+}
+
+export default function ViralRadarPage({ isDemo }) {
+  const [config, setConfig] = useState(null);
+  const [view, setView] = useState("radar"); // radar | tendencias | ideas
+  const [params, setParams] = useState(DEFAULT_PARAMS);
+  const [result, setResult] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+
+  const [detail, setDetail] = useState(null); // video abierto en el panel
+  const [adaptations, setAdaptations] = useState({}); // videoId -> resultado del pipeline
+  const [adaptingId, setAdaptingId] = useState(null);
+  const [ideasToken, setIdeasToken] = useState(0); // fuerza recarga de la biblioteca
+  const [minFit, setMinFit] = useState(0);
+  const [termFilter, setTermFilter] = useState(null); // null = todos los términos
+  const [soloNuevos, setSoloNuevos] = useState(false); // oculta los ya vistos
+  const [limpiando, setLimpiando] = useState(false);
+
+  useEffect(() => {
+    if (isDemo) return;
+    getViralConfig().then(setConfig).catch((e) => setError(e.message));
+  }, [isDemo]);
+
+  if (isDemo) return <DemoNotice />;
+
+  // `mode` define el presupuesto de resultados ("normal" 100 / "economico" 20).
+  // `refresh` es lo ÚNICO que vuelve a consultarle al proveedor: la caché de
+  // una búsqueda ya hecha no vence sola. El modo efectivo se lee de
+  // `result.params.mode` (lo devuelve el backend), sin estado extra acá.
+  const doSearch = async (mode = "normal", refresh = false) => {
+    const budget = config?.usage?.modes?.[mode];
+    setLoading(true);
+    setError(null);
+    try {
+      const r = await runSearch({ ...params, mode, budget }, { refresh });
+      setResult(r);
+      setTermFilter(null); // resultados nuevos: se muestra todo
+      setConfig((c) => (c ? { ...c, usage: r.usage || c.usage } : c));
+      setView("radar");
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const doAdapt = async (item) => {
+    setAdaptingId(item.id);
+    setError(null);
+    try {
+      const r = await adaptVideo({ params: result?.params || params, videoId: item.id, item });
+      setAdaptations((prev) => ({ ...prev, [item.id]: r }));
+      setConfig((c) => (c ? { ...c, usage: r.usage || c.usage } : c));
+      setIdeasToken((t) => t + 1);
+      setDetail(item); // abre el panel con el guion recién generado
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setAdaptingId(null);
+    }
+  };
+
+  const items = (result?.items || []).filter(
+    (i) =>
+      (i.fitScore ?? 0) >= minFit &&
+      (!termFilter || i.sourceTerm === termFilter) &&
+      (!soloNuevos || !i.yaVisto)
+  );
+
+  // Olvidar el historial: todo vuelve a contar como nuevo.
+  const olvidarVistos = async () => {
+    setLimpiando(true);
+    try {
+      await clearSeen();
+      setSoloNuevos(false);
+      // Se relee la búsqueda desde caché para refrescar las marcas (gratis).
+      await doSearch(result?.params?.mode || "normal", false);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setLimpiando(false);
+    }
+  };
+  const searchedTerms = result?.params?.terms || [];
+  const blocked = config && !config.providerReady;
+
+  const TABS = [
+    { id: "radar", label: "Radar", icon: Radar, badge: result?.items?.length },
+    { id: "tendencias", label: "Tendencias", icon: Flame, badge: result?.trends?.clusters?.length },
+    { id: "ideas", label: "Ideas", icon: Lightbulb, badge: config?.ideaCounts?.total },
+  ];
+
+  return (
+    <div className="space-y-5">
+      {/* Encabezado */}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="flex items-center gap-2 text-2xl font-extrabold text-slate-900">
+            <Radar size={24} className="text-accent" /> Viral Radar
+          </h1>
+          <p className="mt-0.5 text-sm text-slate-500">
+            Busca contenido viral en 6 idiomas, filtra lo que de verdad se desbordó y lo traduce a tu formato.
+          </p>
+        </div>
+        <nav className="flex gap-1 rounded-xl bg-slate-100 p-1">
+          {TABS.map((t) => {
+            const Icon = t.icon;
+            return (
+              <button
+                key={t.id}
+                onClick={() => setView(t.id)}
+                className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition ${
+                  view === t.id ? "bg-white text-accent shadow-sm" : "text-slate-500 hover:text-slate-700"
+                }`}
+              >
+                <Icon size={15} /> {t.label}
+                {t.badge > 0 && <span className="rounded-full bg-slate-200 px-1.5 text-[10px] font-bold">{t.badge}</span>}
+              </button>
+            );
+          })}
+        </nav>
+      </div>
+
+      {/* Configuración incompleta: se dice qué falta, no se falla en silencio */}
+      {blocked && (
+        <div className="flex items-start gap-2.5 rounded-2xl border border-quemada/40 bg-quemada/10 p-4 text-sm text-slate-700">
+          <AlertTriangle size={17} className="mt-0.5 shrink-0 text-quemada" />
+          <div>
+            <b>El proveedor de datos no está activo.</b> Viral Radar necesita <code>APIFY_TOKEN</code> y{" "}
+            <code>EXTERNAL_POST_PROVIDER=apify</code> en <code>server/.env</code>. Hoy el proveedor activo es “
+            {config.provider}”.
+          </div>
+        </div>
+      )}
+      {config && !config.estilo.hasExamples && (
+        <div className="rounded-2xl border border-alerta/30 bg-alerta/10 px-4 py-2.5 text-xs text-slate-700">
+          <b>{config.estilo.file}</b> todavía no tiene guiones cargados. Pegá tus últimos 30 y tanto el score de
+          compatibilidad como los guiones generados van a sonar mucho más a vos.
+        </div>
+      )}
+      {error && (
+        <div className="rounded-2xl border border-quemada/40 bg-quemada/10 p-4 text-sm text-slate-700">{error}</div>
+      )}
+
+      {view !== "ideas" && (
+        <SearchBar
+          params={params}
+          onChange={setParams}
+          onSearch={(mode) => doSearch(mode, false)}
+          onRefresh={() => doSearch(result?.params?.mode || "normal", true)}
+          loading={loading}
+          usage={config?.usage}
+          saldo={config?.saldo}
+          maxTerms={config?.maxTerms || 5}
+        />
+      )}
+
+      {result?.warnings?.length > 0 && view !== "ideas" && (
+        <div className="space-y-1">
+          {result.warnings.map((w, i) => (
+            <div key={i} className="rounded-lg border border-alerta/30 bg-alerta/10 px-3 py-1.5 text-xs text-slate-600">
+              {w}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* --- RADAR --- */}
+      {view === "radar" && (
+        <>
+          {loading && (
+            <div className="flex flex-col items-center gap-2 rounded-2xl border border-slate-200 bg-white p-12 text-center">
+              <Loader2 size={24} className="animate-spin text-accent" />
+              <p className="text-sm font-semibold text-slate-700">
+                Buscando {params.terms.length === 1 ? `“${params.terms[0]}”` : `${params.terms.length} temas`} en{" "}
+                {params.langs.length} idiomas…
+              </p>
+              <p className="text-xs text-slate-500">
+                El proveedor tarda entre 30 y 90 segundos. Después queda en caché y repetir esta búsqueda sale gratis:
+                solo vuelve a cobrar si apretás “Actualizar caché”.
+              </p>
+            </div>
+          )}
+
+          {!loading && result && (
+            <>
+              <Funnel
+                funnel={result.funnel}
+                cost={result.cost}
+                cached={result.cached}
+                mode={result.params?.mode}
+              />
+
+              {/* Filtro por término: con varios temas buscados, deja ver
+                  cuál aportó qué — y cuál no aportó nada. */}
+              {searchedTerms.length > 1 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-bold uppercase tracking-wide text-slate-400">Término</span>
+                  <button
+                    onClick={() => setTermFilter(null)}
+                    className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                      !termFilter ? "bg-accent text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    }`}
+                  >
+                    Todos <span className="opacity-70">{result.items.length}</span>
+                  </button>
+                  {searchedTerms.map((t) => {
+                    const n = result.funnel?.finalesPorTermino?.[t] || 0;
+                    return (
+                      <button
+                        key={t}
+                        onClick={() => setTermFilter(termFilter === t ? null : t)}
+                        disabled={n === 0}
+                        title={n === 0 ? `“${t}” no dejó ningún video tras los filtros` : undefined}
+                        className={`rounded-full px-3 py-1.5 text-xs font-semibold transition disabled:opacity-40 ${
+                          termFilter === t ? "bg-accent text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                        }`}
+                      >
+                        {t} <span className="opacity-70">{n}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="text-sm text-slate-500">
+                  <b className="text-slate-900">{items.length}</b> videos ordenados por compatibilidad × viralidad
+                </span>
+                {/* Ya vistos: el radar recuerda lo que te mostró antes */}
+                {result.seen && (result.seen.yaVistos > 0 || result.seen.adaptados > 0) && (
+                  <div className="flex items-center gap-2 text-xs">
+                    <button
+                      onClick={() => setSoloNuevos((s) => !s)}
+                      className={`rounded-full px-3 py-1.5 font-semibold transition ${
+                        soloNuevos ? "bg-accent text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                      }`}
+                    >
+                      Solo nuevos <span className="opacity-70">{result.seen.nuevos}</span>
+                    </button>
+                    <span className="text-slate-400">
+                      {result.seen.yaVistos} ya vistos
+                      {result.seen.adaptados > 0 && ` · ${result.seen.adaptados} ya adaptados`}
+                    </span>
+                    <button
+                      onClick={olvidarVistos}
+                      disabled={limpiando}
+                      title="Borra el historial: todos vuelven a contar como nuevos"
+                      className="rounded-lg px-2 py-1 font-semibold text-slate-400 underline transition hover:text-slate-600 disabled:opacity-40"
+                    >
+                      {limpiando ? "…" : "olvidar"}
+                    </button>
+                  </div>
+                )}
+
+                <div className="ml-auto flex items-center gap-2 text-xs text-slate-500">
+                  Fit mínimo
+                  {[0, 46, 71].map((n) => (
+                    <button
+                      key={n}
+                      onClick={() => setMinFit(n)}
+                      className={`rounded-full px-2.5 py-1 font-semibold transition ${
+                        minFit === n ? "bg-accent text-white" : "bg-slate-100 hover:bg-slate-200"
+                      }`}
+                    >
+                      {n === 0 ? "Todos" : `${n}+`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {items.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center text-sm text-slate-500">
+                  Ningún video pasó los filtros. Probá con un rango de fechas más amplio, más profundidad, o bajá el
+                  filtro de fit mínimo.
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+                  {items.map((item) => (
+                    <VideoCard
+                      key={item.id}
+                      item={item}
+                      adapting={adaptingId === item.id}
+                      onOpen={() => setDetail(item)}
+                      onAdapt={() => doAdapt(item)}
+                    />
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+
+          {!loading && !result && !blocked && (
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
+              <Radar size={32} className="mx-auto text-slate-300" />
+              <p className="mt-3 text-sm font-semibold text-slate-700">
+                Elegí uno de los términos recomendados —o escribí los tuyos— y apretá Buscar.
+              </p>
+              <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-slate-500">
+                Traduzco el término a {params.langs.length} idiomas, consulto Instagram Reels y TikTok, descarto todo lo
+                que no pase {fmtViews(params.minViews || 500000)} de reproducciones (los que no llegan al millón salen marcados), saco los reposteos del mismo
+                audio y te muestro solo lo que podrías adaptar a tu formato.
+              </p>
+              <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-slate-400">
+                Si es la primera vez, usá <b className="text-emerald-700">Prueba</b>: trae{" "}
+                {config?.usage?.modes?.economico ?? 20} resultados para verificar que el circuito funciona. Con una
+                muestra tan chica es normal que ninguno supere el millón de vistas.
+              </p>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* --- TENDENCIAS --- */}
+      {view === "tendencias" && (
+        <TrendsDashboard
+          trends={result?.trends}
+          items={result?.items}
+          onOpenVideo={(v) => {
+            setView("radar");
+            setDetail(v);
+          }}
+        />
+      )}
+
+      {/* --- IDEAS --- */}
+      {view === "ideas" && (
+        <IdeasLibrary
+          refreshToken={ideasToken}
+          onCountsChange={(counts) => setConfig((c) => (c ? { ...c, ideaCounts: counts } : c))}
+        />
+      )}
+
+      {/* Panel de detalle */}
+      {detail && (
+        <VideoDetail
+          item={detail}
+          result={adaptations[detail.id]}
+          adapting={adaptingId === detail.id}
+          onAdapt={() => doAdapt(detail)}
+          onClose={() => setDetail(null)}
+          onIdeaUpdated={async (patch, yaActualizada) => {
+            const nueva = yaActualizada || (await updateIdea(adaptations[detail.id].idea.id, patch)).idea;
+            setAdaptations((prev) => ({ ...prev, [detail.id]: { ...prev[detail.id], idea: nueva } }));
+            setIdeasToken((t) => t + 1);
+            return nueva;
+          }}
+          onSentToPlanner={(r) => {
+            setConfig((c) => (c ? { ...c, ideaCounts: r.counts } : c));
+            setAdaptations((prev) => ({ ...prev, [detail.id]: { ...prev[detail.id], idea: r.idea } }));
+            setIdeasToken((t) => t + 1);
+          }}
+        />
+      )}
+    </div>
+  );
+}

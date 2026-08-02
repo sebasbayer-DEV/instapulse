@@ -12,6 +12,41 @@ import { accountCacheFile } from "./accountStore.js";
 const DG_ENDPOINT =
   "https://api.deepgram.com/v1/listen?language=es&model=nova-2&smart_format=true&punctuate=true";
 
+// Variante de bajo nivel, reutilizable: transcribe CUALQUIER url de audio/video.
+// La usa Viral Radar, donde el video puede estar en cualquier idioma y hay que
+// dejar que Deepgram lo detecte en vez de forzar español.
+// @returns { transcript, confidence, duration, language, error? }
+export async function deepgramTranscribe(mediaUrl, apiKey, { language, detectLanguage = false } = {}) {
+  if (!apiKey) return { transcript: "", error: "Falta DEEPGRAM_API_KEY en el .env." };
+  if (!mediaUrl) return { transcript: "", error: "No hay URL de video para transcribir." };
+
+  const qs = new URLSearchParams({ model: "nova-2", smart_format: "true", punctuate: "true" });
+  if (detectLanguage) qs.set("detect_language", "true");
+  else qs.set("language", language || "es");
+
+  try {
+    const res = await fetch(`https://api.deepgram.com/v1/listen?${qs}`, {
+      method: "POST",
+      headers: { Authorization: `Token ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ url: mediaUrl }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok || body.err_code || body.error) {
+      return { transcript: "", error: body.err_msg || body.error || body.reason || `Deepgram HTTP ${res.status}` };
+    }
+    const channel = body?.results?.channels?.[0];
+    const alt = channel?.alternatives?.[0];
+    return {
+      transcript: alt?.transcript || "",
+      confidence: alt?.confidence ?? null,
+      duration: body?.metadata?.duration ?? null,
+      language: channel?.detected_language || language || "es",
+    };
+  } catch (err) {
+    return { transcript: "", error: `Fallo de red con Deepgram: ${err.message}` };
+  }
+}
+
 // Lee la transcripcion cacheada de un media, o null si no existe.
 export function getCachedTranscript(igUserId, mediaId) {
   try {

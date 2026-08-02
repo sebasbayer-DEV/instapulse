@@ -1,5 +1,5 @@
 // Sidebar fija de navegacion (solo visible en lg+, ver App.jsx para el layout responsive).
-import { Home, FolderOpen, Magnet, FlaskConical, Compass, CalendarCheck, Users, LayoutGrid, LogOut, FileText, Receipt, FileSignature, Calculator } from "lucide-react";
+import { Home, FolderOpen, Magnet, FlaskConical, Compass, CalendarCheck, Users, LayoutGrid, LogOut, FileText, Receipt, FileSignature, Calculator, Radar } from "lucide-react";
 import logoIcon from "../../assets/icon-white.png";
 
 export const NAV_ITEMS = [
@@ -11,6 +11,7 @@ export const NAV_ITEMS = [
   { id: "planificador", label: "Planificador", icon: CalendarCheck },
   { id: "audiencia", label: "Audiencia", icon: Users },
   { id: "publicaciones", label: "Publicaciones", icon: LayoutGrid },
+  { id: "viral", label: "Viral Radar", icon: Radar },
   // Suite creador/agencia
   { id: "reportes", label: "Reportes", icon: FileText, section: "Suite" },
   { id: "propuestas", label: "Propuestas", icon: FileSignature, section: "Suite" },

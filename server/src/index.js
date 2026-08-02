@@ -38,7 +38,19 @@ import { createState, consumeState } from "./lib/oauth-handoff.js";
 import { getBranding, setBranding } from "./lib/branding.js";
 import { getReports, getReport, createReport, updateReport, updateReportSources, deleteReport, getOrCreateWizard, saveWizardStep, finishWizard, refreshReportMetrics, duplicateReportAs } from "./lib/reports.js";
 import { generateBackground } from "./lib/aiBackground.js";
-import { fetchExternalPost, getActiveProvider } from "./services/externalPostProvider.js";
+import { fetchExternalPost, getActiveProvider, parseExternalUrl } from "./services/externalPostProvider.js";
+// --- Viral Radar ---
+import { search as viralSearch, quote as viralQuote, findCachedItem as findCachedViralItem, MAX_TERMS as VIRAL_MAX_TERMS } from "./lib/viral/index.js";
+import { adaptVideo, reviseScript as reviseViralScript } from "./lib/viral/adapt.js";
+import { getIdeas as getViralIdeas, getIdea as getViralIdea, saveIdea as saveViralIdea, updateIdea as updateViralIdea, deleteIdea as deleteViralIdea, ideaCounts as viralIdeaCounts, ideaAPlanItem } from "./lib/viral/library.js";
+import { getUsage as getViralUsage, recordUsage as recordViralUsage, acquireLock as acquireViralLock, releaseLock as releaseViralLock } from "./lib/viral/usage.js";
+import { getCatalog as getViralCatalog, measureCatalog as measureViralCatalog } from "./lib/viral/catalog.js";
+import { getApifyBalance } from "./services/viralDiscovery.js";
+import { clearSeen as clearViralSeen, seenCount as viralSeenCount } from "./lib/viral/seen.js";
+import { styleStatus } from "./lib/viral/profile.js";
+import { suggestTerms as suggestViralTerms, getCachedSuggestions as getCachedViralSuggestions } from "./lib/viral/suggest.js";
+import { LANGS as VIRAL_LANGS } from "./lib/viral/translate.js";
+import { MIN_VIEWS as VIRAL_MIN_VIEWS } from "./lib/viral/score.js";
 import { getBillingProfile, setBillingProfile, getInvoices, createInvoice, updateInvoice, duplicateInvoice, deleteInvoice, markInvoiceSent, addInvoiceEvent, billingTemplate } from "./lib/invoices.js";
 import { getEmailConfig, setEmailConfig, deleteEmailConfig } from "./lib/emailConfig.js";
 import { sendMail, sendTestMail } from "./lib/mailer.js";
@@ -1216,6 +1228,342 @@ app.post("/api/external-posts", requireIgAuth, async (req, res) => {
     res.json({ ok: true, provider: getActiveProvider(), post });
   } catch (err) {
     sendError(res, { details: { status: err.status || 500, type: "post_externo", message: err.message, hint: "" } });
+  }
+});
+
+// ============================================================
+//  VIRAL RADAR — busqueda multi-idioma de contenido viral, score de
+//  compatibilidad con el estilo del creador y adaptacion a guion propio.
+//  La logica vive en lib/viral/* y services/viralDiscovery.js.
+// ============================================================
+
+// Estado del modulo: proveedor, archivo de estilo, limites y gasto de hoy.
+app.get("/api/viral/config", requireIgAuth, async (req, res) => {
+  // El saldo se lee del proveedor (metadata, no cuesta nada) para que el
+  // crédito disponible esté siempre a la vista antes de gastar.
+  const saldo = await getApifyBalance().catch(() => null);
+  res.json({
+    ok: true,
+    saldo,
+    provider: getActiveProvider(),
+    providerReady: getActiveProvider() === "apify" && !!process.env.APIFY_TOKEN,
+    hasOpenAI: !!OPENAI_API_KEY,
+    hasDeepgram: !!DEEPGRAM_API_KEY,
+    langs: VIRAL_LANGS,
+    minViews: VIRAL_MIN_VIEWS,
+    maxTerms: VIRAL_MAX_TERMS,
+    estilo: styleStatus(),
+    usage: getViralUsage(req.ig.igUserId),
+    ideaCounts: viralIdeaCounts(req.ig.igUserId),
+    vistos: viralSeenCount(req.ig.igUserId),
+  });
+});
+
+// Términos de búsqueda recomendados a partir de lo que YA le funciona a
+// esta cuenta (categorías, hooks y hashtags con mejor engagement).
+app.get("/api/viral/suggestions", requireIgAuth, async (req, res) => {
+  try {
+    const ig = req.ig;
+    const force = req.query.force === "1";
+
+    // Cache primero: sin ?force=1 no se recalcula ni se toca la Graph API.
+    if (!force) {
+      const cached = getCachedViralSuggestions(ig.igUserId);
+      if (cached) return res.json({ ...cached, cached: true });
+    }
+
+    const [account, media] = await Promise.all([getAccountData(false, ig), getMediaData(50, false, ig)]);
+    const analysis = analyze({ account: account.profile, media: media.media });
+    const categorization = getCachedCategorization(ig.igUserId);
+
+    // Los 3 posts con mejor ER: su arranque dice de qué habla en la práctica.
+    const ejemplos = [...analysis.posts]
+      .filter((p) => p.engagementRate != null)
+      .sort((a, b) => (b.engagementRate ?? 0) - (a.engagementRate ?? 0))
+      .slice(0, 3)
+      .map((p) => (p.transcript || p.caption || "").replace(/\s+/g, " ").slice(0, 280))
+      .filter(Boolean);
+
+    const out = await suggestViralTerms(
+      ig.igUserId,
+      {
+        username: account.profile.username,
+        baselineER: categorization?.baselineER ?? analysis.stats.avgEngagementRate,
+        categorizacion: categorization,
+        hashtags: analysis.deepContent?.hashtags,
+        ejemplos,
+      },
+      { apiKey: OPENAI_API_KEY, force }
+    );
+
+    if (!out.ok) {
+      return sendError(res, { details: { status: 400, type: "viral_suggest", message: out.error, hint: "" } });
+    }
+    res.json(out);
+  } catch (err) {
+    console.error("[/api/viral/suggestions] ERROR:", err.message);
+    sendError(res, {
+      details: {
+        status: err.status || 500,
+        type: "viral_suggest",
+        message: err.message,
+        hint: "Necesita que el dashboard ya tenga el análisis de categorías corrido.",
+      },
+    });
+  }
+});
+
+// Olvidar los videos ya vistos (vuelven a aparecer como nuevos).
+app.delete("/api/viral/seen", requireIgAuth, (req, res) => {
+  clearViralSeen(req.ig.igUserId);
+  res.json({ ok: true, vistos: 0 });
+});
+
+// Catálogo de hashtags por categoría, con lo que se midió de cada uno.
+app.get("/api/viral/catalog", requireIgAuth, (req, res) => {
+  res.json(getViralCatalog(req.ig.igUserId));
+});
+
+// Mide el catálogo de verdad: trae una muestra de cada hashtag y cuenta
+// cuántos videos son virales Y adaptables. Gasta créditos — por eso es
+// explícito y se puede acotar a una categoría o a lo que falta medir.
+app.post("/api/viral/catalog/measure", requireIgAuth, async (req, res) => {
+  const ig = req.ig;
+  if (!acquireViralLock(ig.igUserId)) {
+    return sendError(res, {
+      details: { status: 409, type: "viral_catalog", message: "Ya hay una medición o búsqueda corriendo para esta cuenta.", hint: "" },
+    });
+  }
+  try {
+    const out = await measureViralCatalog(ig.igUserId, {
+      openaiKey: OPENAI_API_KEY,
+      categoria: req.body?.categoria || null,
+      soloSinMedir: req.body?.soloSinMedir !== false,
+      onProgress: (tag, i, total) => console.log(`[/api/viral/catalog] (${i}/${total}) midiendo #${tag}`),
+    });
+    // El gasto de medir se registra igual que el de buscar, pero no
+    // consume una "búsqueda": es otra cosa.
+    if (out.costUsd) {
+      recordViralUsage(ig.igUserId, {
+        concepto: `Medición de catálogo (${out.medidos} hashtags)`,
+        usd: out.costUsd,
+        results: out.resultados,
+        countsAsSearch: false,
+      });
+    }
+    res.json({ ...out, usage: getViralUsage(ig.igUserId) });
+  } catch (err) {
+    console.error("[/api/viral/catalog/measure] ERROR:", err.message);
+    sendError(res, { details: { status: err.status || 500, type: "viral_catalog", message: err.message, hint: "" } });
+  } finally {
+    releaseViralLock(ig.igUserId);
+  }
+});
+
+// Costo estimado de una busqueda ANTES de correrla (el usuario decide).
+app.post("/api/viral/quote", requireIgAuth, (req, res) => {
+  try {
+    res.json({ ok: true, ...viralQuote(req.body || {}, req.ig.igUserId), usage: getViralUsage(req.ig.igUserId) });
+  } catch (err) {
+    sendError(res, { details: { status: 400, type: "viral_quote", message: err.message, hint: "" } });
+  }
+});
+
+// Busqueda completa. Cacheada 24h; ?refresh=1 la fuerza (y gasta creditos).
+app.post("/api/viral/search", requireIgAuth, async (req, res) => {
+  try {
+    const out = await viralSearch(req.ig.igUserId, req.body || {}, {
+      openaiKey: OPENAI_API_KEY,
+      refresh: req.query.refresh === "1",
+    });
+    res.json(out);
+  } catch (err) {
+    console.error("[/api/viral/search] ERROR:", err.message);
+    sendError(res, {
+      details: {
+        status: err.status || 500,
+        type: "viral_search",
+        message: err.message,
+        hint:
+          err.status === 429
+            ? "Subí VIRAL_MAX_RESULTS_PER_DAY o VIRAL_MAX_SEARCHES_PER_DAY en el .env si querés más margen."
+            : err.status === 400 || err.status === 409
+              ? ""
+              : "Revisá que APIFY_TOKEN esté configurado y que EXTERNAL_POST_PROVIDER=apify.",
+      },
+    });
+  }
+});
+
+// Pipeline "Adaptar": transcripcion -> estructura viral -> guion propio.
+// El video se busca primero en la busqueda cacheada; si no esta (cache
+// vencida), se acepta el que manda el cliente pero validando que la URL sea
+// de Instagram o TikTok — nunca se le pide al proveedor una url arbitraria.
+app.post("/api/viral/adapt", requireIgAuth, async (req, res) => {
+  try {
+    const { params, videoId, item: clientItem, save = true } = req.body || {};
+
+    let item = videoId ? findCachedViralItem(req.ig.igUserId, params || {}, videoId) : null;
+    if (!item && clientItem?.url && parseExternalUrl(clientItem.url)) item = clientItem;
+    if (!item) {
+      const e = new Error("No encontré ese video. Volvé a correr la búsqueda y probá de nuevo.");
+      e.status = 404;
+      throw e;
+    }
+
+    const out = await adaptVideo(item, { openaiKey: OPENAI_API_KEY, deepgramKey: DEEPGRAM_API_KEY });
+    if (!out.ok) {
+      const e = new Error(out.error);
+      e.status = 502;
+      throw e;
+    }
+
+    // El costo del adapt (resolver la url del video) tambien se registra,
+    // pero NO consume una de las búsquedas del día: es otra cosa.
+    if (out.costUsd) {
+      recordViralUsage(req.ig.igUserId, {
+        concepto: `Adaptar ${item.platform}`,
+        usd: out.costUsd,
+        results: 1,
+        countsAsSearch: false,
+      });
+    }
+
+    const idea = save
+      ? saveViralIdea(req.ig.igUserId, {
+          source: item,
+          transcript: out.transcript,
+          transcriptSource: out.transcriptSource,
+          adaptation: out.adaptation,
+        })
+      : null;
+
+    res.json({ ...out, idea, usage: getViralUsage(req.ig.igUserId) });
+  } catch (err) {
+    console.error("[/api/viral/adapt] ERROR:", err.message);
+    sendError(res, {
+      details: {
+        status: err.status || 500,
+        type: "viral_adapt",
+        message: err.message,
+        hint: "Necesita OPENAI_API_KEY (guion) y DEEPGRAM_API_KEY (transcripción) en el .env.",
+      },
+    });
+  }
+});
+
+// --- Biblioteca de ideas ---
+app.get("/api/viral/ideas", requireIgAuth, (req, res) => {
+  res.json({
+    ok: true,
+    ideas: getViralIdeas(req.ig.igUserId, { estado: req.query.estado }),
+    counts: viralIdeaCounts(req.ig.igUserId),
+  });
+});
+
+app.patch("/api/viral/ideas/:id", requireIgAuth, (req, res) => {
+  try {
+    const idea = updateViralIdea(req.ig.igUserId, req.params.id, req.body || {});
+    res.json({ ok: true, idea, counts: viralIdeaCounts(req.ig.igUserId) });
+  } catch (err) {
+    sendError(res, { details: { status: err.status || 500, type: "viral_idea", message: err.message, hint: "" } });
+  }
+});
+
+// Revisión con IA: el creador edita a mano y pide otra pasada. Sólo cambia
+// lo que pide — sus ediciones no se "mejoran" por las suyas.
+app.post("/api/viral/ideas/:id/revise", requireIgAuth, async (req, res) => {
+  try {
+    const idea = getViralIdea(req.ig.igUserId, req.params.id);
+    if (!idea) {
+      const e = new Error("Esa idea no existe.");
+      e.status = 404;
+      throw e;
+    }
+    // Si el cliente manda el guion editado, se revisa ESE (todavía sin guardar).
+    const base = req.body?.guion ? { ...idea, guion: { ...idea.guion, ...req.body.guion } } : idea;
+
+    const out = await reviseViralScript(base, req.body?.instrucciones, { openaiKey: OPENAI_API_KEY });
+    if (!out.ok) {
+      const e = new Error(out.error);
+      e.status = 400;
+      throw e;
+    }
+
+    const actualizada = updateViralIdea(req.ig.igUserId, req.params.id, { guion: out.guion });
+    res.json({
+      ok: true,
+      idea: actualizada,
+      queCambie: out.queCambie,
+      camposTocados: out.camposTocados,
+      eslabonesFaltantes: out.eslabonesFaltantes,
+    });
+  } catch (err) {
+    console.error("[/api/viral/ideas/:id/revise] ERROR:", err.message);
+    sendError(res, { details: { status: err.status || 500, type: "viral_revise", message: err.message, hint: "" } });
+  }
+});
+
+// Enviar la idea al planificador de contenido.
+app.post("/api/viral/ideas/:id/to-planner", requireIgAuth, (req, res) => {
+  try {
+    const idea = getViralIdea(req.ig.igUserId, req.params.id);
+    if (!idea) {
+      const e = new Error("Esa idea no existe.");
+      e.status = 404;
+      throw e;
+    }
+    const item = addPlanItem(req.ig.igUserId, ideaAPlanItem(idea, req.body || {}));
+    // Al planificarla pasa a "en producción": ya no es sólo una idea suelta.
+    const actualizada = updateViralIdea(req.ig.igUserId, req.params.id, { estado: "produccion" });
+    res.json({ ok: true, planItem: item, idea: actualizada, counts: viralIdeaCounts(req.ig.igUserId) });
+  } catch (err) {
+    sendError(res, { details: { status: err.status || 500, type: "viral_planner", message: err.message, hint: "" } });
+  }
+});
+
+app.delete("/api/viral/ideas/:id", requireIgAuth, (req, res) => {
+  const ideas = deleteViralIdea(req.ig.igUserId, req.params.id);
+  res.json({ ok: true, ideas, counts: viralIdeaCounts(req.ig.igUserId) });
+});
+
+// Proxy de miniaturas. Los CDN de Instagram y TikTok bloquean el hotlinking
+// desde el navegador, y una grilla de 100 tarjetas en base64 pesaria decenas
+// de MB — asi que se hace streaming server-side. Allowlist estricta de hosts
+// para que esto no quede como proxy abierto.
+const THUMB_HOSTS = [
+  "cdninstagram.com", "fbcdn.net", "instagram.com",
+  "tiktokcdn.com", "tiktokcdn-us.com", "tiktokv.com",
+  "ibyteimg.com", "ibytedtos.com", "byteoversea.com", "muscdn.com",
+];
+
+app.get("/api/viral/thumb", requireIgAuth, async (req, res) => {
+  const raw = req.query.u;
+  let target;
+  try {
+    target = new URL(String(raw));
+  } catch {
+    return res.status(400).end();
+  }
+  const allowed =
+    target.protocol === "https:" &&
+    THUMB_HOSTS.some((h) => target.hostname === h || target.hostname.endsWith(`.${h}`));
+  if (!allowed) return res.status(403).end();
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12_000);
+    const upstream = await fetch(target, { signal: controller.signal });
+    clearTimeout(timer);
+
+    const mime = (upstream.headers.get("content-type") || "").split(";")[0];
+    if (!upstream.ok || !mime.startsWith("image/")) return res.status(502).end();
+
+    res.setHeader("Content-Type", mime);
+    res.setHeader("Cache-Control", "public, max-age=86400"); // las urls firmadas duran poco igual
+    res.send(Buffer.from(await upstream.arrayBuffer()));
+  } catch {
+    res.status(502).end();
   }
 });
 
