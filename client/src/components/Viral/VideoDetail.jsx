@@ -111,7 +111,7 @@ export default function VideoDetail({ item, result, adapting, onAdapt, onClose, 
               Sebas Fit {item.fitScore ?? "—"}
             </span>
             {item.megaExcepcional && (
-              <span className="rounded-full bg-brand-purple/15 px-2.5 py-1 font-bold text-violet-700">
+              <span className="rounded-full bg-ambar/15 px-2.5 py-1 font-bold text-ambar-dark">
                 Cuenta gigante con ratio excepcional
               </span>
             )}

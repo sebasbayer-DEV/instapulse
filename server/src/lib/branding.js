@@ -7,7 +7,7 @@ import { loadJson, saveJson } from "./jsonStore.js";
 
 const DEFAULTS = {
   logoDataUrl: null, // data URL (base64) subido desde la UI; max ~500KB
-  color: "#1e40af", // color primario de los documentos
+  color: "#202124", // color primario de los documentos
   agencyName: "", // nombre de la agencia o del creador
   hideWatermark: false, // flag de plan de pago (sin pasarela todavia)
 };

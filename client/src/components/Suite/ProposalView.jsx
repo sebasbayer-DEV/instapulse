@@ -20,7 +20,7 @@ function MetricPill({ icon: Icon, label, value }) {
 }
 
 export default function ProposalView({ proposal, onAccept }) {
-  const color = proposal.branding?.color || "#1e40af";
+  const color = proposal.branding?.color || "#202124";
   const m = proposal.metricsSnapshot;
   const [accepting, setAccepting] = useState(null); // nombre del paquete en proceso
   const [accepted, setAccepted] = useState(proposal.status === "aceptada" ? proposal.acceptedPackage : null);

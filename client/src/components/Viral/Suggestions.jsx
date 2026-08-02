@@ -12,7 +12,7 @@ import { getSuggestions } from "../../lib/viralApi.js";
 // texto completo vive en el tooltip, junto al porqué.
 const ORIGEN_PUNTO = {
   categoría: "bg-accent",
-  hook: "bg-brand-purple",
+  hook: "bg-ambar",
   hashtag: "bg-sana",
   mezcla: "bg-slate-300",
 };

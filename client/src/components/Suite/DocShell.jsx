@@ -11,7 +11,7 @@ const FONT_STACKS = {
 // operativo) — envuelve el documento en la clase "dark" de Tailwind, que
 // activa las variantes dark: de los componentes que viven adentro.
 export default function DocShell({ branding, hideWatermark, fontFamily, theme, children }) {
-  const color = branding?.color || "#1e40af";
+  const color = branding?.color || "#202124";
   return (
     <div className={theme === "dark" ? "dark" : ""}>
       <div
@@ -44,7 +44,7 @@ export default function DocShell({ branding, hideWatermark, fontFamily, theme, c
  * por completo — no correspondería tu logo en un análisis que no es tuyo.
  */
 export function DocHeader({ branding, clientLogoDataUrl, title, subtitle, ownContent = true }) {
-  const color = branding?.color || "#1e40af";
+  const color = branding?.color || "#202124";
   const showAgencyMark = ownContent && branding?.logoDataUrl;
   return (
     <div className="flex flex-wrap items-start justify-between gap-4">
@@ -77,7 +77,7 @@ export function DocHeader({ branding, clientLogoDataUrl, title, subtitle, ownCon
 export function DocSection({ color, title, children }) {
   return (
     <section className="mt-8">
-      <h2 className="mb-3 border-b pb-1.5 text-sm font-extrabold uppercase tracking-wide" style={{ color: color || "#1e40af", borderColor: `${color || "#1e40af"}33` }}>
+      <h2 className="mb-3 border-b pb-1.5 text-sm font-extrabold uppercase tracking-wide" style={{ color: color || "#202124", borderColor: `${color || "#202124"}33` }}>
         {title}
       </h2>
       {children}

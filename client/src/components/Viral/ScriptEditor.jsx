@@ -239,9 +239,9 @@ export default function ScriptEditor({ idea, onUpdated, onSentToPlanner, timing 
       {/* Publicación: lo que va DEBAJO del video. Se genera adaptado igual
           que el guion, y se edita acá mismo — separado, porque no se dice
           en cámara: se pega al publicar. */}
-      <div className="mt-3 rounded-xl border border-brand-purple/25 bg-brand-purple/5 p-3">
+      <div className="mt-3 rounded-xl border border-ambar/30 bg-ambar/5 p-3">
         <div className="mb-2 flex flex-wrap items-center gap-2">
-          <span className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-widest text-violet-700">
+          <span className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-widest text-ambar-dark">
             <MessageSquare size={12} /> Copy del post
           </span>
           <span className="text-[11px] text-slate-500">Adaptado a tu voz desde el caption del original.</span>
@@ -270,7 +270,7 @@ export default function ScriptEditor({ idea, onUpdated, onSentToPlanner, timing 
           </p>
         )}
 
-        <div className="mt-2 flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-widest text-violet-700">
+        <div className="mt-2 flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-widest text-ambar-dark">
           <Hash size={12} /> Hashtags
         </div>
         {editando ? (
@@ -287,7 +287,7 @@ export default function ScriptEditor({ idea, onUpdated, onSentToPlanner, timing 
               .split(/\s+/)
               .filter(Boolean)
               .map((h, i) => (
-                <span key={`${h}-${i}`} className="rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-violet-700">
+                <span key={`${h}-${i}`} className="rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-ambar-dark">
                   {h}
                 </span>
               ))}

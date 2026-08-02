@@ -33,7 +33,7 @@ export async function generateBackground({ color, style }) {
     err.status = 501;
     throw err;
   }
-  const safeColor = /^#[0-9a-fA-F]{6}$/.test(color || "") ? color : "#1e40af";
+  const safeColor = /^#[0-9a-fA-F]{6}$/.test(color || "") ? color : "#202124";
   const client = new OpenAI({ apiKey });
 
   const res = await client.images.generate({

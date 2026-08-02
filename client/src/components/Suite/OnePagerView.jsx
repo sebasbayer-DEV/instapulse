@@ -52,7 +52,7 @@ function Stat({ icon: Icon, value, label, tone }) {
 const PLATFORM_MARK = { facebook: FacebookMark, instagram: InstagramMark, tiktok: TikTokMark, other: MetaAdsMark };
 
 export default function OnePagerView({ report }) {
-  const color = report.branding?.color || "#1e40af";
+  const color = report.branding?.color || "#202124";
   const own = report.sources?.own || [];
   const external = report.sources?.external || [];
   const campaigns = report.sources?.campaigns || [];

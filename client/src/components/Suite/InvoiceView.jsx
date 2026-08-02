@@ -15,7 +15,7 @@ function Row({ label, value }) {
 }
 
 export default function InvoiceView({ invoice }) {
-  const color = invoice.branding?.color || "#1e40af";
+  const color = invoice.branding?.color || "#202124";
   const issuer = invoice.issuer || {};
   const retencionValor = invoice.options?.retencion ? Math.round((invoice.amount * invoice.options.retencionPct) / 100) : 0;
 

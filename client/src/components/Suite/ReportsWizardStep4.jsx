@@ -19,12 +19,14 @@ const BG_STYLES = [
   { value: "geometric", label: "Geométrico" },
 ];
 
+// Los dos primeros son los de marca (manual v1); el resto queda porque los
+// documentos se le entregan a clientes que pueden pedir su propio color.
 const COLOR_PRESETS = [
-  { value: "#1e40af", label: "Azul InstaPulse" },
-  { value: "#3b82f6", label: "Azul claro" },
+  { value: "#202124", label: "Carbón (marca)" },
+  { value: "#E8A33D", label: "Ámbar (marca)" },
+  { value: "#1e40af", label: "Azul" },
   { value: "#06b6d4", label: "Cian" },
   { value: "#10b981", label: "Verde" },
-  { value: "#f59e0b", label: "Naranja" },
   { value: "#ef4444", label: "Rojo" },
   { value: "#7c3aed", label: "Morado" },
 ];
@@ -66,7 +68,7 @@ export default function ReportsWizardStep4({ initialData, onBack, onFinish, load
   const [type, setType] = useState(initialData?.type || "completo");
   const [name, setName] = useState(initialData?.name || defaultReportName());
   const [clientName, setClientName] = useState(initialData?.clientName || "");
-  const [primaryColor, setPrimaryColor] = useState(initialData?.primaryColor || "#1e40af");
+  const [primaryColor, setPrimaryColor] = useState(initialData?.primaryColor || "#202124");
   const [clientLogoDataUrl, setClientLogoDataUrl] = useState(initialData?.clientLogoDataUrl || null);
   const [fontFamily, setFontFamily] = useState(initialData?.fontFamily || "inter");
   const [theme, setTheme] = useState(initialData?.theme || "light");
@@ -181,7 +183,7 @@ export default function ReportsWizardStep4({ initialData, onBack, onFinish, load
               className={`rounded-xl border-2 p-4 text-left transition ${type === "onepager" ? "border-accent bg-accent/5" : "border-slate-200 hover:border-slate-300"}`}
             >
               <div className="mb-1 flex items-center gap-2">
-                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-purple/10 text-brand-purple">
+                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-ambar/10 text-ambar-dark">
                   <Zap size={17} />
                 </span>
                 <span className="text-sm font-bold text-slate-900">OnePager</span>
@@ -365,7 +367,7 @@ export default function ReportsWizardStep4({ initialData, onBack, onFinish, load
           <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">4. Incluir en el informe</h3>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <ToggleCard icon={Sparkles} iconTone="bg-accent/10 text-accent-light" title="Recomendaciones IA" desc="Conclusiones y sugerencias accionables basadas en tus datos." checked={includeAI} onChange={setIncludeAI} />
-            <ToggleCard icon={Users} iconTone="bg-brand-purple/10 text-brand-purple" title="Análisis de audiencia" desc="Demografía, países, ciudades y horarios." checked={includeAudience} onChange={setIncludeAudience} comingSoon />
+            <ToggleCard icon={Users} iconTone="bg-ambar/10 text-ambar-dark" title="Análisis de audiencia" desc="Demografía, países, ciudades y horarios." checked={includeAudience} onChange={setIncludeAudience} comingSoon />
             <ToggleCard icon={TrendingUp} iconTone="bg-sana/10 text-sana" title="Comparativo" desc="Compara el rendimiento entre publicaciones." checked={includeComparative} onChange={setIncludeComparative} />
             <ToggleCard icon={Trophy} iconTone="bg-alerta/10 text-alerta" title="Benchmark" desc="Rendimiento vs. cuentas similares de la industria." checked={includeBenchmark} onChange={setIncludeBenchmark} comingSoon />
           </div>

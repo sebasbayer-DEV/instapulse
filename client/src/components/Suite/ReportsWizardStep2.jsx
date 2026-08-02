@@ -43,7 +43,7 @@ function computeHighlights(posts) {
     if (topReachIds.has(p.id) && avgReach > 0 && reach >= avgReach * 1.3) {
       map[p.id] = { label: "Top performer", icon: Flame, tone: "bg-orange-500" };
     } else if (avgSaved > 0 && saved >= avgSaved * 1.8 && saved >= 5) {
-      map[p.id] = { label: "Muy guardado", icon: Star, tone: "bg-brand-purple" };
+      map[p.id] = { label: "Muy guardado", icon: Star, tone: "bg-ambar" };
     } else if (avgShares > 0 && shares >= avgShares * 2 && shares >= 3) {
       map[p.id] = { label: "Muy compartido", icon: Rocket, tone: "bg-accent-light" };
     }
@@ -706,7 +706,7 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
                 </div>
                 {error && <p className="mt-2 text-xs text-quemada">{error}</p>}
 
-                <p className="mt-3 rounded-lg bg-brand-purple/10 px-3 py-2 text-[11px] text-slate-600">
+                <p className="mt-3 rounded-lg bg-ambar/10 px-3 py-2 text-[11px] text-slate-600">
                   ✨ Las campañas agregadas se incluyen en el análisis y podés editarlas en cualquier momento.
                 </p>
               </div>

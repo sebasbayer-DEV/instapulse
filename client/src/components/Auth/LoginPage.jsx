@@ -11,7 +11,10 @@ import {
 } from "lucide-react";
 import { verifyIgAccount, findIgUserIdFromToken } from "../../lib/api.js";
 import { setStoredAuth } from "../../lib/auth.js";
-import logoIcon from "../../assets/icon-blue.png";
+// Lockup preferente (monograma + nombre) sobre marfil, y el monograma solo
+// para espacios chicos. Manual v1, p.03 y p.09.
+import lockup from "../../assets/lockup.png";
+import monograma from "../../assets/monograma.png";
 
 const STEP = { HOME: "home", CHOOSE: "choose", TOKEN: "token" };
 
@@ -35,7 +38,7 @@ const PAIN_POINTS = [
 
 const FEATURES = [
   { icon: Radar, title: "Análisis inteligente", text: "Sabe qué contenido funciona, por qué, y qué hacer para crecer.", tone: "bg-accent/15 text-accent-light" },
-  { icon: FileText, title: "Reportes para clientes en 1 clic", text: "Informes profesionales con tu marca, listos para presentar.", tone: "bg-brand-purple/15 text-brand-purple" },
+  { icon: FileText, title: "Reportes para clientes en 1 clic", text: "Informes profesionales con tu marca, listos para presentar.", tone: "bg-ambar/15 text-ambar-dark" },
   { icon: FileSignature, title: "Propuestas que cierran ventas", text: "Cotizaciones con tus métricas reales, no promesas.", tone: "bg-sana/15 text-sana" },
   { icon: Receipt, title: "Cuentas de cobro sin errores", text: "Numeradas, con valor en letras y listas para enviar.", tone: "bg-alerta/15 text-alerta" },
   { icon: Calculator, title: "Calculadora de tarifas", text: "Deja de adivinar: rangos sugeridos según tus números.", tone: "bg-sky-500/15 text-sky-600" },
@@ -201,11 +204,11 @@ function DashboardPreview() {
   return (
     <div className="relative hidden lg:block">
       <div className="pointer-events-none absolute -left-10 top-6 h-40 w-40 rounded-full bg-accent/20 blur-3xl" />
-      <div className="pointer-events-none absolute right-4 top-40 h-32 w-32 rounded-full bg-brand-purple/20 blur-3xl" />
+      <div className="pointer-events-none absolute right-4 top-40 h-32 w-32 rounded-full bg-ambar/20 blur-3xl" />
 
       <div className="relative rotate-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl transition hover:rotate-0">
         <div className="mb-3 flex items-center justify-between">
-          <span className="text-xs font-extrabold tracking-wide text-slate-900">InstaPulse</span>
+          <span className="text-xs font-extrabold tracking-wide text-carbon">InstaPulse</span>
           <span className="h-2 w-2 rounded-full bg-sana" />
         </div>
         <div className="grid grid-cols-3 gap-2">
@@ -225,7 +228,7 @@ function DashboardPreview() {
         <svg viewBox="0 0 200 50" className="mt-3 w-full">
           <polyline
             points="0,42 20,38 40,40 60,25 80,30 100,16 120,20 140,8 160,13 180,6 200,10"
-            fill="none" stroke="#1e40af" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"
+            fill="none" stroke="#202124" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"
           />
         </svg>
         <div className="mt-3 space-y-1.5">
@@ -244,11 +247,11 @@ function DashboardPreview() {
         </div>
       </div>
 
-      <div className="absolute -right-4 -top-4 flex h-14 w-14 rotate-6 items-center justify-center rounded-2xl bg-gradient-to-br from-fuchsia-500 via-rose-500 to-amber-400 shadow-lg">
+      <div className="absolute -right-4 -top-4 flex h-14 w-14 rotate-6 items-center justify-center rounded-2xl bg-ambar shadow-lg">
         <Aperture size={26} className="text-white" />
       </div>
       <div className="absolute -left-6 top-1/2 flex h-14 w-14 -translate-y-1/2 -rotate-6 items-center justify-center rounded-2xl border border-slate-200 bg-white shadow-lg">
-        <Activity size={26} className="text-brand-purple" strokeWidth={2.5} />
+        <Activity size={26} className="text-ambar-dark" strokeWidth={2.5} />
       </div>
     </div>
   );
@@ -303,7 +306,7 @@ export default function LoginPage({ onLogin, onDemo, oauthResult, oauthError }) 
   // Form de token manual (para testing/desarrollo).
   if (step === STEP.TOKEN) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-gradient-to-b from-slate-50 to-white px-4">
+      <div className="flex min-h-screen items-center justify-center bg-marfil px-4">
         <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-sm p-6">
           <p className="text-base font-semibold text-slate-900">Conectar con token</p>
           <p className="mt-1 text-xs text-slate-500">Para desarrollo/testing: pega tu access token de Instagram Graph API.</p>
@@ -316,7 +319,7 @@ export default function LoginPage({ onLogin, onDemo, oauthResult, oauthError }) 
   // Seleccion de cuenta (solo si el login resolvio varias paginas).
   if (step === STEP.CHOOSE) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-gradient-to-b from-slate-50 to-white px-4">
+      <div className="flex min-h-screen items-center justify-center bg-marfil px-4">
         <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-sm p-5">
           <p className="text-sm font-semibold text-slate-900">¿Cuál cuenta de Instagram quieres analizar?</p>
           <p className="mt-1 text-xs text-slate-500">Tu cuenta de Facebook tiene varias páginas vinculadas.</p>
@@ -346,12 +349,11 @@ export default function LoginPage({ onLogin, onDemo, oauthResult, oauthError }) 
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-white">
+    <div className="min-h-screen bg-marfil">
       {/* Header */}
       <header className="flex items-center justify-between px-6 py-5 lg:px-10">
         <div className="flex items-center gap-2.5">
-          <img src={logoIcon} alt="Sebas Bayer" className="h-9 w-9" />
-          <span className="text-sm font-extrabold tracking-widest text-slate-900">SEBASBAYER</span>
+          <img src={lockup} alt="Sebas Bayer" className="h-7 w-auto" />
         </div>
         <a
           href="mailto:hola@sebasbayer.com"
@@ -368,7 +370,7 @@ export default function LoginPage({ onLogin, onDemo, oauthResult, oauthError }) 
             <h1 className="text-3xl font-extrabold leading-tight text-slate-900 sm:text-4xl">
               Deja de adivinar.
               <br />
-              <span className="bg-gradient-to-r from-accent to-brand-purple bg-clip-text text-transparent">
+              <span className="text-carbon">
                 Empieza a cobrar como profesional.
               </span>
             </h1>
@@ -396,7 +398,7 @@ export default function LoginPage({ onLogin, onDemo, oauthResult, oauthError }) 
         </div>
 
         {/* 2. Barra de dolor */}
-        <div className="grid grid-cols-1 gap-3 rounded-2xl bg-slate-900 p-6 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 rounded-2xl bg-carbon p-6 sm:grid-cols-3">
           {PAIN_POINTS.map((p) => (
             <p key={p} className="text-center text-sm font-bold text-white">{p}</p>
           ))}
@@ -435,7 +437,7 @@ export default function LoginPage({ onLogin, onDemo, oauthResult, oauthError }) 
           </div>
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <div className="flex items-center gap-2.5">
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-purple/15 text-brand-purple"><Building2 size={20} /></span>
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-ambar/15 text-ambar-dark"><Building2 size={20} /></span>
               <h3 className="text-lg font-extrabold text-slate-900">Para agencias</h3>
             </div>
             <ul className="mt-4 space-y-2.5">
@@ -519,7 +521,7 @@ export default function LoginPage({ onLogin, onDemo, oauthResult, oauthError }) 
         </div>
 
         {/* CTA final */}
-        <div className="mt-16 rounded-2xl bg-gradient-to-r from-accent to-brand-purple p-8 text-center">
+        <div className="mt-16 rounded-2xl bg-carbon p-8 text-center">
           <h2 className="text-xl font-extrabold text-white sm:text-2xl">Tu trabajo vale. Cóbralo como profesional.</h2>
           <p className="mt-1 text-sm text-white/80">Conecta tu Instagram y genera tu primer reporte hoy mismo.</p>
           <div className="mt-5 flex justify-center">
@@ -541,8 +543,8 @@ export default function LoginPage({ onLogin, onDemo, oauthResult, oauthError }) 
       <footer className="border-t border-slate-200 bg-white px-6 py-8">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 sm:flex-row">
           <div className="flex items-center gap-2">
-            <img src={logoIcon} alt="" className="h-6 w-6" />
-            <span className="text-xs font-bold tracking-widest text-slate-700">INSTAPULSE · SEBASBAYER</span>
+            <img src={monograma} alt="" className="h-6 w-6 rounded" />
+            <span className="text-xs font-bold tracking-marca text-carbon/70">INSTAPULSE</span>
           </div>
           <div className="flex gap-5 text-xs text-slate-500">
             <a href="#privacidad" className="hover:text-slate-700">Política de privacidad</a>
