@@ -49,7 +49,7 @@ function plainScript(a) {
  *                    guardado para poder revisar y planificar)
  * @param onUpdated   (patch, ideaYaActualizada) -> guarda o refresca
  */
-export default function ScriptView({ adaptation, idea, onUpdated, onSentToPlanner, compact = false }) {
+export default function ScriptView({ adaptation, idea, onUpdated, onSentToPlanner, timing, compact = false }) {
   const [copied, setCopied] = useState(false);
   if (!adaptation) return null;
 
@@ -125,7 +125,7 @@ export default function ScriptView({ adaptation, idea, onUpdated, onSentToPlanne
       {/* Guion: editable si la idea ya está guardada (tiene id), de sólo
           lectura si es una vista previa. */}
       {idea?.id ? (
-        <ScriptEditor idea={idea} onUpdated={onUpdated} onSentToPlanner={onSentToPlanner} />
+        <ScriptEditor idea={idea} onUpdated={onUpdated} onSentToPlanner={onSentToPlanner} timing={timing} />
       ) : (
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <div className="mb-3 flex items-start justify-between gap-3">
@@ -150,6 +150,13 @@ export default function ScriptView({ adaptation, idea, onUpdated, onSentToPlanne
             <Block label="Desarrollo" text={guion.desarrollo} />
             <Block label="Cierre" text={guion.cierre} />
             <Block label="CTA" text={guion.cta} tone="sana" />
+            {/* Lo que va debajo del video: también sale adaptado. */}
+            {(guion.copy || guion.hashtags) && (
+              <Block
+                label="Copy del post + hashtags"
+                text={[guion.copy || "", guion.hashtags || ""].filter(Boolean).join("\n\n")}
+              />
+            )}
           </div>
         </div>
       )}

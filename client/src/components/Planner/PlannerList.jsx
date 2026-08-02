@@ -2,6 +2,8 @@
 // tarjetas agrupadas por semana calendario.
 import { useState } from "react";
 import { ChevronRight, Sparkles } from "lucide-react";
+import HoraSugerida from "../HoraSugerida.jsx";
+import { bestHourFor } from "../../lib/bestTime.js";
 import {
   FORMATOS,
   ESTADO_STYLE,
@@ -48,7 +50,7 @@ function Metrics({ item, posts }) {
   return <span className="text-xs text-slate-500">Sin estimación todavía</span>;
 }
 
-export default function PlannerList({ plan, posts, onAdd, onImportIdeas, onCycle, onDelete, onSelect, msg }) {
+export default function PlannerList({ plan, posts, onAdd, onImportIdeas, onCycle, onDelete, onSelect, msg, timing }) {
   const [tab, setTab] = useState("planeados");
   const [form, setForm] = useState(EMPTY_FORM);
 
@@ -66,9 +68,19 @@ export default function PlannerList({ plan, posts, onAdd, onImportIdeas, onCycle
 
   const inputCls = "rounded-lg border border-slate-300 bg-slate-100 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500";
 
+  // Elegir el día ya trae la hora que mejor rinde ESE día. Se pisa la hora
+  // por defecto (19:00) porque es un placeholder, no una decisión del
+  // creador; si él ya la tocó a mano, no se toca.
+  const elegirFecha = (fecha) => {
+    const sug = bestHourFor(timing, fecha);
+    setForm((f) => ({ ...f, fecha, hora: f.horaTocada ? f.hora : sug?.hora || f.hora }));
+  };
+
   const add = async () => {
     if (!form.titulo.trim()) return;
-    await onAdd(form);
+    // `horaTocada` es estado de la UI, no del plan: no viaja al backend.
+    const { horaTocada, ...payload } = form;
+    await onAdd(payload);
     setForm({ ...form, titulo: "" });
   };
 
@@ -100,12 +112,23 @@ export default function PlannerList({ plan, posts, onAdd, onImportIdeas, onCycle
       <div className="flex flex-wrap items-end gap-2 rounded-xl border border-slate-200 bg-white shadow-sm p-3 no-print">
         <input value={form.titulo} onChange={(e) => setForm({ ...form, titulo: e.target.value })} placeholder="Título de la pieza"
           className={`min-w-[180px] flex-1 ${inputCls}`} />
-        <input type="date" value={form.fecha} onChange={(e) => setForm({ ...form, fecha: e.target.value })} className={inputCls} />
-        <input value={form.hora} onChange={(e) => setForm({ ...form, hora: e.target.value })} className={`w-20 ${inputCls}`} />
+        <input type="date" value={form.fecha} onChange={(e) => elegirFecha(e.target.value)} className={inputCls} />
+        <input
+          value={form.hora}
+          onChange={(e) => setForm({ ...form, hora: e.target.value, horaTocada: true })}
+          className={`w-20 ${inputCls}`}
+        />
         <select value={form.formato} onChange={(e) => setForm({ ...form, formato: e.target.value })} className={inputCls}>
           {FORMATOS.map((f) => <option key={f} value={f}>{f}</option>)}
         </select>
         <button onClick={add} className="rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-white hover:bg-accent-dark">+ Añadir</button>
+        <HoraSugerida
+          timing={timing}
+          fecha={form.fecha}
+          hora={form.hora}
+          onPick={(h) => setForm((f) => ({ ...f, hora: h, horaTocada: true }))}
+          className="w-full"
+        />
       </div>
 
       {filtered.length === 0 ? (

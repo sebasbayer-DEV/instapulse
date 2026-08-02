@@ -9,9 +9,11 @@
 import { useState } from "react";
 import {
   Pencil, Save, X, Sparkles, Loader2, CalendarPlus, Check,
-  AlertTriangle, Copy, RotateCcw,
+  AlertTriangle, Copy, RotateCcw, MessageSquare, Hash,
 } from "lucide-react";
 import { reviseIdea, ideaToPlanner } from "../../lib/viralApi.js";
+import HoraSugerida from "../HoraSugerida.jsx";
+import { bestHourFor } from "../../lib/bestTime.js";
 
 const CAMPOS = [
   { key: "hook", label: "Hook", rows: 2, tone: "accent" },
@@ -38,7 +40,13 @@ function plainScript(g = {}) {
   ].join("\n");
 }
 
-export default function ScriptEditor({ idea, onUpdated, onSentToPlanner }) {
+// Lo que se pega al publicar: copy + hashtags juntos, en el orden en que
+// van en el post.
+function textoPublicacion(g = {}) {
+  return [g.copy || "", g.hashtags || ""].filter(Boolean).join("\n\n");
+}
+
+export default function ScriptEditor({ idea, onUpdated, onSentToPlanner, timing }) {
   const [editando, setEditando] = useState(false);
   const [borrador, setBorrador] = useState(idea.guion || {});
   const [guardando, setGuardando] = useState(false);
@@ -54,6 +62,7 @@ export default function ScriptEditor({ idea, onUpdated, onSentToPlanner }) {
 
   const [error, setError] = useState(null);
   const [copiado, setCopiado] = useState(false);
+  const [copiadoPost, setCopiadoPost] = useState(false);
 
   const g = editando ? borrador : idea.guion || {};
   const sucio = editando && JSON.stringify(borrador) !== JSON.stringify(idea.guion || {});
@@ -134,6 +143,25 @@ export default function ScriptEditor({ idea, onUpdated, onSentToPlanner }) {
     }
   };
 
+  const copiarPost = async () => {
+    try {
+      await navigator.clipboard.writeText(textoPublicacion(g));
+      setCopiadoPost(true);
+      setTimeout(() => setCopiadoPost(false), 1800);
+    } catch {
+      /* clipboard bloqueado: no es crítico */
+    }
+  };
+
+  // Elegir día y quedarse pensando la hora es fricción evitable: si la
+  // cuenta ya tiene métricas, la fecha trae su hora puesta. Es una
+  // propuesta, no una imposición — el campo sigue siendo editable y la
+  // línea de abajo explica de dónde salió.
+  const elegirFecha = (fecha) => {
+    const sug = bestHourFor(timing, fecha);
+    setPlanData((d) => ({ ...d, fecha, hora: d.hora || (sug ? sug.hora : "") }));
+  };
+
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-4">
       {/* Encabezado + acciones */}
@@ -206,6 +234,71 @@ export default function ScriptEditor({ idea, onUpdated, onSentToPlanner }) {
             )}
           </div>
         ))}
+      </div>
+
+      {/* Publicación: lo que va DEBAJO del video. Se genera adaptado igual
+          que el guion, y se edita acá mismo — separado, porque no se dice
+          en cámara: se pega al publicar. */}
+      <div className="mt-3 rounded-xl border border-brand-purple/25 bg-brand-purple/5 p-3">
+        <div className="mb-2 flex flex-wrap items-center gap-2">
+          <span className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-widest text-violet-700">
+            <MessageSquare size={12} /> Copy del post
+          </span>
+          <span className="text-[11px] text-slate-500">Adaptado a tu voz desde el caption del original.</span>
+          {!editando && (g.copy || g.hashtags) && (
+            <button
+              onClick={copiarPost}
+              className="ml-auto flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-50"
+            >
+              {copiadoPost ? <Check size={12} className="text-sana" /> : <Copy size={12} />}
+              {copiadoPost ? "Copiado" : "Copiar copy + hashtags"}
+            </button>
+          )}
+        </div>
+
+        {editando ? (
+          <textarea
+            value={borrador.copy || ""}
+            onChange={(e) => setBorrador({ ...borrador, copy: e.target.value })}
+            rows={3}
+            placeholder="El texto que va debajo del video al publicarlo."
+            className="w-full resize-y rounded-lg border border-slate-200 bg-white p-2 text-sm leading-relaxed text-slate-800 outline-none focus:border-accent-light"
+          />
+        ) : (
+          <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-800">
+            {g.copy || "— (este guion se generó antes de que existiera el copy: pedile una pasada a la IA abajo)"}
+          </p>
+        )}
+
+        <div className="mt-2 flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-widest text-violet-700">
+          <Hash size={12} /> Hashtags
+        </div>
+        {editando ? (
+          <textarea
+            value={borrador.hashtags || ""}
+            onChange={(e) => setBorrador({ ...borrador, hashtags: e.target.value })}
+            rows={2}
+            placeholder="#uno #dos #tres"
+            className="mt-1 w-full resize-y rounded-lg border border-slate-200 bg-white p-2 text-sm text-slate-800 outline-none focus:border-accent-light"
+          />
+        ) : (
+          <p className="mt-1 flex flex-wrap gap-1">
+            {(g.hashtags || "")
+              .split(/\s+/)
+              .filter(Boolean)
+              .map((h, i) => (
+                <span key={`${h}-${i}`} className="rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-violet-700">
+                  {h}
+                </span>
+              ))}
+            {!g.hashtags && <span className="text-sm text-slate-500">—</span>}
+          </p>
+        )}
+        {/* La mezcla no es decorativa: los del tema del original ya
+            probaron alcance, los propios son la audiencia que ya lo sigue. */}
+        <p className="mt-1.5 text-[11px] leading-snug text-slate-500">
+          Mezcla los hashtags de tema del video original con los que mejor te rinden a vos.
+        </p>
       </div>
 
       {error && (
@@ -291,7 +384,7 @@ export default function ScriptEditor({ idea, onUpdated, onSentToPlanner }) {
                 <input
                   type="date"
                   value={planData.fecha}
-                  onChange={(e) => setPlanData({ ...planData, fecha: e.target.value })}
+                  onChange={(e) => elegirFecha(e.target.value)}
                   className="mt-0.5 block rounded-lg border border-slate-200 px-2 py-1.5 text-sm text-slate-800 outline-none focus:border-accent-light"
                 />
               </label>
@@ -330,6 +423,14 @@ export default function ScriptEditor({ idea, onUpdated, onSentToPlanner }) {
                 Cancelar
               </button>
             </div>
+            {planData.fecha && (
+              <HoraSugerida
+                timing={timing}
+                fecha={planData.fecha}
+                hora={planData.hora}
+                onPick={(h) => setPlanData((d) => ({ ...d, hora: h }))}
+              />
+            )}
             <p className="text-[11px] text-slate-400">
               Sin fecha también se puede: queda en el planificador sin agendar.
             </p>

@@ -63,8 +63,13 @@ const SCHEMA = {
         cierre: { type: "string" },
         cta: { type: "string" },
         duracionObjetivo: { type: "string" },
+        // El post no termina en el guion: el copy y los hashtags viajan
+        // dentro del mismo objeto para que se editen, se revisen y se
+        // manden al planificador por el mismo camino que el resto.
+        copy: { type: "string" },
+        hashtags: { type: "string" },
       },
-      required: ["titulo", "hook", "desarrollo", "cierre", "cta", "duracionObjetivo"],
+      required: ["titulo", "hook", "desarrollo", "cierre", "cta", "duracionObjetivo", "copy", "hashtags"],
     },
     porQueFueViral: { type: "string" },
     sugerenciaVisual: { type: "string" },
@@ -145,6 +150,22 @@ function systemPrompt(profile) {
     "  Separa los eslabones con salto de linea para que se lea como se va a decir.",
     "- Respeta el arco y la duracion del original: si el viral dura 22s, no entregues un guion de 90s.",
     "",
+    "",
+    "EL COPY Y LOS HASHTAGS DEL POST (campos 'copy' y 'hashtags' del guion):",
+    "- 'copy' es el texto que va DEBAJO del video cuando se publica, no un resumen del guion.",
+    "  Misma voz que el guion: español de Colombia, directo, sin emojis decorativos ni",
+    "  'link en bio'. Entre 1 y 3 lineas. Puede rematar con una pregunta que invite a comentar.",
+    "- NO repitas el hook palabra por palabra: el que lee ya escucho eso. El copy suma",
+    "  contexto, remata la idea o pincha para que opinen.",
+    "- 'hashtags' es UNA SOLA linea de 5 a 8 hashtags separados por espacio, cada uno con #.",
+    "  Criterio de mezcla, en este orden de prioridad:",
+    "   1) Los del video original que sean del TEMA (no los de formato vacio tipo #fyp #viral",
+    "      #parati): son los que ya demostraron alcance en ese tema.",
+    "   2) Los que ya le rinden al creador, si te los paso abajo: son su audiencia real.",
+    "   3) Uno o dos en español del tema si el original venia en otro idioma — el creador",
+    "      publica en español y los hashtags en ingles le traen una audiencia que no lo entiende.",
+    "  Nada de inventar hashtags de marca ni de eventos que no existan.",
+    "",
     `TIPOS DE HOOK validos para 'tipoHook': ${TIPOS_HOOK.join(", ")}.`,
     "'momentoDelGiro' se expresa como fraccion del video (ej: 'a los ~8s, sobre el 40%').",
     "'porQueFueViral': exactamente 2 lineas, sobre la MECANICA (por que retuvo/provoco), no sobre el tema.",
@@ -153,7 +174,24 @@ function systemPrompt(profile) {
   ].join("\n");
 }
 
-function userPrompt(item, transcript, transcriptNote) {
+// Los hashtags del post original. Los de formato vacio (#fyp, #viral) no
+// dicen nada del tema y ensucian la mezcla: se filtran aca y no en el
+// prompt, que es donde el modelo los ignora la mitad de las veces.
+const HASHTAGS_VACIOS = new Set([
+  "fyp", "fypシ", "foryou", "foryoupage", "parati", "paratii", "viral", "viralvideo",
+  "trending", "tiktok", "reels", "reel", "instagram", "explore", "explorepage", "trend",
+]);
+
+function hashtagsDelOriginal(caption = "") {
+  const found = String(caption).match(/#[\p{L}\p{N}_]+/gu) || [];
+  const limpios = found
+    .map((h) => h.trim())
+    .filter((h) => !HASHTAGS_VACIOS.has(h.slice(1).toLowerCase()));
+  return [...new Set(limpios)].slice(0, 15);
+}
+
+function userPrompt(item, transcript, transcriptNote, misHashtags = []) {
+  const delOriginal = hashtagsDelOriginal(item.caption);
   return [
     "VIDEO VIRAL ORIGINAL",
     `Plataforma: ${item.platform} | Autor: @${item.authorUsername || "?"}${item.authorFollowers ? ` (${item.authorFollowers.toLocaleString("es")} seguidores)` : ""}`,
@@ -162,6 +200,12 @@ function userPrompt(item, transcript, transcriptNote) {
     `Idioma de la busqueda que lo encontro: ${item.queryLang}`,
     "",
     `Texto/caption del post: ${(item.caption || "(sin caption)").replace(/\s+/g, " ").slice(0, 700)}`,
+    delOriginal.length
+      ? `Hashtags de TEMA del original (ya se filtraron los vacios tipo #fyp): ${delOriginal.join(" ")}`
+      : "El original no trae hashtags de tema aprovechables.",
+    misHashtags.length
+      ? `Hashtags que YA le rinden al creador en su cuenta: ${misHashtags.join(" ")}`
+      : "No tengo medidos los hashtags propios del creador: armá la línea sólo con los del tema.",
     "",
     "TRANSCRIPCION DEL AUDIO (esto es LO QUE DICE el video — es tu materia prima):",
     transcript ? transcript.slice(0, 6000) : `(no disponible — ${transcriptNote})`,
@@ -182,7 +226,12 @@ function userPrompt(item, transcript, transcriptNote) {
 
 // --- Revision: el usuario edita a mano y pide otra pasada ---
 
-export const CAMPOS_GUION = ["titulo", "hook", "desarrollo", "cierre", "cta", "duracionObjetivo"];
+export const CAMPOS_GUION = [
+  "titulo", "hook", "desarrollo", "cierre", "cta", "duracionObjetivo",
+  // El copy y los hashtags se revisan igual que el guion: "hacelo mas corto"
+  // o "sacale los hashtags en ingles" son pedidos tan validos como los del texto.
+  "copy", "hashtags",
+];
 
 // El modelo devuelve SOLO los campos que hay que cambiar, no el guion
 // entero. Asi la preservacion de lo que el creador escribio a mano deja de
@@ -260,6 +309,9 @@ export async function reviseScript(idea, instrucciones, { openaiKey } = {}) {
     "   Acortar un campo nunca justifica tirar eslabones de otro.",
     "4. Español de Colombia, hablado, frases cortas, sin saludos de apertura.",
     "5. El CTA nunca promete recursos, links, cursos ni descargas.",
+    "6. 'copy' es el texto que va debajo del video al publicarlo (1 a 3 lineas, sin emojis",
+    "   decorativos) y 'hashtags' es UNA linea de 5 a 8 etiquetas separadas por espacio.",
+    "   Tocalos SOLO si el pedido habla de ellos.",
     "",
     "'queCambie' es UNA linea diciendo que tocaste, para que el creador lo vea de un vistazo.",
     "'eslabonesFaltantes' lista los eslabones de la cadena que el guion RESULTANTE no cubre",
@@ -281,6 +333,8 @@ export async function reviseScript(idea, instrucciones, { openaiKey } = {}) {
     `CIERRE: ${g.cierre || ""}`,
     `CTA: ${g.cta || ""}`,
     `DURACION OBJETIVO: ${g.duracionObjetivo || ""}`,
+    `COPY DEL POST: ${g.copy || "(sin copy todavia)"}`,
+    `HASHTAGS: ${g.hashtags || "(sin hashtags todavia)"}`,
     "",
     "LO QUE PIDE EL CREADOR:",
     pedido,
@@ -331,7 +385,7 @@ export async function reviseScript(idea, instrucciones, { openaiKey } = {}) {
  * @param {object} item   video normalizado del radar
  * @returns {Promise<{ok:boolean, transcript, transcriptSource, adaptation, costUsd, error?}>}
  */
-export async function adaptVideo(item, { openaiKey, deepgramKey } = {}) {
+export async function adaptVideo(item, { openaiKey, deepgramKey, misHashtags = [] } = {}) {
   if (!openaiKey) {
     return { ok: false, error: "Falta OPENAI_API_KEY en el .env: no se puede generar el guion." };
   }
@@ -377,7 +431,7 @@ export async function adaptVideo(item, { openaiKey, deepgramKey } = {}) {
       model: MODEL,
       messages: [
         { role: "system", content: systemPrompt(profile) + fewShotBlock() },
-        { role: "user", content: userPrompt(item, transcript, transcriptNote) },
+        { role: "user", content: userPrompt(item, transcript, transcriptNote, misHashtags) },
       ],
       response_format: { type: "json_schema", json_schema: { name: "adaptacion_viral", strict: true, schema: SCHEMA } },
     });

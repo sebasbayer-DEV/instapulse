@@ -115,6 +115,7 @@ export default function Planner({ demo, posts, timing }) {
         onDelete={remove}
         onDuplicate={duplicate}
         onCompleteWithAI={completeWithAI}
+        timing={timing}
       />
     );
   }
@@ -154,6 +155,7 @@ export default function Planner({ demo, posts, timing }) {
           onDelete={remove}
           onSelect={(item) => setSelectedId(item.id)}
           msg={msg}
+          timing={timing}
         />
       ) : (
         <PlannerCalendar plan={plan} onSelect={(item) => setSelectedId(item.id)} onDayClick={quickAddOnDay} />

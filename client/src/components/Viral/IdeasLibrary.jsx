@@ -8,7 +8,7 @@ import ScriptView from "./ScriptView.jsx";
 const FILTROS = ["todos", "nuevo", "produccion", "publicado", "descartado"];
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString("es-CO", { day: "2-digit", month: "short" }) : "");
 
-export default function IdeasLibrary({ refreshToken, onCountsChange }) {
+export default function IdeasLibrary({ refreshToken, onCountsChange, timing }) {
   const [ideas, setIdeas] = useState(null);
   const [counts, setCounts] = useState(null);
   const [filtro, setFiltro] = useState("todos");
@@ -188,6 +188,7 @@ export default function IdeasLibrary({ refreshToken, onCountsChange }) {
                   <ScriptView
                     adaptation={idea}
                     idea={idea}
+                    timing={timing}
                     onUpdated={async (patch, yaActualizada) => {
                       // `yaActualizada` viene de la revisión con IA (el
                       // backend ya guardó); `patch` viene de una edición manual.

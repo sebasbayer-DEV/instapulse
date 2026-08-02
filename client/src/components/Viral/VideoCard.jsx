@@ -30,20 +30,22 @@ export default function VideoCard({ item, onOpen, onAdapt, adapting }) {
     >
       {/* Miniatura */}
       <button onClick={onOpen} className="relative block aspect-[9/12] w-full overflow-hidden bg-slate-100 text-left">
-        {thumb ? (
+        {/* El placeholder va DEBAJO de la imagen, siempre presente: si la
+            portada no carga (url firmada vencida del CDN), al ocultarse la
+            <img> queda esto y no un rectángulo gris vacío. */}
+        <div className="absolute inset-0 flex items-center justify-center text-slate-300">
+          <Play size={28} />
+        </div>
+        {thumb && (
           <img
             src={thumb}
             alt=""
             loading="lazy"
-            className="h-full w-full object-cover transition group-hover:scale-[1.03]"
+            className="relative h-full w-full object-cover transition group-hover:scale-[1.03]"
             onError={(e) => {
               e.currentTarget.style.display = "none";
             }}
           />
-        ) : (
-          <div className="flex h-full w-full items-center justify-center text-slate-400">
-            <Play size={28} />
-          </div>
         )}
 
         {/* Overlay superior: plataforma + idioma de origen */}

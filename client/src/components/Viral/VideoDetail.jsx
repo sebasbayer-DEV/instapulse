@@ -24,7 +24,7 @@ function Stat({ icon: Icon, label, value }) {
   );
 }
 
-export default function VideoDetail({ item, result, adapting, onAdapt, onClose, onIdeaUpdated, onSentToPlanner }) {
+export default function VideoDetail({ item, result, adapting, onAdapt, onClose, onIdeaUpdated, onSentToPlanner, timing }) {
   if (!item) return null;
   const src = embedUrl(item);
 
@@ -169,6 +169,7 @@ export default function VideoDetail({ item, result, adapting, onAdapt, onClose, 
               <ScriptView
                 adaptation={result.idea || result.adaptation}
                 idea={result.idea}
+                timing={timing}
                 onUpdated={onIdeaUpdated}
                 onSentToPlanner={onSentToPlanner}
               />

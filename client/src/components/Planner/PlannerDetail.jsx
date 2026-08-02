@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, Copy, Check, Sparkles, Loader2, Link2, ExternalLink, Trash2, Files } from "lucide-react";
 import { FORMATOS, formatStyle, fmtFecha, weekLabel } from "../../lib/plannerHelpers.js";
+import HoraSugerida from "../HoraSugerida.jsx";
 
 const FORMAT_ICON = { Reel: "🎬", Carrusel: "🖼️", Foto: "📷" };
 const TABS = [
@@ -160,7 +161,7 @@ function Field({ label, children }) {
   );
 }
 
-export default function PlannerDetail({ item, posts, onBack, onPatch, onDelete, onDuplicate, onCompleteWithAI }) {
+export default function PlannerDetail({ item, posts, onBack, onPatch, onDelete, onDuplicate, onCompleteWithAI, timing }) {
   const [tab, setTab] = useState(item.estado === "publicado" ? "resultado" : "contenido");
   const [draft, setDraft] = useState(fieldsFromItem(item));
   const [saving, setSaving] = useState(false);
@@ -348,6 +349,17 @@ export default function PlannerDetail({ item, posts, onBack, onPatch, onDelete, 
                   <input value={draft.hora} onChange={set("hora")} className={inputCls} placeholder="HH:MM" />
                 </Field>
               </div>
+              {/* Acá la hora NO se autocompleta: esta pieza ya tiene una
+                  decisión tomada y pisarla sería corregir al creador. Se
+                  propone y él aplica. */}
+              {draft.fecha && (
+                <HoraSugerida
+                  timing={timing}
+                  fecha={draft.fecha}
+                  hora={draft.hora}
+                  onPick={(h) => setDraft((d) => ({ ...d, hora: h }))}
+                />
+              )}
               {draft.fecha && <p className="text-xs text-slate-500">{weekLabel(draft.fecha)}</p>}
               <Field label="Estado">
                 <div className="flex flex-wrap gap-2">

@@ -151,6 +151,10 @@ export function ideaAPlanItem(idea, { fecha, dia, hora, semana, formato } = {}) 
       .filter(Boolean)
       .join(" "),
     guion: guionATexto(idea.guion),
+    // El copy y los hashtags ya vienen adaptados: el planificador tiene los
+    // dos campos, asi que llegan listos para publicar sin reescribir nada.
+    copy: idea.guion?.copy || "",
+    hashtags: idea.guion?.hashtags || "",
     notas: [idea.sugerenciaVisual ? `Visual: ${idea.sugerenciaVisual}` : "", idea.notas || ""]
       .filter(Boolean)
       .join("\n"),

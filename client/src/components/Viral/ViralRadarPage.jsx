@@ -4,7 +4,7 @@
 //  Ideas (biblioteca de guiones generados).
 // ============================================================
 import { useEffect, useState } from "react";
-import { Radar, Flame, Lightbulb, AlertTriangle, Loader2, Filter, DatabaseZap } from "lucide-react";
+import { Radar, Flame, Lightbulb, AlertTriangle, Loader2, Filter, DatabaseZap, ArrowDownWideNarrow } from "lucide-react";
 import SearchBar from "./SearchBar.jsx";
 import VideoCard from "./VideoCard.jsx";
 import VideoDetail from "./VideoDetail.jsx";
@@ -22,6 +22,21 @@ const DEFAULT_PARAMS = {
   searchMode: "hashtag", // el método manual del usuario
   minViews: 500000, // se traen desde 500k; los <1M salen marcados
 };
+
+// Criterios de orden de la grilla. El default ("relevancia") es el que ya
+// venía del backend: compatibilidad × viralidad. Los demás existen porque
+// cada uno responde otra pregunta — "qué explotó más" no es lo mismo que
+// "quién lo logró con menos audiencia", y esa segunda suele ser la
+// interesante para copiar el formato.
+const ORDENES = [
+  { id: "relevancia", label: "Relevancia", tip: "Compatibilidad con tu estilo × viralidad. Es el orden con el que llegan." },
+  { id: "fit", label: "Fit", tip: "Qué tan adaptable es a tu formato, de mayor a menor.", get: (i) => i.fitScore ?? -1 },
+  { id: "views", label: "Vistas", tip: "Reproducciones totales.", get: (i) => i.views ?? 0 },
+  { id: "ratio", label: "Amplificación", tip: "Cuántas veces superó a su propia audiencia. Lo que explotó lejos de su tamaño.", get: (i) => i.ratio ?? -1 },
+  { id: "velocity", label: "Velocidad", tip: "Reproducciones por día desde que se publicó: lo que está corriendo ahora.", get: (i) => i.velocity ?? -1 },
+  { id: "followers", label: "Seguidores", tip: "Tamaño de la cuenta que lo publicó, de mayor a menor.", get: (i) => i.authorFollowers ?? -1 },
+  { id: "reciente", label: "Más reciente", tip: "Fecha de publicación del video.", get: (i) => (i.publishedAt ? Date.parse(i.publishedAt) : 0) },
+];
 
 function DemoNotice() {
   return (
@@ -79,7 +94,7 @@ function Funnel({ funnel, cost, cached, mode }) {
   );
 }
 
-export default function ViralRadarPage({ isDemo }) {
+export default function ViralRadarPage({ isDemo, timing }) {
   const [config, setConfig] = useState(null);
   const [view, setView] = useState("radar"); // radar | tendencias | ideas
   const [params, setParams] = useState(DEFAULT_PARAMS);
@@ -94,6 +109,7 @@ export default function ViralRadarPage({ isDemo }) {
   const [minFit, setMinFit] = useState(0);
   const [termFilter, setTermFilter] = useState(null); // null = todos los términos
   const [soloNuevos, setSoloNuevos] = useState(false); // oculta los ya vistos
+  const [orden, setOrden] = useState("relevancia"); // ver ORDENES
   const [limpiando, setLimpiando] = useState(false);
 
   useEffect(() => {
@@ -140,12 +156,16 @@ export default function ViralRadarPage({ isDemo }) {
     }
   };
 
+  const criterio = ORDENES.find((o) => o.id === orden);
   const items = (result?.items || []).filter(
     (i) =>
       (i.fitScore ?? 0) >= minFit &&
       (!termFilter || i.sourceTerm === termFilter) &&
       (!soloNuevos || !i.yaVisto)
   );
+  // Siempre descendente: en todos estos criterios "más" es "mejor". Sin
+  // `get` (relevancia) se respeta el orden en que vino del backend.
+  if (criterio?.get) items.sort((a, b) => criterio.get(b) - criterio.get(a));
 
   // Olvidar el historial: todo vuelve a contar como nuevo.
   const olvidarVistos = async () => {
@@ -305,7 +325,8 @@ export default function ViralRadarPage({ isDemo }) {
 
               <div className="flex flex-wrap items-center gap-3">
                 <span className="text-sm text-slate-500">
-                  <b className="text-slate-900">{items.length}</b> videos ordenados por compatibilidad × viralidad
+                  <b className="text-slate-900">{items.length}</b> videos ordenados por{" "}
+                  <span title={criterio?.tip}>{(criterio?.label || "relevancia").toLowerCase()}</span>
                 </span>
                 {/* Ya vistos: el radar recuerda lo que te mostró antes */}
                 {result.seen && (result.seen.yaVistos > 0 || result.seen.adaptados > 0) && (
@@ -347,6 +368,26 @@ export default function ViralRadarPage({ isDemo }) {
                     </button>
                   ))}
                 </div>
+              </div>
+
+              {/* Ordenar: cada criterio responde otra pregunta sobre la misma
+                  tanda de videos, y ninguno cuesta plata (es orden local). */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-400">
+                  <ArrowDownWideNarrow size={13} /> Ordenar por
+                </span>
+                {ORDENES.map((o) => (
+                  <button
+                    key={o.id}
+                    onClick={() => setOrden(o.id)}
+                    title={o.tip}
+                    className={`rounded-full px-2.5 py-1 text-xs font-semibold transition ${
+                      orden === o.id ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    }`}
+                  >
+                    {o.label}
+                  </button>
+                ))}
               </div>
 
               {items.length === 0 ? (
@@ -406,6 +447,7 @@ export default function ViralRadarPage({ isDemo }) {
       {/* --- IDEAS --- */}
       {view === "ideas" && (
         <IdeasLibrary
+          timing={timing}
           refreshToken={ideasToken}
           onCountsChange={(counts) => setConfig((c) => (c ? { ...c, ideaCounts: counts } : c))}
         />
@@ -415,6 +457,7 @@ export default function ViralRadarPage({ isDemo }) {
       {detail && (
         <VideoDetail
           item={detail}
+          timing={timing}
           result={adaptations[detail.id]}
           adapting={adaptingId === detail.id}
           onAdapt={() => doAdapt(detail)}

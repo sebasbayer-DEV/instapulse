@@ -468,7 +468,9 @@ export default function App() {
                   Fuera del `printing`: es una herramienta de investigacion,
                   no parte del informe exportable — y renderizarla dispararia
                   llamadas a la API en cada exportacion a PDF. */}
-              {tab === "viral" && <ViralRadarPage isDemo={!!report?.demo} />}
+              {tab === "viral" && (
+                <ViralRadarPage isDemo={!!report?.demo} timing={a.contentIntelligence?.timing} />
+              )}
 
               {/* === SUITE CREADOR/AGENCIA === */}
               {tab === "reportes" && (

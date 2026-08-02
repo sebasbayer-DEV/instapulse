@@ -1411,7 +1411,21 @@ app.post("/api/viral/adapt", requireIgAuth, async (req, res) => {
       throw e;
     }
 
-    const out = await adaptVideo(item, { openaiKey: OPENAI_API_KEY, deepgramKey: DEEPGRAM_API_KEY });
+    // Los hashtags que ya le rinden a esta cuenta alimentan la linea de
+    // hashtags del post adaptado. Se leen de la cache de recomendaciones: si
+    // todavia no se calcularon, el guion sale igual, solo que la mezcla usa
+    // nada mas los del video original. Nunca vale la pena frenar un adapt
+    // por esto.
+    const misHashtags = (getCachedViralSuggestions(req.ig.igUserId)?.hashtagsPropios || [])
+      .map((h) => h.termino)
+      .filter(Boolean)
+      .slice(0, 8);
+
+    const out = await adaptVideo(item, {
+      openaiKey: OPENAI_API_KEY,
+      deepgramKey: DEEPGRAM_API_KEY,
+      misHashtags,
+    });
     if (!out.ok) {
       const e = new Error(out.error);
       e.status = 502;
@@ -1537,7 +1551,12 @@ const THUMB_HOSTS = [
   "ibyteimg.com", "ibytedtos.com", "byteoversea.com", "muscdn.com",
 ];
 
-app.get("/api/viral/thumb", requireIgAuth, async (req, res) => {
+// SIN requireIgAuth a proposito: el navegador pide esto con <img src>, y una
+// etiqueta <img> no manda headers propios — con el middleware puesto, TODAS
+// las portadas del radar respondian 401 y la grilla quedaba en gris.
+// Que sea publico no expone nada: no toca datos de la cuenta, solo reenvia
+// una imagen publica de un CDN de la allowlist de arriba.
+app.get("/api/viral/thumb", async (req, res) => {
   const raw = req.query.u;
   let target;
   try {
