@@ -167,7 +167,7 @@ export function quote(params, igUserId) {
  * Corre la busqueda completa.
  * @returns resultado listo para la UI (o el cacheado, con `cached: true`)
  */
-export async function search(igUserId, params, { openaiKey, refresh = false } = {}) {
+export async function search(igUserId, params, { openaiKey, refresh = false, soloCache = false } = {}) {
   const p = normalizeParams(params);
   if (!p.terms.length) {
     const err = new Error("Escribí al menos una palabra clave, hashtag o tema para buscar.");
@@ -181,6 +181,18 @@ export async function search(igUserId, params, { openaiKey, refresh = false } = 
     // Desde cache NO se re-registra como visto: volver a abrir la misma
     // busqueda no deberia "gastar" la novedad de los videos.
     if (hit) return conEstado(igUserId, { ...hit, cached: true });
+  }
+
+  // Reabrir una busqueda guardada NUNCA puede terminar en un cobro
+  // sorpresa: si el resultado ya no esta en cache, se dice y se corta. Que
+  // vuelva a gastar es una decision del usuario, con el boton de siempre.
+  if (soloCache) {
+    const err = new Error(
+      "Esa búsqueda ya no está en caché, así que traerla de nuevo le costaría al proveedor. " +
+        "Apretá Buscar si querés volver a correrla."
+    );
+    err.status = 409;
+    throw err;
   }
 
   const est = estimateCost({ platforms: p.platforms, budget: p.budget });

@@ -79,6 +79,9 @@ export function getPlan(igUserId) {
 const LIMITS = {
   dia: 20, hora: 20, titulo: 140, formato: 30, categoria: 60, hook: 60,
   concepto: 300, notas: 300, guion: 6000, copy: 2200, hashtags: 500,
+  // Video de referencia: la url que el creador encontro a mano y su
+  // transcripcion, para poder adaptarlo igual que uno del radar.
+  refUrl: 500, refTranscript: 20000, refTranscriptSource: 80, refIdeaId: 60,
 };
 
 function normalizeItem(input) {
@@ -100,6 +103,10 @@ function normalizeItem(input) {
     guion: (input.guion || "").slice(0, LIMITS.guion),
     copy: (input.copy || "").slice(0, LIMITS.copy),
     hashtags: (input.hashtags || "").slice(0, LIMITS.hashtags),
+    refUrl: (input.refUrl || "").slice(0, LIMITS.refUrl),
+    refTranscript: (input.refTranscript || "").slice(0, LIMITS.refTranscript),
+    refTranscriptSource: (input.refTranscriptSource || "").slice(0, LIMITS.refTranscriptSource),
+    refIdeaId: (input.refIdeaId || "").slice(0, LIMITS.refIdeaId),
     estado: ESTADOS.includes(input.estado) ? input.estado : "planeado",
     notas: (input.notas || "").slice(0, LIMITS.notas),
     sourceMessageId: input.sourceMessageId || "", // trazabilidad: de que mensaje del chat salio
@@ -156,7 +163,10 @@ export function updatePlanItem(igUserId, id, patch = {}) {
   }
   if (patch.prediccion !== undefined) item.prediccion = patch.prediccion || null;
   if (patch.publishedMediaId != null) item.publishedMediaId = String(patch.publishedMediaId).slice(0, 60);
-  for (const k of ["hora", "titulo", "formato", "categoria", "hook", "concepto", "notas", "guion", "copy", "hashtags"]) {
+  for (const k of [
+    "hora", "titulo", "formato", "categoria", "hook", "concepto", "notas", "guion", "copy", "hashtags",
+    "refUrl", "refTranscript", "refTranscriptSource", "refIdeaId",
+  ]) {
     if (patch[k] != null) item[k] = String(patch[k]).slice(0, LIMITS[k] || 300);
   }
   write(igUserId, list);

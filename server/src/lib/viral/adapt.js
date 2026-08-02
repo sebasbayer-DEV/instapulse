@@ -195,7 +195,12 @@ function userPrompt(item, transcript, transcriptNote, misHashtags = []) {
   return [
     "VIDEO VIRAL ORIGINAL",
     `Plataforma: ${item.platform} | Autor: @${item.authorUsername || "?"}${item.authorFollowers ? ` (${item.authorFollowers.toLocaleString("es")} seguidores)` : ""}`,
-    `Vistas: ${item.views.toLocaleString("es")}${item.ratio ? ` (${item.ratio}x su audiencia)` : ""}${item.velocity ? ` | ${item.velocity.toLocaleString("es")} vistas/dia` : ""}`,
+    // Un video pegado a mano en el planificador no trae metricas: el guion
+    // no las necesita (sale de la transcripcion), pero el prompt no puede
+    // reventar por eso.
+    item.views
+      ? `Vistas: ${item.views.toLocaleString("es")}${item.ratio ? ` (${item.ratio}x su audiencia)` : ""}${item.velocity ? ` | ${item.velocity.toLocaleString("es")} vistas/dia` : ""}`
+      : "Vistas: desconocidas (video elegido a mano, no salio del radar)",
     item.durationSec ? `Duracion: ${Math.round(item.durationSec)}s` : "Duracion: desconocida",
     `Idioma de la busqueda que lo encontro: ${item.queryLang}`,
     "",
@@ -385,7 +390,10 @@ export async function reviseScript(idea, instrucciones, { openaiKey } = {}) {
  * @param {object} item   video normalizado del radar
  * @returns {Promise<{ok:boolean, transcript, transcriptSource, adaptation, costUsd, error?}>}
  */
-export async function adaptVideo(item, { openaiKey, deepgramKey, misHashtags = [] } = {}) {
+export async function adaptVideo(
+  item,
+  { openaiKey, deepgramKey, misHashtags = [], transcriptYaHecho = null } = {}
+) {
   if (!openaiKey) {
     return { ok: false, error: "Falta OPENAI_API_KEY en el .env: no se puede generar el guion." };
   }
@@ -395,6 +403,20 @@ export async function adaptVideo(item, { openaiKey, deepgramKey, misHashtags = [
   let transcriptSource = "no disponible";
   let transcriptNote = "";
   let costUsd = 0;
+
+  // Ya transcrito antes (el planificador transcribe primero y adapta
+  // despues, en dos botones): se reusa y no se le vuelve a pagar al
+  // proveedor por resolver el mismo video.
+  if (transcriptYaHecho?.transcript) {
+    return adaptarDesdeTranscripcion(item, {
+      openaiKey,
+      misHashtags,
+      transcript: transcriptYaHecho.transcript,
+      transcriptSource: transcriptYaHecho.source || "transcripción guardada",
+      transcriptNote: "",
+      costUsd: 0,
+    });
+  }
 
   // Via preferida: los subtitulos autogenerados de TikTok. Gratis, exactos
   // y sin descargar nada. Deepgram queda como respaldo (Instagram, o TikTok
@@ -421,7 +443,25 @@ export async function adaptVideo(item, { openaiKey, deepgramKey, misHashtags = [
     transcriptNote = "falta DEEPGRAM_API_KEY en el .env para transcribir el audio";
   }
 
-  // --- (b)(c)(d) analisis + guion, en una sola llamada ---
+  return adaptarDesdeTranscripcion(item, {
+    openaiKey,
+    misHashtags,
+    transcript,
+    transcriptSource,
+    transcriptNote,
+    costUsd,
+  });
+}
+
+/**
+ * (b)(c)(d) analisis + guion, en una sola llamada. Separado de la
+ * transcripcion para que el planificador —que ya transcribio en un paso
+ * anterior— pueda adaptar sin volver a pagarle al proveedor.
+ */
+async function adaptarDesdeTranscripcion(
+  item,
+  { openaiKey, misHashtags = [], transcript, transcriptSource, transcriptNote, costUsd = 0 }
+) {
   const { profile, hasExamples } = loadStyleGuide();
   const client = new OpenAI({ apiKey: openaiKey });
 

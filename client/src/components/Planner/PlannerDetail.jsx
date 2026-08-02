@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, Copy, Check, Sparkles, Loader2, Link2, ExternalLink, Trash2, Files } from "lucide-react";
 import { FORMATOS, formatStyle, fmtFecha, weekLabel } from "../../lib/plannerHelpers.js";
 import HoraSugerida from "../HoraSugerida.jsx";
+import ReferenceVideo from "./ReferenceVideo.jsx";
 
 const FORMAT_ICON = { Reel: "🎬", Carrusel: "🖼️", Foto: "📷" };
 const TABS = [
@@ -161,7 +162,7 @@ function Field({ label, children }) {
   );
 }
 
-export default function PlannerDetail({ item, posts, onBack, onPatch, onDelete, onDuplicate, onCompleteWithAI, timing }) {
+export default function PlannerDetail({ item, posts, onBack, onPatch, onDelete, onDuplicate, onCompleteWithAI, timing, onItemPatched }) {
   const [tab, setTab] = useState(item.estado === "publicado" ? "resultado" : "contenido");
   const [draft, setDraft] = useState(fieldsFromItem(item));
   const [saving, setSaving] = useState(false);
@@ -321,6 +322,15 @@ export default function PlannerDetail({ item, posts, onBack, onPatch, onDelete, 
               <Field label="Concepto">
                 <textarea rows={2} value={draft.concepto} onChange={set("concepto")} className={areaCls} placeholder="Idea/concepto de la pieza…" />
               </Field>
+              {/* De acá puede salir el guion: se transcribe el video que el
+                  creador encontró y se adapta a su voz. */}
+              <ReferenceVideo
+                item={item}
+                onItemUpdated={(actualizado) => {
+                  onItemPatched?.(actualizado);
+                  setDraft(fieldsFromItem(actualizado));
+                }}
+              />
               <Field label="🎬 Guion">
                 <textarea rows={8} value={draft.guion} onChange={set("guion")} className={areaCls} placeholder="Guion completo: hook, desarrollo, cierre con CTA…" />
                 <div className="mt-1 flex justify-end"><CopyBtn text={draft.guion} /></div>

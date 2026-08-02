@@ -14,12 +14,27 @@
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
+import { DATA_DIR } from "../dataDir.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // lib/viral -> lib -> src -> server -> raiz del repo
 const REPO_ROOT = path.resolve(__dirname, "../../../../");
 
-const STYLE_FILE = () => process.env.VIRAL_STYLE_FILE || path.join(REPO_ROOT, "estilo_sebas.md");
+// Orden de resolucion, del mas explicito al de fabrica:
+//   1. VIRAL_STYLE_FILE, si alguien apunto a otro lado a proposito.
+//   2. El archivo dentro de DATA_DIR — es el que escribe el importador de
+//      guiones. Va ahi y no en el repo porque en produccion el disco del
+//      contenedor es efimero: el Volume es lo unico que sobrevive a un
+//      redeploy, y ademas cargar guiones no deberia exigir un git push.
+//   3. El estilo_sebas.md del repo (plantilla y modo local de siempre).
+export const STYLE_FILE_DATA = () => path.join(DATA_DIR, "estilo_sebas.md");
+
+const STYLE_FILE = () => {
+  if (process.env.VIRAL_STYLE_FILE) return process.env.VIRAL_STYLE_FILE;
+  const enData = STYLE_FILE_DATA();
+  if (fs.existsSync(enData)) return enData;
+  return path.join(REPO_ROOT, "estilo_sebas.md");
+};
 
 // Topes: un prompt con 30 guiones completos puede irse a 100k+ caracteres y
 // disparar el costo por llamada. Se recortan agresivamente — para imitar una
@@ -123,6 +138,108 @@ export function fewShotBlock() {
   ].join("\n");
 }
 
+// ============================================================
+//  Importar los guiones desde las publicaciones del propio creador.
+//
+//  Es la mejor fuente posible de "su voz": no es una imitacion ni una
+//  descripcion, son las palabras exactas que dijo a camara, sacadas de la
+//  transcripcion de sus propios Reels. Y ordenadas por engagement, asi el
+//  modelo aprende de lo que le FUNCIONO, no de todo lo que publico.
+//
+//  Solo usa posts YA transcritos: transcribir aca adentro convertiria un
+//  boton en una espera de varios minutos con costo. Si faltan, se dice
+//  cuantos hay y se manda a correr la transcripcion.
+// ============================================================
+
+const MIN_CHARS_GUION = 200; // menos que esto no es un guion, es un pie de foto
+
+/**
+ * @param posts  analysis.posts (traen transcript, engagementRate, caption…)
+ * @param max    cuantos guiones escribir (30 = el tope que lee el prompt)
+ * @returns {{ok:boolean, escritos:number, disponibles:number, file:string, error?:string}}
+ */
+export function importStyleFromPosts(posts = [], { max = MAX_SCRIPTS } = {}) {
+  const candidatos = posts
+    .filter((p) => (p.transcript || "").trim().length >= MIN_CHARS_GUION)
+    .sort((a, b) => (b.engagementRate ?? 0) - (a.engagementRate ?? 0));
+
+  if (!candidatos.length) {
+    return {
+      ok: false,
+      escritos: 0,
+      disponibles: 0,
+      file: STYLE_FILE_DATA(),
+      error:
+        "Ninguna de tus publicaciones tiene transcripción todavía. Corré primero “Transcribir reels” " +
+        "en el análisis de contenido y volvé a intentar: de ahí salen los guiones.",
+    };
+  }
+
+  const elegidos = candidatos.slice(0, max);
+  const bloques = elegidos.map((p, i) => {
+    const titulo = (p.caption || "")
+      .replace(/\s+/g, " ")
+      .replace(/#[\p{L}\p{N}_]+/gu, "")
+      .trim()
+      .slice(0, 90);
+    const meta = [
+      p.engagementRate != null ? `ER ${p.engagementRate}%` : "",
+      p.insights?.reach ? `${p.insights.reach.toLocaleString("es-CO")} de alcance` : "",
+      p.timestamp ? new Date(p.timestamp).toLocaleDateString("es-CO") : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    return [
+      `## ${titulo || `Guion ${i + 1}`}`,
+      meta ? `<!-- ${meta}${p.permalink ? ` — ${p.permalink}` : ""} -->` : "",
+      "",
+      p.transcript.trim(),
+    ]
+      .filter(Boolean)
+      .join("\n");
+  });
+
+  // El PERFIL se conserva tal cual estaba: lo escribio el creador (o es el
+  // de fabrica) y no sale de ninguna transcripcion. Solo se reemplaza el
+  // bloque de GUIONES.
+  const perfilActual = extractProfile(readRaw(STYLE_FILE()));
+  const contenido = [
+    "# Estilo Sebas — guía de voz y guiones de referencia",
+    "",
+    "> Generado automáticamente desde las transcripciones de tus propias publicaciones,",
+    `> ordenadas de mayor a menor engagement (${elegidos.length} de ${candidatos.length} disponibles).`,
+    "> Volver a importar reemplaza esta sección; el PERFIL de abajo se respeta.",
+    "",
+    "---",
+    "",
+    "## PERFIL",
+    "",
+    perfilActual,
+    "",
+    "---",
+    "",
+    "## GUIONES",
+    "",
+    bloques.join("\n\n---\n\n"),
+    "",
+  ].join("\n");
+
+  const file = STYLE_FILE_DATA();
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, contenido, "utf8");
+  cached = null; // el proximo loadStyleGuide relee de disco
+
+  return { ok: true, escritos: elegidos.length, disponibles: candidatos.length, file };
+}
+
+function readRaw(file) {
+  try {
+    return fs.readFileSync(file, "utf8");
+  } catch {
+    return "";
+  }
+}
+
 /** Estado del archivo de estilo, para mostrarlo en la UI. */
 export function styleStatus() {
   const g = loadStyleGuide();
@@ -130,7 +247,15 @@ export function styleStatus() {
     ok: true,
     hasExamples: g.hasExamples,
     scriptCount: g.scripts.length,
-    file: g.source ? path.relative(REPO_ROOT, g.source) : "estilo_sebas.md",
+    // Dentro del repo se muestra la ruta relativa (es la que el usuario
+    // edita a mano); el archivo importado vive fuera, asi que se nombra
+    // por lo que es y no por una ruta con "../.." que no dice nada.
+    file: !g.source
+      ? "estilo_sebas.md"
+      : g.source === STYLE_FILE_DATA()
+        ? "estilo_sebas.md (importado de tus publicaciones)"
+        : path.relative(REPO_ROOT, g.source),
+    importado: g.source === STYLE_FILE_DATA(),
     usingDefaultProfile: g.profile === DEFAULT_PROFILE,
   };
 }

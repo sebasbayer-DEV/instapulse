@@ -1,7 +1,7 @@
 // Biblioteca "Ideas": todos los guiones generados por el botón Adaptar,
 // con su estado de producción (nuevo / en producción / publicado / descartado).
 import { useEffect, useState } from "react";
-import { Trash2, ChevronRight, ExternalLink, Loader2, Inbox } from "lucide-react";
+import { Trash2, ChevronRight, ExternalLink, Loader2, Inbox, CalendarCheck } from "lucide-react";
 import { getIdeas, updateIdea, deleteIdea, thumbUrl, fmtViews, ESTADO_LABEL, ESTADO_CHIP, LANG_FLAG } from "../../lib/viralApi.js";
 import ScriptView from "./ScriptView.jsx";
 
@@ -97,7 +97,7 @@ export default function IdeasLibrary({ refreshToken, onCountsChange, timing }) {
           <Inbox size={28} className="text-slate-300" />
           <p className="text-sm text-slate-500">
             {filtro === "todos"
-              ? "Todavía no adaptaste ningún video. Buscá en el radar y apretá “Adaptar”."
+              ? "Todavía no adaptaste ningún video. Buscá en el radar y apretá “Adaptar” — lo que adaptes queda acá para siempre, también después de mandarlo al planificador."
               : `No hay ideas en estado “${ESTADO_LABEL[filtro]}”.`}
           </p>
         </div>
@@ -140,6 +140,15 @@ export default function IdeasLibrary({ refreshToken, onCountsChange, timing }) {
                       </span>
                     )}
                     {idea.source?.fitScore != null && <span>fit {idea.source.fitScore}</span>}
+                    {/* Ya está en el calendario: la idea no se va de acá al
+                        planificarla, se marca. */}
+                    {idea.planItemId && (
+                      <span className="flex items-center gap-1 rounded-full bg-sana/15 px-2 py-0.5 font-bold text-emerald-700">
+                        <CalendarCheck size={11} />
+                        En el planificador
+                        {idea.planFecha && ` · ${new Date(`${idea.planFecha}T12:00:00`).toLocaleDateString("es-CO", { day: "2-digit", month: "short" })}`}
+                      </span>
+                    )}
                     {idea.source?.url && (
                       <a
                         href={idea.source.url}

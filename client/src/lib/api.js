@@ -108,6 +108,25 @@ export async function updatePlanItem(id, patch) {
   if (!res.ok || !body.ok) throw new Error(body?.error?.message || "Error al actualizar el plan.");
   return body.plan;
 }
+// Video de referencia de una pieza: transcribirlo (paso 1) y adaptarlo al
+// estilo del creador (paso 2). Dos llamadas separadas porque cada una
+// gasta y cada gasto tiene que ser un clic.
+export async function transcribeReference(id, url) {
+  const res = await apiFetch(`/api/planner/${id}/reference/transcribe`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ url }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || !body.ok) throw new Error(body?.error?.message || "No se pudo transcribir el video.");
+  return body;
+}
+export async function adaptReference(id) {
+  const res = await apiFetch(`/api/planner/${id}/reference/adapt`, { method: "POST" });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || !body.ok) throw new Error(body?.error?.message || "No se pudo adaptar el video.");
+  return body;
+}
 export async function deletePlanItem(id) {
   const res = await apiFetch(`/api/planner/${id}`, { method: "DELETE" });
   const body = await res.json().catch(() => ({}));

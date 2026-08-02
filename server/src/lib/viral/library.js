@@ -97,6 +97,11 @@ export function updateIdea(igUserId, id, patch) {
 
   const allowed = {};
   if (patch.estado) allowed.estado = patch.estado;
+  // Vinculo con el planificador: que la idea sepa que ya esta agendada es
+  // lo que permite mostrarlo en la biblioteca en vez de dejar al creador
+  // adivinando cuales ya mando y cuales no.
+  if (patch.planItemId != null) allowed.planItemId = String(patch.planItemId).slice(0, 60);
+  if (patch.planFecha != null) allowed.planFecha = String(patch.planFecha).slice(0, 20);
   if (typeof patch.notas === "string") allowed.notas = patch.notas.slice(0, 4000);
   if (patch.guion && typeof patch.guion === "object") {
     allowed.guion = { ...list[idx].guion, ...patch.guion };

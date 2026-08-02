@@ -4,13 +4,17 @@
 //  Ideas (biblioteca de guiones generados).
 // ============================================================
 import { useEffect, useState } from "react";
-import { Radar, Flame, Lightbulb, AlertTriangle, Loader2, Filter, DatabaseZap, ArrowDownWideNarrow } from "lucide-react";
+import { Radar, Flame, Lightbulb, AlertTriangle, Loader2, Filter, DatabaseZap, ArrowDownWideNarrow, Sparkles } from "lucide-react";
 import SearchBar from "./SearchBar.jsx";
 import VideoCard from "./VideoCard.jsx";
 import VideoDetail from "./VideoDetail.jsx";
 import TrendsDashboard from "./TrendsDashboard.jsx";
 import IdeasLibrary from "./IdeasLibrary.jsx";
-import { getViralConfig, runSearch, adaptVideo, updateIdea, clearSeen, fmtViews } from "../../lib/viralApi.js";
+import SavedSearches from "./SavedSearches.jsx";
+import {
+  getViralConfig, runSearch, adaptVideo, updateIdea, clearSeen, fmtViews,
+  getSearches, openSearch, deleteSearch, clearSearches, importStyleFromPosts,
+} from "../../lib/viralApi.js";
 
 // TikTok solo, y ventana de 90 días: los dos defaults salen de medir los
 // actores reales — ver el comentario en server/src/lib/viral/index.js.
@@ -111,10 +115,35 @@ export default function ViralRadarPage({ isDemo, timing }) {
   const [soloNuevos, setSoloNuevos] = useState(false); // oculta los ya vistos
   const [orden, setOrden] = useState("relevancia"); // ver ORDENES
   const [limpiando, setLimpiando] = useState(false);
+  const [searches, setSearches] = useState([]); // historial persistido
+  const [searchId, setSearchId] = useState(null); // cuál se está viendo
+  const [abriendo, setAbriendo] = useState(null); // id en carga desde caché
+  const [importando, setImportando] = useState(false);
+  const [importMsg, setImportMsg] = useState(null);
 
   useEffect(() => {
     if (isDemo) return;
     getViralConfig().then(setConfig).catch((e) => setError(e.message));
+    // El historial se carga solo, y la última búsqueda se reabre desde la
+    // caché: refrescar la página deja de borrar lo que estabas mirando.
+    getSearches()
+      .then((r) => {
+        setSearches(r.searches || []);
+        const ultima = r.searches?.[0];
+        if (!ultima) return;
+        return openSearch(ultima.id)
+          .then((res) => {
+            setResult(res);
+            setSearchId(ultima.id);
+            setParams((p) => ({ ...p, ...ultima.params }));
+          })
+          .catch(() => {
+            /* la caché de esa búsqueda venció: se deja el historial y ya */
+          });
+      })
+      .catch(() => {
+        /* sin historial no pasa nada: la pantalla arranca vacía */
+      });
   }, [isDemo]);
 
   if (isDemo) return <DemoNotice />;
@@ -130,6 +159,8 @@ export default function ViralRadarPage({ isDemo, timing }) {
     try {
       const r = await runSearch({ ...params, mode, budget }, { refresh });
       setResult(r);
+      setSearchId(r.searchId || null);
+      if (r.searches) setSearches(r.searches);
       setTermFilter(null); // resultados nuevos: se muestra todo
       setConfig((c) => (c ? { ...c, usage: r.usage || c.usage } : c));
       setView("radar");
@@ -166,6 +197,64 @@ export default function ViralRadarPage({ isDemo, timing }) {
   // Siempre descendente: en todos estos criterios "más" es "mejor". Sin
   // `get` (relevancia) se respeta el orden en que vino del backend.
   if (criterio?.get) items.sort((a, b) => criterio.get(b) - criterio.get(a));
+
+  // Carga el archivo de estilo con las transcripciones de tus propios
+  // reels: es lo que hace que los guiones dejen de sonar genéricos.
+  const importarGuiones = async () => {
+    setImportando(true);
+    setImportMsg(null);
+    setError(null);
+    try {
+      const r = await importStyleFromPosts({ max: 30 });
+      setConfig((c) => (c ? { ...c, estilo: r.estilo } : c));
+      setImportMsg(
+        `Listo: ${r.escritos} guiones tuyos cargados (de ${r.disponibles} publicaciones transcritas), ordenados por engagement.`
+      );
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setImportando(false);
+    }
+  };
+
+  // Reabrir una búsqueda guardada: SOLO caché, no le pide nada al
+  // proveedor. Si la caché venció el backend responde 409 y se dice.
+  const abrirGuardada = async (s) => {
+    setAbriendo(s.id);
+    setError(null);
+    try {
+      const r = await openSearch(s.id);
+      setResult(r);
+      setSearchId(s.id);
+      setParams((p) => ({ ...p, ...s.params }));
+      setTermFilter(null);
+      setView("radar");
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setAbriendo(null);
+    }
+  };
+
+  const borrarGuardada = async (s) => {
+    try {
+      const r = await deleteSearch(s.id);
+      setSearches(r.searches || []);
+      if (searchId === s.id) setSearchId(null);
+    } catch (e) {
+      setError(e.message);
+    }
+  };
+
+  const borrarTodas = async () => {
+    try {
+      const r = await clearSearches();
+      setSearches(r.searches || []);
+      setSearchId(null);
+    } catch (e) {
+      setError(e.message);
+    }
+  };
 
   // Olvidar el historial: todo vuelve a contar como nuevo.
   const olvidarVistos = async () => {
@@ -233,10 +322,38 @@ export default function ViralRadarPage({ isDemo, timing }) {
         </div>
       )}
       {config && !config.estilo.hasExamples && (
-        <div className="rounded-2xl border border-alerta/30 bg-alerta/10 px-4 py-2.5 text-xs text-slate-700">
-          <b>{config.estilo.file}</b> todavía no tiene guiones cargados. Pegá tus últimos 30 y tanto el score de
-          compatibilidad como los guiones generados van a sonar mucho más a vos.
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-alerta/30 bg-alerta/10 px-4 py-2.5 text-xs text-slate-700">
+          <span className="min-w-[240px] flex-1">
+            <b>Todavía no tengo tus guiones cargados</b>, así que los que genero suenan genéricos. Puedo sacarlos de las
+            transcripciones de tus propias publicaciones, ordenadas por engagement — son tus palabras exactas.
+          </span>
+          <button
+            onClick={importarGuiones}
+            disabled={importando}
+            className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-2 font-bold text-white transition hover:bg-accent-dark disabled:opacity-50"
+          >
+            {importando ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
+            {importando ? "Cargando…" : "Cargar mis guiones"}
+          </button>
         </div>
+      )}
+      {config?.estilo?.hasExamples && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-2 text-[11px] text-slate-500">
+          <span>
+            Guiones de referencia: <b className="text-slate-700">{config.estilo.scriptCount}</b> · {config.estilo.file}
+          </span>
+          <button
+            onClick={importarGuiones}
+            disabled={importando}
+            className="ml-auto flex items-center gap-1.5 rounded-lg border border-slate-200 px-2 py-1 font-bold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
+          >
+            {importando ? <Loader2 size={11} className="animate-spin" /> : <Sparkles size={11} />}
+            Recargar desde mis publicaciones
+          </button>
+        </div>
+      )}
+      {importMsg && (
+        <div className="rounded-xl border border-sana/40 bg-sana/10 px-4 py-2 text-xs text-emerald-800">{importMsg}</div>
       )}
       {error && (
         <div className="rounded-2xl border border-quemada/40 bg-quemada/10 p-4 text-sm text-slate-700">{error}</div>
@@ -252,6 +369,17 @@ export default function ViralRadarPage({ isDemo, timing }) {
           usage={config?.usage}
           saldo={config?.saldo}
           maxTerms={config?.maxTerms || 5}
+        />
+      )}
+
+      {view !== "ideas" && (
+        <SavedSearches
+          searches={searches}
+          activeId={searchId}
+          busyId={abriendo}
+          onOpen={abrirGuardada}
+          onDelete={borrarGuardada}
+          onClearAll={borrarTodas}
         />
       )}
 

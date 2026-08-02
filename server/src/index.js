@@ -18,7 +18,7 @@ import { graphGet } from "./lib/graph.js";
 import { withCache } from "./lib/cache.js";
 import { fetchAccountInsights, fetchMediaInsights } from "./lib/insights.js";
 import { analyze } from "../analysis/index.js";
-import { transcribeMediaBatch, transcribeMedia, getCachedTranscript } from "./lib/transcribe.js";
+import { transcribeMediaBatch, transcribeMedia, getCachedTranscript, deepgramTranscribe } from "./lib/transcribe.js";
 import { categorizeContent, getCachedCategorization } from "./lib/categorize.js";
 import { generatePostInsight } from "./lib/post-insight.js";
 import { getNotes, addNote, deleteNote } from "./lib/post-notes.js";
@@ -42,12 +42,16 @@ import { fetchExternalPost, getActiveProvider, parseExternalUrl } from "./servic
 // --- Viral Radar ---
 import { search as viralSearch, quote as viralQuote, findCachedItem as findCachedViralItem, MAX_TERMS as VIRAL_MAX_TERMS } from "./lib/viral/index.js";
 import { adaptVideo, reviseScript as reviseViralScript } from "./lib/viral/adapt.js";
-import { getIdeas as getViralIdeas, getIdea as getViralIdea, saveIdea as saveViralIdea, updateIdea as updateViralIdea, deleteIdea as deleteViralIdea, ideaCounts as viralIdeaCounts, ideaAPlanItem } from "./lib/viral/library.js";
+import { getIdeas as getViralIdeas, getIdea as getViralIdea, saveIdea as saveViralIdea, updateIdea as updateViralIdea, deleteIdea as deleteViralIdea, ideaCounts as viralIdeaCounts, ideaAPlanItem, guionATexto } from "./lib/viral/library.js";
 import { getUsage as getViralUsage, recordUsage as recordViralUsage, acquireLock as acquireViralLock, releaseLock as releaseViralLock } from "./lib/viral/usage.js";
 import { getCatalog as getViralCatalog, measureCatalog as measureViralCatalog } from "./lib/viral/catalog.js";
-import { getApifyBalance } from "./services/viralDiscovery.js";
+import { getApifyBalance, resolveSource as resolveViralSource } from "./services/viralDiscovery.js";
 import { clearSeen as clearViralSeen, seenCount as viralSeenCount } from "./lib/viral/seen.js";
-import { styleStatus } from "./lib/viral/profile.js";
+import {
+  getSearches as getViralSearches, getSearch as getViralSearch, recordSearch as recordViralSearch,
+  deleteSearch as deleteViralSearch, clearSearches as clearViralSearches,
+} from "./lib/viral/history.js";
+import { styleStatus, importStyleFromPosts } from "./lib/viral/profile.js";
 import { suggestTerms as suggestViralTerms, getCachedSuggestions as getCachedViralSuggestions } from "./lib/viral/suggest.js";
 import { LANGS as VIRAL_LANGS } from "./lib/viral/translate.js";
 import { MIN_VIEWS as VIRAL_MIN_VIEWS } from "./lib/viral/score.js";
@@ -922,6 +926,157 @@ app.delete("/api/planner/:id", requireIgAuth, (req, res) => {
   res.json({ ok: true, plan });
 });
 
+// ---- Video de referencia de una pieza planeada ----
+//
+// El mismo pipeline del radar, pero para un video que el creador encontró a
+// mano: pega la URL, la transcribe, y con la transcripción a la vista decide
+// si adaptarla a su estilo. Son dos pasos y no uno a propósito: transcribir
+// cuesta centavos y adaptar cuesta una llamada al modelo — que cada gasto
+// sea un clic suyo.
+
+app.post("/api/planner/:id/reference/transcribe", requireIgAuth, async (req, res) => {
+  try {
+    const item = getPlan(req.ig.igUserId).find((p) => p.id === req.params.id);
+    if (!item) {
+      const e = new Error("Esa pieza no existe.");
+      e.status = 404;
+      throw e;
+    }
+    const url = String(req.body?.url || item.refUrl || "").trim();
+    const parsed = parseExternalUrl(url);
+    if (!parsed) {
+      const e = new Error("Pegá un enlace de un video de TikTok o Instagram.");
+      e.status = 400;
+      throw e;
+    }
+
+    const src = await resolveViralSource({ url, platform: parsed.platform });
+    let transcript = src.transcript || "";
+    let source = src.source || "";
+
+    // Sin subtítulos automáticos queda Deepgram, si hay archivo de video.
+    if (!transcript && src.videoUrl && DEEPGRAM_API_KEY) {
+      const dg = await deepgramTranscribe(src.videoUrl, DEEPGRAM_API_KEY, { detectLanguage: true });
+      if (dg.transcript) {
+        transcript = dg.transcript;
+        source = `Deepgram (idioma detectado: ${dg.language || "?"})`;
+      }
+    }
+
+    if (src.costUsd) {
+      recordViralUsage(req.ig.igUserId, {
+        concepto: `Transcribir referencia ${parsed.platform}`,
+        usd: src.costUsd,
+        results: 1,
+        countsAsSearch: false,
+      });
+    }
+
+    if (!transcript) {
+      const e = new Error(
+        "No se pudo sacar la transcripción: el video no tiene subtítulos automáticos y el proveedor no expone el archivo para transcribirlo."
+      );
+      e.status = 422;
+      throw e;
+    }
+
+    const actualizado = updatePlanItem(req.ig.igUserId, req.params.id, {
+      refUrl: url,
+      refTranscript: transcript,
+      refTranscriptSource: source,
+    });
+    res.json({ ok: true, item: actualizado, usage: getViralUsage(req.ig.igUserId) });
+  } catch (err) {
+    console.error("[/api/planner/:id/reference/transcribe] ERROR:", err.message);
+    sendError(res, {
+      details: {
+        status: err.status || 500,
+        type: "planner_reference",
+        message: err.message,
+        hint: err.status === 400 || err.status === 422 ? "" : "Necesita APIFY_TOKEN configurado.",
+      },
+    });
+  }
+});
+
+app.post("/api/planner/:id/reference/adapt", requireIgAuth, async (req, res) => {
+  try {
+    const item = getPlan(req.ig.igUserId).find((p) => p.id === req.params.id);
+    if (!item) {
+      const e = new Error("Esa pieza no existe.");
+      e.status = 404;
+      throw e;
+    }
+    if (!item.refTranscript) {
+      const e = new Error("Primero transcribí el video de referencia: sin transcripción el guion se lo inventa.");
+      e.status = 409;
+      throw e;
+    }
+    const parsed = parseExternalUrl(item.refUrl || "");
+
+    const misHashtags = (getCachedViralSuggestions(req.ig.igUserId)?.hashtagsPropios || [])
+      .map((h) => h.termino)
+      .filter(Boolean)
+      .slice(0, 8);
+
+    const source = {
+      id: `plan-${item.id}`,
+      platform: parsed?.platform || "tiktok",
+      url: item.refUrl,
+      caption: "",
+      queryLang: "es",
+      tema: item.categoria || null,
+    };
+
+    const out = await adaptVideo(source, {
+      openaiKey: OPENAI_API_KEY,
+      misHashtags,
+      transcriptYaHecho: { transcript: item.refTranscript, source: item.refTranscriptSource },
+    });
+    if (!out.ok) {
+      const e = new Error(out.error);
+      e.status = 502;
+      throw e;
+    }
+
+    // Queda en la biblioteca de Ideas como cualquier adaptación, y la pieza
+    // del planificador se llena con el guion, el copy y los hashtags.
+    const idea = saveViralIdea(req.ig.igUserId, {
+      source,
+      transcript: item.refTranscript,
+      transcriptSource: item.refTranscriptSource,
+      adaptation: out.adaptation,
+    });
+    updateViralIdea(req.ig.igUserId, idea.id, {
+      estado: "produccion",
+      planItemId: item.id,
+      planFecha: item.fecha || "",
+    });
+
+    const g = out.adaptation.guion || {};
+    const actualizado = updatePlanItem(req.ig.igUserId, req.params.id, {
+      refIdeaId: idea.id,
+      titulo: item.titulo && item.titulo !== "Sin título" ? item.titulo : g.titulo || item.titulo,
+      hook: g.hook || item.hook,
+      guion: guionATexto(g),
+      copy: g.copy || item.copy,
+      hashtags: g.hashtags || item.hashtags,
+    });
+
+    res.json({ ok: true, item: actualizado, idea, adaptation: out.adaptation, counts: viralIdeaCounts(req.ig.igUserId) });
+  } catch (err) {
+    console.error("[/api/planner/:id/reference/adapt] ERROR:", err.message);
+    sendError(res, {
+      details: {
+        status: err.status || 500,
+        type: "planner_reference_adapt",
+        message: err.message,
+        hint: err.status === 409 ? "" : "Necesita OPENAI_API_KEY configurada.",
+      },
+    });
+  }
+});
+
 // ------------------------------------------------------------
 //  Historial de cambios de estrategia (CRUD)
 // ------------------------------------------------------------
@@ -1313,6 +1468,35 @@ app.get("/api/viral/suggestions", requireIgAuth, async (req, res) => {
   }
 });
 
+// Cargar el archivo de estilo con los guiones REALES del creador, sacados
+// de las transcripciones de sus propias publicaciones. Es lo que hace que
+// los guiones adaptados dejen de sonar genéricos.
+app.post("/api/viral/style/import", requireIgAuth, async (req, res) => {
+  try {
+    const max = Math.min(Number(req.body?.max) || 30, 30);
+    const media = await getMediaData(50, false, req.ig);
+    const analysis = analyze({ account: (await getAccountData(false, req.ig)).profile, media: media.media });
+
+    const out = importStyleFromPosts(analysis.posts, { max });
+    if (!out.ok) {
+      return sendError(res, {
+        details: { status: 400, type: "viral_style_import", message: out.error, hint: "" },
+      });
+    }
+    res.json({ ok: true, ...out, estilo: styleStatus() });
+  } catch (err) {
+    console.error("[/api/viral/style/import] ERROR:", err.message);
+    sendError(res, {
+      details: {
+        status: err.status || 500,
+        type: "viral_style_import",
+        message: err.message,
+        hint: "Necesita que tus reels ya estén transcritos (Análisis de contenido → Transcribir).",
+      },
+    });
+  }
+});
+
 // Olvidar los videos ya vistos (vuelven a aparecer como nuevos).
 app.delete("/api/viral/seen", requireIgAuth, (req, res) => {
   clearViralSeen(req.ig.igUserId);
@@ -1376,7 +1560,9 @@ app.post("/api/viral/search", requireIgAuth, async (req, res) => {
       openaiKey: OPENAI_API_KEY,
       refresh: req.query.refresh === "1",
     });
-    res.json(out);
+    // Queda en el historial para poder volver a abrirla después sin gastar.
+    const guardada = recordViralSearch(req.ig.igUserId, { params: out.params || req.body, result: out });
+    res.json({ ...out, searchId: guardada.id, searches: getViralSearches(req.ig.igUserId) });
   } catch (err) {
     console.error("[/api/viral/search] ERROR:", err.message);
     sendError(res, {
@@ -1393,6 +1579,47 @@ app.post("/api/viral/search", requireIgAuth, async (req, res) => {
       },
     });
   }
+});
+
+// --- Historial de búsquedas: el radar deja de perder lo buscado ---
+
+app.get("/api/viral/searches", requireIgAuth, (req, res) => {
+  res.json({ ok: true, searches: getViralSearches(req.ig.igUserId) });
+});
+
+// Reabrir una búsqueda guardada. SOLO desde caché: si ya no está, devuelve
+// 409 y la UI ofrece volver a correrla — nunca gasta sin que se lo pidan.
+app.post("/api/viral/searches/:id/open", requireIgAuth, async (req, res) => {
+  try {
+    const guardada = getViralSearch(req.ig.igUserId, req.params.id);
+    if (!guardada) {
+      const e = new Error("Esa búsqueda ya no está en tu historial.");
+      e.status = 404;
+      throw e;
+    }
+    const out = await viralSearch(req.ig.igUserId, guardada.params, {
+      openaiKey: OPENAI_API_KEY,
+      soloCache: true,
+    });
+    res.json({ ...out, searchId: guardada.id, searches: getViralSearches(req.ig.igUserId) });
+  } catch (err) {
+    sendError(res, {
+      details: {
+        status: err.status || 500,
+        type: "viral_search_open",
+        message: err.message,
+        hint: err.status === 409 ? "La caché de esa búsqueda ya no existe." : "",
+      },
+    });
+  }
+});
+
+app.delete("/api/viral/searches/:id", requireIgAuth, (req, res) => {
+  res.json({ ok: true, searches: deleteViralSearch(req.ig.igUserId, req.params.id) });
+});
+
+app.delete("/api/viral/searches", requireIgAuth, (req, res) => {
+  res.json({ ok: true, searches: clearViralSearches(req.ig.igUserId) });
 });
 
 // Pipeline "Adaptar": transcripcion -> estructura viral -> guion propio.
@@ -1529,7 +1756,13 @@ app.post("/api/viral/ideas/:id/to-planner", requireIgAuth, (req, res) => {
     }
     const item = addPlanItem(req.ig.igUserId, ideaAPlanItem(idea, req.body || {}));
     // Al planificarla pasa a "en producción": ya no es sólo una idea suelta.
-    const actualizada = updateViralIdea(req.ig.igUserId, req.params.id, { estado: "produccion" });
+    // Y se guarda el vínculo, para que la biblioteca muestre que ya está
+    // agendada y para cuándo.
+    const actualizada = updateViralIdea(req.ig.igUserId, req.params.id, {
+      estado: "produccion",
+      planItemId: item.id,
+      planFecha: item.fecha || "",
+    });
     res.json({ ok: true, planItem: item, idea: actualizada, counts: viralIdeaCounts(req.ig.igUserId) });
   } catch (err) {
     sendError(res, { details: { status: err.status || 500, type: "viral_planner", message: err.message, hint: "" } });

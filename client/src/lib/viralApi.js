@@ -29,6 +29,25 @@ export const getViralConfig = async () =>
 export const getSuggestions = async ({ force = false } = {}) =>
   json(await apiFetch(`/api/viral/suggestions${force ? "?force=1" : ""}`), "No se pudieron cargar las recomendaciones.");
 
+// Carga el archivo de estilo con las transcripciones de tus propios
+// reels (ordenadas por engagement). Es lo que evita guiones genéricos.
+export const importStyleFromPosts = async ({ max = 30 } = {}) =>
+  json(await post("/api/viral/style/import", { max }), "No se pudieron importar tus guiones.");
+
+// --- Búsquedas guardadas ---
+export const getSearches = async () =>
+  json(await apiFetch("/api/viral/searches"), "No se pudo cargar el historial de búsquedas.");
+
+// Reabre una búsqueda guardada. SÓLO lee de la caché: nunca gasta.
+export const openSearch = async (id) =>
+  json(await post(`/api/viral/searches/${id}/open`), "No se pudo reabrir esa búsqueda.");
+
+export const deleteSearch = async (id) =>
+  json(await apiFetch(`/api/viral/searches/${id}`, { method: "DELETE" }), "No se pudo eliminar la búsqueda.");
+
+export const clearSearches = async () =>
+  json(await apiFetch("/api/viral/searches", { method: "DELETE" }), "No se pudieron eliminar las búsquedas.");
+
 // Olvida los videos ya vistos: vuelven a aparecer como nuevos.
 export const clearSeen = async () =>
   json(await apiFetch("/api/viral/seen", { method: "DELETE" }), "No se pudo limpiar el historial.");

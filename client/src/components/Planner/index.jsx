@@ -116,6 +116,9 @@ export default function Planner({ demo, posts, timing }) {
         onDuplicate={duplicate}
         onCompleteWithAI={completeWithAI}
         timing={timing}
+        onItemPatched={(actualizado) =>
+          setPlan((list) => list.map((p) => (p.id === actualizado.id ? actualizado : p)))
+        }
       />
     );
   }
