@@ -957,6 +957,31 @@ function marcaDeArranque() {
 const MARCA = marcaDeArranque();
 const ARRANQUE = new Date().toISOString();
 
+// Mitad "infraestructura" del diagnóstico, sin auth y sin ningún dato de
+// ninguna cuenta: sólo si el disco de este contenedor persiste o no. Va sin
+// auth porque el <img>/curl de un diagnóstico no puede mandar headers de
+// sesión, y sin esto no hay forma de responder "¿se perdieron los datos?"
+// desde afuera. No expone tokens, ids, contenido ni conteos.
+app.get("/api/diag/persistencia", (req, res) => {
+  let escribible = false;
+  try {
+    const t = path.join(DATA_DIR, ".escritura-test");
+    fs.writeFileSync(t, "1");
+    fs.unlinkSync(t);
+    escribible = true;
+  } catch {
+    /* no escribible */
+  }
+  res.json({
+    ok: true,
+    variableDataDirPuesta: !!process.env.DATA_DIR,
+    escribible,
+    primeraVez: MARCA.primeraVez,
+    arranqueDeEsteProceso: ARRANQUE,
+    persisteEntreDeploys: MARCA.primeraVez !== ARRANQUE,
+  });
+});
+
 app.get("/api/diag/storage", requireIgAuth, (req, res) => {
   const cuentas = [];
   const root = path.join(DATA_DIR, "accounts");
