@@ -213,13 +213,32 @@ export default function PlannerDetail({ item, posts, onBack, onPatch, onDelete, 
     return f;
   };
 
+  // Completar con IA rellena SOLO los campos vacíos — pero "vacío" lo decide
+  // el backend leyendo la pieza del disco, no lo que hay en pantalla. Si el
+  // creador acaba de escribir un guion y todavía no guardó, el disco lo ve
+  // vacío, la IA escribe uno, y al refrescar el borrador se perdía lo suyo.
+  //
+  // Por eso: lo que está en pantalla se guarda PRIMERO, y después la IA
+  // completa. Y al volver se aplican únicamente los campos que la IA reporta
+  // haber completado, en vez de reemplazar el borrador entero.
   const completeWithAI = async () => {
     setCompleting(true);
     setMsg(null);
     try {
+      if (dirty) await onPatch(item.id, draft);
       const { completed, item: updated } = await onCompleteWithAI(item.id);
-      if (updated) setDraft(fieldsFromItem(updated));
-      setMsg(completed?.length ? `✨ IA completó: ${completed.join(", ")}.` : "La pieza ya estaba completa.");
+      if (updated) {
+        setDraft((d) => {
+          const next = { ...d };
+          for (const k of completed || []) if (k in next && updated[k] != null) next[k] = updated[k];
+          return next;
+        });
+      }
+      setMsg(
+        completed?.length
+          ? `✨ IA completó: ${completed.join(", ")}. Lo que ya estaba escrito quedó intacto.`
+          : "La pieza ya estaba completa: no toqué nada."
+      );
     } catch (e) {
       setMsg(`⚠️ ${e.message}`);
     } finally {

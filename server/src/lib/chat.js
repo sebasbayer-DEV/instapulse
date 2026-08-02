@@ -193,20 +193,27 @@ export async function extractPlanItem(content, { apiKey } = {}) {
 
 const COMPLETE_FIELDS = ["guion", "copy", "hashtags", "hook", "concepto", "dia", "hora"];
 
-const COMPLETE_SCHEMA = {
+const COMPLETE_DEFS = {
+  guion: { type: "string", description: "Guion completo listo para grabar: hook inicial (primeros 3 seg), desarrollo, cierre con CTA. Texto plano sin markdown" },
+  copy: { type: "string", description: "Copy del post listo para pegar en Instagram, SIN hashtags" },
+  hashtags: { type: "string", description: "5-10 hashtags separados por espacio" },
+  hook: { type: "string", description: "Tipo de hook usado (de los que le funcionan a la cuenta)" },
+  concepto: { type: "string", description: "Resumen del concepto en 1-2 frases" },
+  dia: { type: "string", description: "Día sugerido en minúsculas (lunes..domingo) según sus mejores días" },
+  hora: { type: "string", description: "Hora sugerida HH:MM según sus mejores franjas" },
+};
+
+// El esquema se arma con los campos VACIOS y nada mas. Antes pedia los siete
+// y confiaba en la instruccion "los que no falten, repitelos tal cual": el
+// modelo igual reescribia el guion existente y solo lo salvaba un filtro
+// posterior. Si el campo no esta en el esquema, el modelo no puede tocarlo —
+// la preservacion deja de depender de que obedezca.
+const completeSchema = (missing) => ({
   type: "object",
   additionalProperties: false,
-  properties: {
-    guion: { type: "string", description: "Guion completo listo para grabar: hook inicial (primeros 3 seg), desarrollo, cierre con CTA. Texto plano sin markdown" },
-    copy: { type: "string", description: "Copy del post listo para pegar en Instagram, SIN hashtags" },
-    hashtags: { type: "string", description: "5-10 hashtags separados por espacio" },
-    hook: { type: "string", description: "Tipo de hook usado (de los que le funcionan a la cuenta)" },
-    concepto: { type: "string", description: "Resumen del concepto en 1-2 frases" },
-    dia: { type: "string", description: "Día sugerido en minúsculas (lunes..domingo) según sus mejores días" },
-    hora: { type: "string", description: "Hora sugerida HH:MM según sus mejores franjas" },
-  },
-  required: COMPLETE_FIELDS,
-};
+  properties: Object.fromEntries(missing.map((k) => [k, COMPLETE_DEFS[k]])),
+  required: missing,
+});
 
 // Genera SOLO los campos vacios de un item del planificador, coherentes con
 // lo que la pieza ya tiene (guion, copy, titulo...) y con los datos de la cuenta.
@@ -231,9 +238,11 @@ export async function completePlanFields(item, ctx, { apiKey } = {}) {
   const task =
     `\n=== TAREA PUNTUAL (no estás chateando) ===\n` +
     `Una pieza del planificador está incompleta. Esto es lo que YA tiene:\n\n${existing}\n\n` +
-    `Genera los campos faltantes: ${missing.join(", ")}. Deben ser 100% coherentes con lo ya escrito (mismo tema, misma voz) y con los datos de la cuenta: ` +
+    `Genera ÚNICAMENTE los campos que faltan: ${missing.join(", ")}. Lo que ya está escrito arriba es del creador: no lo reescribas, ` +
+    `no lo "mejores" y no lo repitas — no está en el JSON que te pido justamente para que no puedas tocarlo. ` +
+    `Lo que generes tiene que ser 100% coherente con eso (mismo tema, misma voz) y con los datos de la cuenta: ` +
     `el copy con CTA y la longitud/estilo que mejor le rinde; los hashtags mezclando sus mejores con específicos del tema (nunca los que le rinden mal); ` +
-    `el día/hora de sus mejores franjas. Rellena TODOS los campos del JSON (los que no falten, repítelos tal cual están).`;
+    `el día/hora de sus mejores franjas.`;
 
   const client = new OpenAI({ apiKey });
   const res = await client.chat.completions.create({
@@ -242,7 +251,7 @@ export async function completePlanFields(item, ctx, { apiKey } = {}) {
       { role: "system", content: buildSystemPrompt(ctx) },
       { role: "user", content: task },
     ],
-    response_format: { type: "json_schema", json_schema: { name: "completar_pieza", strict: true, schema: COMPLETE_SCHEMA } },
+    response_format: { type: "json_schema", json_schema: { name: "completar_pieza", strict: true, schema: completeSchema(missing) } },
   });
   const out = res.choices?.[0]?.message?.content;
   if (!out) throw new Error("El modelo no devolvió contenido.");

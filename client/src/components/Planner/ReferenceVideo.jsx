@@ -19,7 +19,7 @@ export default function ReferenceVideo({ item, onItemUpdated, onIdeaCreated }) {
   const [transcribiendo, setTranscribiendo] = useState(false);
   const [adaptando, setAdaptando] = useState(false);
   const [error, setError] = useState(null);
-  const [listo, setListo] = useState(false);
+  const [listo, setListo] = useState(null); // { rellenados, respetados }
 
   const transcript = item.refTranscript || "";
   const yaAdaptado = !!item.refIdeaId;
@@ -45,7 +45,7 @@ export default function ReferenceVideo({ item, onItemUpdated, onIdeaCreated }) {
       const r = await adaptReference(item.id);
       onItemUpdated(r.item);
       onIdeaCreated?.(r);
-      setListo(true);
+      setListo({ rellenados: r.rellenados || [], respetados: r.respetados || [] });
     } catch (e) {
       setError(e.message);
     } finally {
@@ -124,8 +124,16 @@ export default function ReferenceVideo({ item, onItemUpdated, onIdeaCreated }) {
         <div className="mt-2 flex items-start gap-1.5 rounded-lg border border-sana/40 bg-sana/10 px-2.5 py-2 text-xs text-emerald-800">
           <Check size={13} className="mt-0.5 shrink-0" />
           <span>
-            Guion, copy y hashtags escritos con tu voz y cargados en los campos de arriba. Quedó también en tu
-            biblioteca de <b>Ideas</b>. Editá lo que quieras y guardá.
+            La adaptación quedó en tu biblioteca de <b>Ideas</b>.
+            {listo?.rellenados?.length > 0 && <> Se cargaron los campos vacíos: <b>{listo.rellenados.join(", ")}</b>.</>}
+            {/* Lo escrito a mano no se pisa: se dice cuál se respetó para que
+                el creador sepa dónde está la version nueva si la quiere. */}
+            {listo?.respetados?.length > 0 && (
+              <>
+                {" "}Dejé intacto lo que ya tenías en <b>{listo.respetados.join(", ")}</b> — la versión nueva está en
+                Ideas por si querés copiar algo.
+              </>
+            )}
           </span>
         </div>
       )}

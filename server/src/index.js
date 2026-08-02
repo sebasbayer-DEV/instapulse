@@ -1191,17 +1191,42 @@ app.post("/api/planner/:id/reference/adapt", requireIgAuth, async (req, res) => 
       planFecha: item.fecha || "",
     });
 
+    // Misma regla que "Completar con IA": lo que el creador ya escribió NO se
+    // pisa. La adaptación rellena lo vacío y nada más — si ya había un guion,
+    // queda intacto y la versión nueva vive en la biblioteca de Ideas, desde
+    // donde puede copiar lo que le sirva. Perderle un guion escrito a mano es
+    // mucho peor que obligarlo a un copiar/pegar.
     const g = out.adaptation.guion || {};
-    const actualizado = updatePlanItem(req.ig.igUserId, req.params.id, {
-      refIdeaId: idea.id,
-      titulo: item.titulo && item.titulo !== "Sin título" ? item.titulo : g.titulo || item.titulo,
-      hook: g.hook || item.hook,
-      guion: guionATexto(g),
-      copy: g.copy || item.copy,
-      hashtags: g.hashtags || item.hashtags,
-    });
+    const vacio = (v) => !String(v || "").trim();
+    const patch = { refIdeaId: idea.id };
+    const rellenados = [];
+    const respetados = [];
+    for (const [campo, valor] of [
+      ["titulo", g.titulo],
+      ["hook", g.hook],
+      ["guion", guionATexto(g)],
+      ["copy", g.copy],
+      ["hashtags", g.hashtags],
+    ]) {
+      const actual = campo === "titulo" && item.titulo === "Sin título" ? "" : item[campo];
+      if (vacio(actual) && !vacio(valor)) {
+        patch[campo] = valor;
+        rellenados.push(campo);
+      } else if (!vacio(actual)) {
+        respetados.push(campo);
+      }
+    }
+    const actualizado = updatePlanItem(req.ig.igUserId, req.params.id, patch);
 
-    res.json({ ok: true, item: actualizado, idea, adaptation: out.adaptation, counts: viralIdeaCounts(req.ig.igUserId) });
+    res.json({
+      ok: true,
+      item: actualizado,
+      idea,
+      adaptation: out.adaptation,
+      rellenados,
+      respetados,
+      counts: viralIdeaCounts(req.ig.igUserId),
+    });
   } catch (err) {
     console.error("[/api/planner/:id/reference/adapt] ERROR:", err.message);
     sendError(res, {
