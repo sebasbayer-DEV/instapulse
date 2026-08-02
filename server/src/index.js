@@ -12,6 +12,7 @@ import cors from "cors";
 import dotenv from "dotenv";
 import fs from "fs";
 import path from "path";
+import { DATA_DIR } from "./lib/dataDir.js";
 import { fileURLToPath } from "url";
 
 import { graphGet } from "./lib/graph.js";
@@ -924,6 +925,89 @@ app.patch("/api/planner/:id", requireIgAuth, (req, res) => {
 app.delete("/api/planner/:id", requireIgAuth, (req, res) => {
   const plan = deletePlanItem(req.ig.igUserId, req.params.id);
   res.json({ ok: true, plan });
+});
+
+// ------------------------------------------------------------
+//  Diagnóstico de persistencia.
+//
+//  Existe por un motivo concreto: en producción el disco del contenedor es
+//  EFÍMERO. Si DATA_DIR no apunta a un Volume montado, todo lo que el
+//  usuario guarda (planificador, ideas, cobros, reportes) desaparece en el
+//  siguiente redeploy — y desde afuera se ve igual que un bug del código.
+//
+//  La marca de arranque es la prueba: se escribe UNA vez y nunca se pisa.
+//  Si su fecha coincide siempre con el último deploy, el disco no persiste.
+// ------------------------------------------------------------
+const BOOT_MARKER = path.join(DATA_DIR, ".primera-vez.json");
+
+function marcaDeArranque() {
+  try {
+    return JSON.parse(fs.readFileSync(BOOT_MARKER, "utf8"));
+  } catch {
+    const marca = { primeraVez: new Date().toISOString() };
+    try {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+      fs.writeFileSync(BOOT_MARKER, JSON.stringify(marca));
+    } catch {
+      /* si ni siquiera se puede escribir, el diagnostico lo dira igual */
+    }
+    return marca;
+  }
+}
+const MARCA = marcaDeArranque();
+const ARRANQUE = new Date().toISOString();
+
+app.get("/api/diag/storage", requireIgAuth, (req, res) => {
+  const cuentas = [];
+  const root = path.join(DATA_DIR, "accounts");
+  try {
+    for (const id of fs.readdirSync(root)) {
+      const dir = path.join(root, id);
+      if (!fs.statSync(dir).isDirectory()) continue;
+      const leer = (f) => {
+        try {
+          return JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"));
+        } catch {
+          return null;
+        }
+      };
+      cuentas.push({
+        id,
+        esLaActual: id === req.ig.igUserId,
+        archivos: fs.readdirSync(dir).length,
+        piezasEnPlanificador: leer("planner.json")?.length ?? null,
+        ideasDelRadar: leer("viral-ideas.json")?.length ?? null,
+        busquedasGuardadas: leer("viral-searches.json")?.length ?? null,
+        reportes: leer("reports.json")?.length ?? null,
+      });
+    }
+  } catch {
+    /* sin carpeta de cuentas todavia */
+  }
+
+  let escribible = false;
+  try {
+    const t = path.join(DATA_DIR, ".escritura-test");
+    fs.writeFileSync(t, "1");
+    fs.unlinkSync(t);
+    escribible = true;
+  } catch {
+    /* no escribible */
+  }
+
+  res.json({
+    ok: true,
+    dataDir: DATA_DIR,
+    dataDirEsVolumen: DATA_DIR !== path.resolve(process.cwd(), "server/.cache") && !!process.env.DATA_DIR,
+    variableDataDirPuesta: !!process.env.DATA_DIR,
+    escribible,
+    // Si `primeraVez` se parece a `arranque`, el disco NO sobrevivió el deploy.
+    primeraVez: MARCA.primeraVez,
+    arranqueDeEsteProceso: ARRANQUE,
+    persisteEntreDeploys: MARCA.primeraVez !== ARRANQUE,
+    cuentaActual: req.ig.igUserId,
+    cuentas,
+  });
 });
 
 // ---- Video de referencia de una pieza planeada ----
