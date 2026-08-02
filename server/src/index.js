@@ -940,22 +940,47 @@ app.delete("/api/planner/:id", requireIgAuth, (req, res) => {
 // ------------------------------------------------------------
 const BOOT_MARKER = path.join(DATA_DIR, ".primera-vez.json");
 
+// Contador de arranques, no comparacion de fechas: la primera version
+// comparaba `primeraVez` con la hora de arranque y ambas se generaban en el
+// mismo tick, asi que daba "persiste" por 1 milisegundo de diferencia. El
+// contador no miente: si llega a 2, el archivo sobrevivio a un reinicio.
 function marcaDeArranque() {
+  let marca = null;
   try {
-    return JSON.parse(fs.readFileSync(BOOT_MARKER, "utf8"));
+    marca = JSON.parse(fs.readFileSync(BOOT_MARKER, "utf8"));
   } catch {
-    const marca = { primeraVez: new Date().toISOString() };
-    try {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-      fs.writeFileSync(BOOT_MARKER, JSON.stringify(marca));
-    } catch {
-      /* si ni siquiera se puede escribir, el diagnostico lo dira igual */
-    }
-    return marca;
+    marca = null;
   }
+  const actualizada = marca?.primeraVez
+    ? { ...marca, arranques: (marca.arranques || 1) + 1, ultimoArranque: new Date().toISOString() }
+    : { primeraVez: new Date().toISOString(), arranques: 1, ultimoArranque: new Date().toISOString() };
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(BOOT_MARKER, JSON.stringify(actualizada));
+  } catch {
+    /* si ni siquiera se puede escribir, el diagnostico lo dira igual */
+  }
+  return actualizada;
 }
 const MARCA = marcaDeArranque();
 const ARRANQUE = new Date().toISOString();
+
+// Un disco efimero en produccion no puede ser un detalle silencioso: se
+// pierde TODO lo que el usuario guarda en cada redeploy y parece un bug de
+// la app. Si arrancamos de cero teniendo DATA_DIR puesto, se grita.
+if (MARCA.arranques === 1 && process.env.DATA_DIR) {
+  console.warn(
+    "\n" +
+      "############################################################\n" +
+      "  ATENCION: el disco de datos arranco VACIO.\n" +
+      `  DATA_DIR = ${DATA_DIR}\n` +
+      "  Si esto se repite en cada deploy, NO hay un Volume montado en\n" +
+      "  esa ruta y todo lo que guarde el usuario (planificador, ideas,\n" +
+      "  reportes, cobros) se borra en el siguiente redeploy.\n" +
+      "  Railway: Service > Variables/Data > Volume, mount path = " + DATA_DIR + "\n" +
+      "############################################################\n"
+  );
+}
 
 // Mitad "infraestructura" del diagnóstico, sin auth y sin ningún dato de
 // ninguna cuenta: sólo si el disco de este contenedor persiste o no. Va sin
@@ -977,8 +1002,11 @@ app.get("/api/diag/persistencia", (req, res) => {
     variableDataDirPuesta: !!process.env.DATA_DIR,
     escribible,
     primeraVez: MARCA.primeraVez,
+    arranquesContados: MARCA.arranques,
     arranqueDeEsteProceso: ARRANQUE,
-    persisteEntreDeploys: MARCA.primeraVez !== ARRANQUE,
+    // La prueba: si el contador va en 1 despues de un redeploy, el archivo
+    // no sobrevivio y el disco es efimero.
+    persisteEntreDeploys: MARCA.arranques > 1,
   });
 });
 
@@ -1028,8 +1056,9 @@ app.get("/api/diag/storage", requireIgAuth, (req, res) => {
     escribible,
     // Si `primeraVez` se parece a `arranque`, el disco NO sobrevivió el deploy.
     primeraVez: MARCA.primeraVez,
+    arranquesContados: MARCA.arranques,
     arranqueDeEsteProceso: ARRANQUE,
-    persisteEntreDeploys: MARCA.primeraVez !== ARRANQUE,
+    persisteEntreDeploys: MARCA.arranques > 1,
     cuentaActual: req.ig.igUserId,
     cuentas,
   });
