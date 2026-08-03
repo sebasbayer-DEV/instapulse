@@ -19,10 +19,26 @@ const FORMAT_ICON = { Reel: "🎬", Carrusel: "🖼️", Foto: "📷" };
 const EMPTY_FORM = { titulo: "", fecha: todayStr(), hora: "19:00", formato: "Reel" };
 
 function EstadoPill({ item }) {
-  if (item.estado === "publicado") return <span className="rounded-full bg-sana/15 px-2 py-0.5 text-[11px] font-bold text-sana">Publicado</span>;
-  if (item.estado === "descartado") return <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-500 line-through">Descartado</span>;
-  if (isBorrador(item)) return <span className="rounded-full bg-alerta/15 px-2 py-0.5 text-[11px] font-bold text-alerta">Borrador</span>;
-  return <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-bold text-accent-light">Planeado</span>;
+  const estilos = {
+    publicado: "bg-sana/15 text-sana",
+    grabado: "bg-amber-500/15 text-amber-600",
+    editado: "bg-sky-500/15 text-sky-600",
+    descartado: "bg-slate-100 text-slate-500 line-through",
+  };
+
+  const etiquetas = {
+    publicado: "✅ Publicado",
+    grabado: "🎥 Grabado",
+    editado: "✏️ Editado",
+    planeado: "📋 Planeado",
+    descartado: "🚫 Descartado",
+  };
+
+  const borrador = isBorrador(item);
+  const clase = estilos[item.estado] || "bg-accent/15 text-accent-light";
+  const label = borrador ? "Borrador" : etiquetas[item.estado] || etiquetas.planeado;
+
+  return <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${clase}`}>{label}</span>;
 }
 
 function Metrics({ item, posts }) {

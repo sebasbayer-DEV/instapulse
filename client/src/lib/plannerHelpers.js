@@ -12,6 +12,8 @@ export const formatStyle = (f) => FORMAT_STYLE[f] || { chip: "bg-slate-100 text-
 
 export const ESTADO_STYLE = {
   planeado: "border-slate-200 bg-white text-slate-700",
+  grabado: "border-amber-500/40 bg-amber-500/10 text-amber-600",
+  editado: "border-sky-500/40 bg-sky-500/10 text-sky-600",
   publicado: "border-sana/40 bg-sana/10 text-sana",
   descartado: "border-slate-200 bg-slate-50 text-slate-400 line-through",
 };

@@ -390,10 +390,12 @@ export default function PlannerDetail({ item, posts, onBack, onPatch, onDelete, 
                 />
               )}
               {draft.fecha && <p className="text-xs text-slate-500">{weekLabel(draft.fecha)}</p>}
-              <Field label="Estado">
+              <Field label="Pipeline de producción">
                 <div className="flex flex-wrap gap-2">
                   {[
-                    { id: "planeado", label: "⬜ Planeado" },
+                    { id: "planeado", label: "📋 Planeado" },
+                    { id: "grabado", label: "🎥 Grabado" },
+                    { id: "editado", label: "✏️ Editado" },
                     { id: "publicado", label: "✅ Publicado" },
                     { id: "descartado", label: "🚫 Descartado" },
                   ].map((o) => (
