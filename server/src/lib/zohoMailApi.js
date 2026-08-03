@@ -110,7 +110,10 @@ async function uploadAttachment(accountId, token, { filename, content }) {
   const body = await res.json().catch(() => ({}));
   const data = Array.isArray(body.data) ? body.data[0] : body.data;
   if (!res.ok || !data?.storeName) {
-    throw httpErr(502, `Zoho no aceptó el adjunto "${filename}". Probá de nuevo en un momento.`);
+    const detail = body?.data?.[0]?.error || body?.status?.description || `HTTP ${res.status}`;
+    const err = new Error(`Zoho rechazó el adjunto "${filename}": ${detail}. Se omitirá en el envío.`);
+    err.skipped = true;
+    throw err;
   }
   return { storeName: data.storeName, attachmentPath: data.attachmentPath, attachmentName: data.attachmentName };
 }
@@ -124,7 +127,16 @@ export async function sendViaZohoApi(cfg, { to, subject, text, attachments = [] 
   const accountId = await getAccountId(cfg, token);
 
   const uploaded = [];
-  for (const a of attachments) uploaded.push(await uploadAttachment(accountId, token, a));
+  const skipped = [];
+  for (const a of attachments) {
+    try {
+      uploaded.push(await uploadAttachment(accountId, token, a));
+    } catch (err) {
+      // Un adjunto rechazado no tumba el envio: se omite y se reporta al usuario.
+      skipped.push(a.filename);
+      console.warn(`[Zoho adjuntos] Omitido: ${err.message}`);
+    }
+  }
 
   const res = await fetch(`${MAIL_BASE}/api/accounts/${accountId}/messages`, {
     method: "POST",
@@ -143,5 +155,5 @@ export async function sendViaZohoApi(cfg, { to, subject, text, attachments = [] 
     const detail = body?.data?.moreInfo || body?.status?.description || `HTTP ${res.status}`;
     throw httpErr(502, `Zoho no pudo enviar el correo: ${detail}`);
   }
-  return { messageId: body?.data?.messageId || null, accepted: to.split(",").map((s) => s.trim()) };
+  return { messageId: body?.data?.messageId || null, accepted: to.split(",").map((s) => s.trim()), skipped };
 }

@@ -740,16 +740,18 @@ export default function InvoicesTab({ isDemo, invoicePrefill, onPrefillConsumed 
       documents: [],
       fetchBytes: fetchBillingDocumentBytes,
     });
-    const updated = await sendInvoiceEmail(inv.id, {
+    const res = await sendInvoiceEmail(inv.id, {
       to, subject, message,
       pdfBase64: base64,
       fileName: `cuenta-cobro-${n}.pdf`,
       documentIds: docs.map((d) => d.id),
     });
-    setData((d) => ({ ...d, invoices: d.invoices.map((i) => (i.id === updated.id ? updated : i)) }));
+    // res puede tener skipped desde el servidor (Zoho)
+    const serverSkipped = res.skipped || [];
+    setData((d) => ({ ...d, invoices: d.invoices.map((i) => (i.id === res.id ? res : i)) }));
     setSendFor(null);
     setNotice(
-      `Cuenta N° ${n} enviada a ${to}.` + (skipped.length ? ` Ojo: no se pudieron adjuntar ${skipped.join(", ")}.` : "")
+      `Cuenta N° ${n} enviada a ${to}.` + (serverSkipped.length ? ` Ojo: no se pudieron adjuntar ${serverSkipped.join(", ")}.` : "")
     );
   };
 

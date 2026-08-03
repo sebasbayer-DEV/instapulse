@@ -120,8 +120,10 @@ export const deleteEmailConfig = async () =>
   (await json(await apiFetch("/api/billing/email", { method: "DELETE" }), "No se pudo borrar la configuración.")).emailConfig;
 export const sendTestEmail = async () =>
   (await json(await apiFetch("/api/billing/email/test", { method: "POST" }), "No se pudo enviar el correo de prueba.")).sentTo;
-export const sendInvoiceEmail = async (id, payload) =>
-  (await json(await apiFetch(`/api/invoices/${id}/send`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }), "No se pudo enviar la cuenta de cobro.")).invoice;
+export const sendInvoiceEmail = async (id, payload) => {
+  const result = await json(await apiFetch(`/api/invoices/${id}/send`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }), "No se pudo enviar la cuenta de cobro.");
+  return { ...result.invoice, skipped: result.skipped || [] };
+};
 
 // ---- Bandeja "Me cobran" ----
 export const getInbox = async () => json(await apiFetch("/api/inbox"), "No se pudo cargar la bandeja.");

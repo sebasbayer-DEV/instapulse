@@ -2056,7 +2056,7 @@ app.post("/api/invoices/:id/send", requireIgAuth, async (req, res) => {
         // Un documento ilegible no tumba el envio: se omite y se sigue con los demas.
       }
     }
-    await sendMail(req.ig.igUserId, {
+    const mailResult = await sendMail(req.ig.igUserId, {
       to,
       subject,
       text: message,
@@ -2064,9 +2064,10 @@ app.post("/api/invoices/:id/send", requireIgAuth, async (req, res) => {
     });
     const invoice = markInvoiceSent(req.ig.igUserId, req.params.id, to);
     if (!invoice) return sendError(res, { details: { status: 404, type: "cobros", message: "Cuenta de cobro no encontrada.", hint: "" } });
-    console.log(`
-[/api/invoices] Cuenta N° ${String(invoice.number).padStart(3, "0")} enviada por correo a ${to}.`);
-    res.json({ ok: true, invoice });
+    const n = String(invoice.number).padStart(3, "0");
+    const msg = `Cuenta N° ${n} enviada por correo a ${to}.` + (mailResult.skipped?.length ? ` Ojo: no se pudieron adjuntar ${mailResult.skipped.join(", ")}.` : "");
+    console.log(`\n[/api/invoices] ${msg}`);
+    res.json({ ok: true, invoice, skipped: mailResult.skipped || [] });
   } catch (err) {
     sendError(res, { details: { status: err.status || 500, type: "cobros", message: err.message, hint: "" } });
   }
