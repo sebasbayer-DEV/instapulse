@@ -6,7 +6,7 @@ export default function InvoiceDesignPreview({ branding, profile, company }) {
       {/* Simulación de cuenta de cobro */}
       <div className="rounded-lg border border-slate-200 bg-white p-6">
         {/* Encabezado */}
-        <div className="flex items-start justify-between border-b-2 pb-4" style={{ borderColor: branding?.color || "#e2e8f0" }}>
+        <div className="flex items-start justify-between border-b-4 pb-4" style={{ borderColor: branding?.color || "#E8A33D" }}>
           <div className="flex items-center gap-4">
             {branding?.logoDataUrl ? (
               <img
@@ -28,7 +28,7 @@ export default function InvoiceDesignPreview({ branding, profile, company }) {
           </div>
           <div className="text-right">
             <p className="text-xs font-bold text-slate-600">CUENTA DE COBRO</p>
-            <p className="text-lg font-bold" style={{ color: branding?.color || "#1e293b" }}>
+            <p className="text-lg font-bold" style={{ color: branding?.color || "#E8A33D" }}>
               N° 001
             </p>
           </div>
@@ -64,13 +64,13 @@ export default function InvoiceDesignPreview({ branding, profile, company }) {
           </div>
           <div
             className="border-t-2 pt-3"
-            style={{ borderColor: branding?.color || "#e2e8f0" }}
+            style={{ borderColor: branding?.color || "#E8A33D" }}
           >
             <div className="flex justify-between">
               <span className="font-bold text-slate-900">TOTAL:</span>
               <span
                 className="text-lg font-bold"
-                style={{ color: branding?.color || "#1e293b" }}
+                style={{ color: branding?.color || "#E8A33D" }}
               >
                 $2.500.000 COP
               </span>

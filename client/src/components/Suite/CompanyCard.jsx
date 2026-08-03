@@ -9,10 +9,10 @@ export default function CompanyCard({ icon: Icon, label, value, unit, color = "s
   return (
     <button
       onClick={onClick}
-      className={`rounded-lg border-2 p-4 text-left transition ${
+      className={`rounded-lg border border-slate-200 p-4 text-left transition ${
         isActive
-          ? `${colorMap[color]} border-current`
-          : "border-slate-200 bg-white hover:border-slate-300"
+          ? `bg-white border-t-4 border-t-ambar shadow-sm`
+          : "bg-white hover:border-slate-300 hover:shadow-sm"
       }`}
     >
       <div className="flex items-start justify-between gap-2">

@@ -7,10 +7,10 @@ export default function DocumentationCard({ icon: Icon, label, status, count, on
   return (
     <button
       onClick={onClick}
-      className={`flex flex-col items-start gap-3 rounded-lg border-2 p-4 transition ${
+      className={`flex flex-col items-start gap-3 rounded-lg border border-slate-200 p-4 transition ${
         isActive
-          ? "border-accent bg-accent/5"
-          : "border-slate-200 bg-white hover:border-slate-300"
+          ? "border-t-4 border-t-ambar bg-white shadow-sm"
+          : "border-t-4 border-t-slate-200 bg-white hover:border-slate-300"
       }`}
     >
       <div className="flex items-center gap-2">
