@@ -9,7 +9,7 @@ import fs from "fs";
 import crypto from "crypto";
 import { accountCacheFile } from "./accountStore.js";
 
-const ESTADOS = ["planeado", "publicado", "descartado"];
+const ESTADOS = ["planeado", "grabado", "editado", "publicado", "descartado"];
 
 function read(igUserId) {
   try {
