@@ -7,7 +7,7 @@ import { useState, useEffect } from "react";
 import {
   ChevronRight, ChevronDown, Loader2, ShieldCheck, HelpCircle, ArrowLeft,
   Aperture, Activity, Radar, FileText, FileSignature, Receipt, Calculator,
-  Check, Plug, BarChart3, Send, User, Building2,
+  Check, Plug, BarChart3, Send, User, Building2, Clock,
 } from "lucide-react";
 import { verifyIgAccount, findIgUserIdFromToken, apiUrl } from "../../lib/api.js";
 import { setStoredAuth } from "../../lib/auth.js";
@@ -64,33 +64,6 @@ const HOW_IT_WORKS = [
   { icon: Send, title: "Genera y envía", text: "Reportes, propuestas y cuentas de cobro con tu marca, en PDF o por link." },
 ];
 
-const PLANS = [
-  {
-    name: "Free",
-    price: "$0",
-    period: "para siempre",
-    features: ["Análisis básico de tu cuenta", "1 reporte (con marca de agua)", "Calculadora de tarifas"],
-    cta: "Empezar gratis",
-    highlight: false,
-  },
-  {
-    name: "Creador",
-    price: "$9 USD",
-    period: "por mes",
-    features: ["Todo ilimitado", "Sin marca de agua", "Reportes, propuestas y cobros", "Calculadora de tarifas", "Links compartibles con clientes"],
-    cta: "Empezar prueba",
-    highlight: true,
-  },
-  {
-    name: "Agencia",
-    price: "$29 USD",
-    period: "por mes",
-    features: ["Multi-cuenta (hasta 10)", "Branding propio en todos los documentos", "Reportes ilimitados", "Todo lo del plan Creador"],
-    cta: "Empezar prueba",
-    highlight: false,
-  },
-];
-
 const FAQ = [
   {
     q: "¿Necesito una cuenta Business o Creator?",
@@ -109,8 +82,8 @@ const FAQ = [
     a: "El análisis funciona en cualquier país. Las cuentas de cobro están optimizadas para Colombia (declaración juramentada, retención, valor en letras en pesos) y pronto sumaremos más países.",
   },
   {
-    q: "¿Puedo cancelar cuando quiera?",
-    a: "Sí. No hay permanencia mínima: cancelas y conservas acceso hasta el final del periodo pagado. Y puedes desconectar tu cuenta de Instagram en cualquier momento.",
+    q: "¿Cuánto cuesta?",
+    a: "Por ahora nada: los planes todavía no están publicados. Cuando los definamos van a aparecer en esta misma página, y no hay permanencia mínima de por medio. Podés desconectar tu cuenta de Instagram cuando quieras.",
   },
   {
     q: "¿Qué pasa con mis datos si me voy?",
@@ -469,44 +442,26 @@ export default function LoginPage({ onLogin, onDemo, oauthResult, oauthError }) 
           </div>
         </div>
 
-        {/* 6. Pricing */}
+        {/* 6. Planes — todavía sin publicar.
+            Se anuncian como "muy pronto" en vez de esconder la sección: que
+            no haya precios es una respuesta, y ocultarla dejaría la duda de
+            si esto se cobra o no. */}
         <div className="mt-16">
-          <h2 className="text-center text-2xl font-extrabold text-slate-900">Planes simples, sin sorpresas</h2>
-          <p className="mt-1 text-center text-sm text-slate-500">Empieza gratis. Mejora cuando lo necesites.</p>
-          <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
-            {PLANS.map((plan) => (
-              <div
-                key={plan.name}
-                className={`relative flex flex-col rounded-2xl border-2 bg-white p-5 shadow-sm ${plan.highlight ? "border-accent" : "border-slate-200"}`}
-              >
-                {plan.highlight && (
-                  <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 rounded-full bg-accent px-2.5 py-0.5 text-[10px] font-bold text-white">
-                    Más popular
-                  </span>
-                )}
-                <div className="text-sm font-bold text-slate-900">{plan.name}</div>
-                <div className="mt-1.5">
-                  <span className="text-3xl font-extrabold text-slate-900">{plan.price}</span>
-                  <span className="ml-1 text-xs text-slate-500">{plan.period}</span>
-                </div>
-                <ul className="mt-4 flex-1 space-y-2">
-                  {plan.features.map((f) => (
-                    <li key={f} className="flex gap-2 text-xs text-slate-700">
-                      <Check size={14} className="mt-0.5 shrink-0 text-sana" /> {f}
-                    </li>
-                  ))}
-                </ul>
-                {/* Placeholder de pago: por ahora todos llevan al registro normal. */}
-                <a
-                  href={apiUrl("/api/auth/login")}
-                  className={`mt-5 rounded-lg px-4 py-2.5 text-center text-sm font-bold transition ${
-                    plan.highlight ? "bg-accent text-white hover:bg-accent-dark" : "border border-slate-300 text-slate-700 hover:bg-slate-50"
-                  }`}
-                >
-                  {plan.cta}
-                </a>
-              </div>
-            ))}
+          <div className="mx-auto max-w-2xl rounded-2xl border border-ambar/30 bg-ambar/5 p-8 text-center">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-ambar/20 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wide text-ambar-dark">
+              <Clock size={12} /> Disponible muy pronto
+            </span>
+            <h2 className="mt-4 text-2xl font-extrabold text-carbon">Planes y precios</h2>
+            <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-slate-600">
+              Todavía estamos afinando el producto antes de ponerle precio. Cuando los planes estén listos, los vas a
+              ver acá.
+            </p>
+            <a
+              href={apiUrl("/api/auth/login")}
+              className="mt-6 inline-block rounded-lg bg-carbon px-5 py-2.5 text-sm font-bold text-white transition hover:bg-accent-light"
+            >
+              Entrar y probarlo
+            </a>
           </div>
         </div>
 
