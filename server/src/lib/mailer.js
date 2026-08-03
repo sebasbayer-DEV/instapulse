@@ -12,8 +12,11 @@ const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 
 function transportFor(cfg) {
   if (cfg.provider === "zoho") {
+    // Zoho separa hosts: smtp.zoho.com para cuentas personales (@zoho.com)
+    // y smtppro.zoho.com para cuentas de organizacion con dominio propio.
+    const personal = /@(zoho|zohomail)\./i.test(cfg.from);
     return nodemailer.createTransport({
-      host: "smtp.zoho.com",
+      host: personal ? "smtp.zoho.com" : "smtppro.zoho.com",
       port: 465,
       secure: true,
       auth: { user: cfg.from, pass: cfg.password },
