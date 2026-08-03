@@ -7,6 +7,7 @@ import { getInbox, regenerateInboxLink, setIncomingStatus, deleteIncoming } from
 import { getStoredAuth } from "../../lib/auth.js";
 import { apiUrl } from "../../lib/api.js";
 import { fmtNum } from "../../lib/money.js";
+import { appUrl } from "../../lib/basePath.js";
 
 const fmtDateTime = (iso) => (iso ? new Date(iso).toLocaleString("es-CO", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "-");
 
@@ -46,7 +47,7 @@ export default function InboxView() {
     getInbox().then(setData).catch((e) => setError(e.message));
   }, []);
 
-  const linkUrl = useMemo(() => (data?.link ? `${window.location.origin}/s/${data.link}` : ""), [data]);
+  const linkUrl = useMemo(() => (data?.link ? appUrl(`/s/${data.link}`) : ""), [data]);
 
   if (error && !data) return <p className="text-sm text-quemada">⚠️ {error}</p>;
   if (!data) return <div className="flex justify-center py-10"><Loader2 size={22} className="animate-spin text-slate-400" /></div>;

@@ -5,6 +5,7 @@ import { MOCK_REPORT } from "./lib/mock.js";
 import { getStoredAuth, clearStoredAuth } from "./lib/auth.js";
 import LoginPage from "./components/Auth/LoginPage.jsx";
 import Sidebar, { MobileNav } from "./components/Layout/Sidebar.jsx";
+import { routePath } from "./lib/basePath.js";
 import Header from "./components/Layout/Header.jsx";
 import LoadingState from "./components/Layout/LoadingState.jsx";
 import Gauge from "./components/Gauge.jsx";
@@ -34,7 +35,7 @@ import BillingRequestPage from "./components/Suite/BillingRequestPage.jsx";
 // Links publicos compartibles: /r/:id/:token (reporte), /p/ (propuesta),
 // /c/ (cuenta de cobro). Se detectan por pathname (la app no usa router).
 function parsePublicShare() {
-  const m = window.location.pathname.match(/^\/(r|p|c)\/[^/]+\/([^/]+)\/?$/);
+  const m = routePath().match(/^\/(r|p|c)\/[^/]+\/([^/]+)\/?$/);
   if (!m) return null;
   return { token: m[2], autoPrint: new URLSearchParams(window.location.search).get("print") === "1" };
 }
@@ -43,7 +44,7 @@ function parsePublicShare() {
 // cuenta, no un documento puntual). Un proveedor lo abre para mandar su
 // cuenta de cobro.
 function parseBillingRequest() {
-  const m = window.location.pathname.match(/^\/s\/([^/]+)\/?$/);
+  const m = routePath().match(/^\/s\/([^/]+)\/?$/);
   return m ? m[1] : null;
 }
 

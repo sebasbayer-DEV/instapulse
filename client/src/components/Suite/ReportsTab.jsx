@@ -8,6 +8,7 @@ import ReportsWizardContainer from "./ReportsWizardContainer.jsx";
 import ReportsWizardStep2 from "./ReportsWizardStep2.jsx";
 import { fmtNum } from "../../lib/money.js";
 import { captureDocAsJpg } from "../../lib/captureImage.js";
+import { appUrl } from "../../lib/basePath.js";
 
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString("es-CO", { day: "2-digit", month: "short", year: "2-digit" }) : "-");
 
@@ -114,7 +115,7 @@ export default function ReportsTab({ posts, profile, stats, isDemo, onCreateInvo
     }
   };
 
-  const shareUrl = (r) => `${window.location.origin}/r/${r.id}/${r.shareToken}`;
+  const shareUrl = (r) => appUrl(`/r/${r.id}/${r.shareToken}`);
 
   // Actualiza las métricas del informe con los datos frescos del dashboard.
   const handleRefresh = async () => {

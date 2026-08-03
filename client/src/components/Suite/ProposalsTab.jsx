@@ -5,6 +5,7 @@ import { Plus, Loader2, ArrowLeft, Printer, Link2, Trash2, Receipt, FileSignatur
 import { getProposals, createProposal, updateProposal, deleteProposal } from "../../lib/suiteApi.js";
 import ProposalView from "./ProposalView.jsx";
 import { fmtNum } from "../../lib/money.js";
+import { appUrl } from "../../lib/basePath.js";
 
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString("es-CO", { day: "2-digit", month: "short" }) : "-");
 
@@ -93,7 +94,7 @@ export default function ProposalsTab({ profile, stats, benchmark, strongestForma
   if (error) return <p className="text-sm text-quemada">⚠️ {error}</p>;
   if (!data) return <div className="flex justify-center py-10"><Loader2 size={22} className="animate-spin text-slate-400" /></div>;
 
-  const shareUrl = (p) => `${window.location.origin}/p/${p.id}/${p.shareToken}`;
+  const shareUrl = (p) => appUrl(`/p/${p.id}/${p.shareToken}`);
 
   const generate = async () => {
     setBusy(true);
