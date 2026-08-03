@@ -64,6 +64,7 @@ import {
   updateIncomingStatus, deleteIncoming, readIncomingDoc,
 } from "./lib/billingInbox.js";
 import { getCompanies, createCompany, updateCompany, deleteCompany } from "./lib/companies.js";
+import { getCompanies as getBillingCompanies, createCompany as createBillingCompany, updateCompany as updateBillingCompany, deleteCompany as deleteBillingCompany } from "./lib/billingCompanies.js";
 import { getDocuments, saveDocument, updateDocument, deleteDocument, readDocumentFile, MIME_EXT } from "./lib/billingDocs.js";
 import { getProposals, createProposal, updateProposal, acceptProposal, deleteProposal, DEFAULT_INTRO } from "./lib/proposals.js";
 import { resolveShare } from "./lib/shareIndex.js";
@@ -2159,6 +2160,36 @@ app.patch("/api/inbox/:id", requireIgAuth, (req, res) => {
 });
 app.delete("/api/inbox/:id", requireIgAuth, (req, res) => {
   res.json({ ok: true, incoming: deleteIncoming(req.ig.igUserId, req.params.id) });
+});
+
+// ---- Empresas en "Me cobran" ----
+app.get("/api/billing/incoming-companies", requireIgAuth, (req, res) => {
+  res.json({ ok: true, companies: getBillingCompanies(req.ig.igUserId) });
+});
+app.post("/api/billing/incoming-companies", requireIgAuth, (req, res) => {
+  try {
+    const company = createBillingCompany(req.ig.igUserId, req.body || {});
+    console.log(`\n[/api/billing/incoming-companies] Empresa creada: "${company.name}" (token: ${company.token.slice(0, 8)}...)`);
+    res.json({ ok: true, company });
+  } catch (err) {
+    sendError(res, { details: { status: err.status || 400, type: "cobros", message: err.message, hint: "" } });
+  }
+});
+app.patch("/api/billing/incoming-companies/:id", requireIgAuth, (req, res) => {
+  try {
+    const company = updateBillingCompany(req.ig.igUserId, req.params.id, req.body || {});
+    res.json({ ok: true, company });
+  } catch (err) {
+    sendError(res, { details: { status: err.status || 400, type: "cobros", message: err.message, hint: "" } });
+  }
+});
+app.delete("/api/billing/incoming-companies/:id", requireIgAuth, (req, res) => {
+  try {
+    const companies = deleteBillingCompany(req.ig.igUserId, req.params.id);
+    res.json({ ok: true, companies });
+  } catch (err) {
+    sendError(res, { details: { status: err.status || 400, type: "cobros", message: err.message, hint: "" } });
+  }
 });
 app.get("/api/inbox/:id/documents/:docId/file", requireIgAuth, (req, res) => {
   const found = readIncomingDoc(req.ig.igUserId, req.params.id, req.params.docId);

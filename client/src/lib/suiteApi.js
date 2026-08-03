@@ -181,3 +181,13 @@ export async function acceptSharedProposal(token, packageName) {
   });
   return json(res, "No se pudo aceptar la propuesta.");
 }
+
+// ---- Empresas en "Me cobran" ----
+export const getBillingCompanies = async () =>
+  (await json(await apiFetch("/api/billing/incoming-companies"), "No se pudieron cargar las empresas.")).companies;
+export const createBillingCompany = async (payload) =>
+  (await json(await apiFetch("/api/billing/incoming-companies", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }), "No se pudo crear la empresa.")).company;
+export const updateBillingCompany = async (id, patch) =>
+  (await json(await apiFetch(`/api/billing/incoming-companies/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) }), "No se pudo actualizar.")).company;
+export const deleteBillingCompany = async (id) =>
+  (await json(await apiFetch(`/api/billing/incoming-companies/${id}`, { method: "DELETE" }), "No se pudo eliminar.")).companies;
