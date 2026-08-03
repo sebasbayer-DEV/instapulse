@@ -199,3 +199,15 @@ export const getBillingCompanyByToken = async (token) => {
   if (!res.ok || !body.ok) throw new Error(body?.error?.message || "Empresa no encontrada.");
   return body.company;
 };
+
+// ---- Envío de cuenta de cobro desde flujo público ----
+export const submitBillingFlow = async (token, payload) => {
+  const res = await fetch(apiUrl(`/api/billing/flow/${encodeURIComponent(token)}/submit`), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || !body.ok) throw new Error(body?.error?.message || "No se pudo enviar la cuenta de cobro.");
+  return body.record;
+};

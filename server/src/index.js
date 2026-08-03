@@ -2209,6 +2209,37 @@ app.get("/api/billing/incoming-companies/public/:token", (req, res) => {
   }
 });
 
+// ---- Envío de cuenta de cobro desde flujo público ----
+// El tercero completa el wizard y envía su información. Se guarda en la
+// bandeja "Me cobran" del receptor (entry.igUserId).
+app.post("/api/billing/flow/:token/submit", (req, res) => {
+  const entry = resolveShare(req.params.token);
+  if (!entry || entry.type !== "billing-send") {
+    return sendError(res, { details: { status: 404, type: "share", message: "Este enlace no existe o fue desactivado.", hint: "" } });
+  }
+  try {
+    // TODO: Por ahora guardamos un registro básico. El concepto y monto se pedirían
+    // en un paso adicional del wizard o en el formulario de envío.
+    const payload = {
+      from: {
+        name: req.body?.from?.name || "Sin nombre",
+        doc: req.body?.from?.docNumber || "",
+        city: req.body?.from?.city || "",
+        email: req.body?.from?.email || "",
+      },
+      concept: req.body?.concept || "Cuenta de cobro",
+      amount: req.body?.amount || 0,
+      documents: req.body?.documents || [],
+    };
+
+    const record = createIncoming(entry.igUserId, payload, "link");
+    console.log(`\n[/api/billing/flow] Cuenta de cobro recibida en bandeja de empresa: "${entry.companyId}"`);
+    res.json({ ok: true, record });
+  } catch (err) {
+    sendError(res, { details: { status: err.status || 400, type: "cobros", message: err.message, hint: "" } });
+  }
+});
+
 app.get("/api/inbox/:id/documents/:docId/file", requireIgAuth, (req, res) => {
   const found = readIncomingDoc(req.ig.igUserId, req.params.id, req.params.docId);
   if (!found) return sendError(res, { details: { status: 404, type: "cobros", message: "Adjunto no encontrado.", hint: "" } });

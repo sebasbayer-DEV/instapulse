@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ChevronRight, ChevronLeft, Loader2 } from "lucide-react";
+import { submitBillingFlow } from "../../lib/suiteApi.js";
 import Step1PersonalData from "./steps/Step1PersonalData.jsx";
 import Step2Documents from "./steps/Step2Documents.jsx";
 import Step3Signature from "./steps/Step3Signature.jsx";
@@ -88,13 +89,58 @@ export default function BillingFlowWizard({ companyName, companyLogo, token }) {
     setBusy(true);
     setError(null);
     try {
-      // TODO: Implementar envío a servidor
-      alert("Cuenta creada exitosamente. Próximamente te enviaremos un correo de confirmación.");
+      // Convertir archivos a base64
+      const documents = [];
+      if (data.cedula?.file) {
+        const b64 = await fileToBase64(data.cedula.file);
+        documents.push({ dataUrl: b64, label: "Cédula", fileName: data.cedula.name });
+      }
+      if (data.certificadoBancario?.file) {
+        const b64 = await fileToBase64(data.certificadoBancario.file);
+        documents.push({ dataUrl: b64, label: "Certificado bancario", fileName: data.certificadoBancario.name });
+      }
+      if (data.seguridadSocial?.file) {
+        const b64 = await fileToBase64(data.seguridadSocial.file);
+        documents.push({ dataUrl: b64, label: "Seguridad social", fileName: data.seguridadSocial.name });
+      }
+
+      const payload = {
+        from: {
+          name: data.name,
+          docNumber: data.docNumber,
+          city: data.city,
+          email: data.email,
+        },
+        concept: "Cuenta de cobro",
+        amount: 0,
+        documents,
+      };
+
+      await submitBillingFlow(token, payload);
+
+      // Éxito: mostrar mensaje
+      setError(null);
+      alert("✅ Cuenta de cobro enviada exitosamente. La empresa recibirá tu información para revisarla.");
+
+      // Redirigir al inicio o página de éxito
+      setTimeout(() => {
+        window.location.href = "/";
+      }, 2000);
     } catch (e) {
       setError(e.message);
     } finally {
       setBusy(false);
     }
+  };
+
+  // Helper: convertir File a base64 data URL
+  const fileToBase64 = (file) => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
   };
 
   const progress = (step / 5) * 100;
