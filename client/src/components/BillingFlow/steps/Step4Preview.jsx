@@ -32,11 +32,13 @@ export default function Step4Preview({ data, companyName, companyNit }) {
       {/* Simulación de cuenta de cobro real */}
       <div className="rounded-lg border-2 border-slate-200 bg-white p-8">
         {/* Header */}
-        <div className="mb-8 text-center border-b-2 border-slate-200 pb-6">
-          <p className="text-xs font-bold uppercase tracking-widest text-slate-500">Cuenta de cobro</p>
-          <p className="text-2xl font-bold text-slate-900 mt-1">{companyName}</p>
+        <div className="mb-8 border-b-2 border-slate-200 pb-6">
+          <div className="flex justify-between items-start mb-2">
+            <p className="text-xs font-bold uppercase tracking-widest text-slate-500">Cuenta de cobro</p>
+            <p className="text-xs text-slate-500">{today}</p>
+          </div>
+          <p className="text-2xl font-bold text-slate-900">{companyName}</p>
           {companyNit && <p className="text-xs text-slate-600 mt-1">NIT: {companyNit}</p>}
-          <p className="text-xs text-slate-500 mt-2">{today}</p>
         </div>
 
         {/* Cliente y acreedor */}
