@@ -108,26 +108,24 @@ export default function Planner({ demo, posts, timing }) {
   };
 
   const cycle = async (item) => {
-    // Si item.estado fue modificado en el componente que llama, usa ese nuevo estado
-    // Si no, cicla al siguiente estado en el pipeline
-    let nuevoEstado = item.estado;
+    // Encuentra el item actual en el plan si no está completo
+    let current = item;
+    if (!item.id) return;
 
-    if (item.estado === item.id) {
-      // Es un ID, encuentra el item
-      const found = plan.find((p) => p.id === item.id);
-      if (!found) return;
-      item = found;
+    // Si el item viene del Kanban/dropdown con estado ya especificado, usa ese
+    const wasEstadoSpecified = item.estado && item.estado !== plan.find(p => p.id === item.id)?.estado;
+
+    if (!wasEstadoSpecified) {
+      // Ciclar al siguiente estado
+      current = plan.find((p) => p.id === item.id);
+      if (!current) return;
+
+      const ESTADO_ORDEN = ["planeado", "grabado", "editado", "publicado", "descartado"];
+      const idx = ESTADO_ORDEN.indexOf(current.estado);
+      item.estado = idx >= 0 && idx < ESTADO_ORDEN.length - 1 ? ESTADO_ORDEN[idx + 1] : "planeado";
     }
 
-    const ESTADO_ORDEN = ["planeado", "grabado", "editado", "publicado", "descartado"];
-    const idx = ESTADO_ORDEN.indexOf(item.estado);
-    if (idx >= 0 && idx < ESTADO_ORDEN.length - 1) {
-      nuevoEstado = ESTADO_ORDEN[idx + 1];
-    } else {
-      nuevoEstado = "planeado";
-    }
-
-    setPlan(await updatePlanItem(item.id, { estado: nuevoEstado }));
+    setPlan(await updatePlanItem(item.id, { estado: item.estado }));
   };
 
   const remove = async (id) => setPlan(await deletePlanItem(id));
