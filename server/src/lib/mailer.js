@@ -93,7 +93,8 @@ export async function sendMail(igUserId, { to, subject, text, attachments = [] }
 
   const parsed = attachments.map((a) => ({
     filename: String(a.filename || "adjunto.pdf").slice(0, 200),
-    content: Buffer.from(String(a.contentBase64 || ""), "base64"),
+    // content puede venir como Buffer directo (desde el endpoint) o como base64 (desde el cliente)
+    content: Buffer.isBuffer(a.content) ? a.content : Buffer.from(String(a.contentBase64 || ""), "base64"),
   }));
   const total = parsed.reduce((s, a) => s + a.content.length, 0);
   if (total > MAX_ATTACHMENT_BYTES) {
