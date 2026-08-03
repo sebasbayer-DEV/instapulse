@@ -724,14 +724,18 @@ export default function InvoicesTab({ isDemo, invoicePrefill, onPrefillConsumed 
 
   const closeInvoiceForm = () => { setCreatingInvoice(false); onPrefillConsumed?.(); };
 
-  // Envio por correo. Vive solo dentro del detalle, asi que el PDF se
-  // captura de la vista previa que ya esta en pantalla — sin render oculto.
-  // Se deja propagar el error a proposito: el modal lo muestra en contexto.
+  // Envio por correo. Si el detalle esta abierto se captura la vista previa
+  // de pantalla; si se envia desde la lista, se usa el render oculto (mismo
+  // mecanismo que el PDF descargable). Se deja propagar el error a
+  // proposito: el modal lo muestra en contexto.
   const handleSend = async ({ to, subject, message, docs }) => {
     const inv = sendFor;
     const n = String(inv.number).padStart(3, "0");
+    // Doble rAF: garantiza que el render oculto ya este pintado antes de
+    // capturarlo con html2canvas.
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const { base64, skipped } = await buildInvoicePdfBase64({
-      element: previewRef.current,
+      element: inv.id === openInvoiceId ? previewRef.current : hiddenDocRef.current,
       documents: docs,
       fetchBytes: fetchBillingDocumentBytes,
     });
@@ -770,13 +774,15 @@ export default function InvoicesTab({ isDemo, invoicePrefill, onPrefillConsumed 
     </>
   );
 
-  // Render oculto de la cuenta, solo cuando el PDF se pide desde la lista y
-  // no hay una vista previa en pantalla de donde capturar. html2canvas
-  // necesita el documento pintado de verdad (display:none no sirve: no
-  // tiene medidas), por eso se saca de vista con left negativo.
-  const hiddenDoc = pdfNeedsHiddenRender && (
+  // Render oculto de la cuenta, solo cuando el PDF o el envio se piden
+  // desde la lista y no hay una vista previa en pantalla de donde capturar.
+  // html2canvas necesita el documento pintado de verdad (display:none no
+  // sirve: no tiene medidas), por eso se saca de vista con left negativo.
+  const sendNeedsHiddenRender = !!sendFor && sendFor.id !== openInvoiceId;
+  const hiddenInvoice = pdfNeedsHiddenRender ? pdfJob.invoice : sendNeedsHiddenRender ? sendFor : null;
+  const hiddenDoc = hiddenInvoice && (
     <div ref={hiddenDocRef} className="pointer-events-none fixed left-[-10000px] top-0 w-[768px]" aria-hidden="true">
-      <InvoiceView invoice={pdfJob.invoice} />
+      <InvoiceView invoice={hiddenInvoice} />
     </div>
   );
 
