@@ -1008,6 +1008,11 @@ export default function InvoicesTab({ isDemo, invoicePrefill, onPrefillConsumed 
                   <button onClick={() => setOpenInvoiceId(inv.id)} title="Ver la cuenta y enviarla" className="flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50">
                     <Eye size={12} /> Ver
                   </button>
+                  {data.emailConfig?.configured ? (
+                    <button onClick={() => setSendFor(inv)} title="Enviar por correo" className="flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50">
+                      <Mail size={12} /> Enviar
+                    </button>
+                  ) : null}
                   <button onClick={() => duplicate(inv)} title="Duplicar (cobro mensual)" className="flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50">
                     <Copy size={12} /> Duplicar
                   </button>

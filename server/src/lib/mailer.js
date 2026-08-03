@@ -11,6 +11,15 @@ import { getEmailConfigInternal } from "./emailConfig.js";
 const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 
 function transportFor(cfg) {
+  if (cfg.provider === "zoho") {
+    return nodemailer.createTransport({
+      host: "smtp.zoho.com",
+      port: 465,
+      secure: true,
+      auth: { user: cfg.from, pass: cfg.password },
+    });
+  }
+  // Default: Gmail
   return nodemailer.createTransport({
     service: "gmail",
     auth: { user: cfg.from, pass: cfg.password },
@@ -19,10 +28,11 @@ function transportFor(cfg) {
 
 // Los errores crudos de SMTP son ilegibles ("535-5.7.8 Username and
 // Password not accepted..."). Los traducimos a algo accionable.
-function friendlyError(err) {
+function friendlyError(err, provider) {
   const raw = `${err?.response || ""} ${err?.message || ""}`;
   if (/535|BadCredentials|Username and Password not accepted/i.test(raw)) {
-    return "Gmail rechazó la contraseña. Verificá que sea una contraseña de aplicación (no la de tu cuenta) y que tengas la verificación en 2 pasos activa.";
+    const service = provider === "zoho" ? "Zoho" : "Gmail";
+    return `${service} rechazo la contrasena. Verifica que sea una contrasena de aplicacion y que tengas la verificacion en 2 pasos activa.`;
   }
   if (/ENOTFOUND|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN/i.test(raw)) {
     return "No se pudo conectar con Gmail. Revisá tu conexión a internet.";
@@ -80,7 +90,7 @@ export async function sendMail(igUserId, { to, subject, text, attachments = [] }
     });
     return { messageId: info.messageId, accepted: info.accepted || [] };
   } catch (err) {
-    const e = new Error(friendlyError(err));
+    const e = new Error(friendlyError(err, cfg.provider));
     e.status = 502;
     throw e;
   }
