@@ -92,11 +92,20 @@ export default function EmailConfigForm({ initial, onSaved }) {
         />
         <input
           type="password"
-          value={initial?.configured && !f.password ? "••••••••" : f.password}
+          value={f.password}
           onChange={(e) => set("password", e.target.value)}
+          onFocus={(e) => {
+            if (initial?.configured && !f.password) {
+              e.target.value = "";
+              set("password", "");
+            }
+          }}
           autoComplete="new-password"
-          placeholder={`Contrasena de aplicacion de ${f.provider === "gmail" ? "Gmail" : "Zoho"}`}
-          disabled={initial?.configured && !f.password}
+          placeholder={
+            initial?.configured && !f.password
+              ? "••••••••  (hacer clic para cambiar)"
+              : `Contrasena de aplicacion de ${f.provider === "gmail" ? "Gmail" : "Zoho"}`
+          }
           className={`${inputCls} sm:col-span-2`}
         />
       </div>
