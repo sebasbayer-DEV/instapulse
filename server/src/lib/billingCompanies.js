@@ -27,6 +27,10 @@ export function getCompanyByToken(igUserId, token) {
   return getCompanies(igUserId).find((c) => c.token === token) || null;
 }
 
+export function getCompanyById(igUserId, id) {
+  return getCompanies(igUserId).find((c) => c.id === id) || null;
+}
+
 export function createCompany(igUserId, { name, nit, logoDataUrl }) {
   if (!name?.trim()) throw new Error("El nombre es requerido.");
 

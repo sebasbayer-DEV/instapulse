@@ -191,3 +191,11 @@ export const updateBillingCompany = async (id, patch) =>
   (await json(await apiFetch(`/api/billing/incoming-companies/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) }), "No se pudo actualizar.")).company;
 export const deleteBillingCompany = async (id) =>
   (await json(await apiFetch(`/api/billing/incoming-companies/${id}`, { method: "DELETE" }), "No se pudo eliminar.")).companies;
+
+// ---- Acceso público a empresa (para flujo de cuentas de cobro sin auth) ----
+export const getBillingCompanyByToken = async (token) => {
+  const res = await fetch(apiUrl(`/api/billing/incoming-companies/public/${encodeURIComponent(token)}`));
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || !body.ok) throw new Error(body?.error?.message || "Empresa no encontrada.");
+  return body.company;
+};

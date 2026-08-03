@@ -64,7 +64,7 @@ import {
   updateIncomingStatus, deleteIncoming, readIncomingDoc,
 } from "./lib/billingInbox.js";
 import { getCompanies, createCompany, updateCompany, deleteCompany } from "./lib/companies.js";
-import { getCompanies as getBillingCompanies, createCompany as createBillingCompany, updateCompany as updateBillingCompany, deleteCompany as deleteBillingCompany } from "./lib/billingCompanies.js";
+import { getCompanies as getBillingCompanies, createCompany as createBillingCompany, updateCompany as updateBillingCompany, deleteCompany as deleteBillingCompany, getCompanyById as getBillingCompanyById } from "./lib/billingCompanies.js";
 import { getDocuments, saveDocument, updateDocument, deleteDocument, readDocumentFile, MIME_EXT } from "./lib/billingDocs.js";
 import { getProposals, createProposal, updateProposal, acceptProposal, deleteProposal, DEFAULT_INTRO } from "./lib/proposals.js";
 import { resolveShare } from "./lib/shareIndex.js";
@@ -2191,6 +2191,24 @@ app.delete("/api/billing/incoming-companies/:id", requireIgAuth, (req, res) => {
     sendError(res, { details: { status: err.status || 400, type: "cobros", message: err.message, hint: "" } });
   }
 });
+
+// ---- Acceso público a empresa (para flujo de cuentas de cobro) ----
+app.get("/api/billing/incoming-companies/public/:token", (req, res) => {
+  const entry = resolveShare(req.params.token);
+  if (!entry || entry.type !== "billing-send") {
+    return sendError(res, { details: { status: 404, type: "share", message: "Este enlace no existe o fue desactivado.", hint: "" } });
+  }
+  try {
+    const company = getBillingCompanyById(entry.igUserId, entry.companyId);
+    if (!company) {
+      return sendError(res, { details: { status: 404, type: "share", message: "Empresa no encontrada.", hint: "" } });
+    }
+    res.json({ ok: true, company });
+  } catch (err) {
+    sendError(res, { details: { status: err.status || 400, type: "cobros", message: err.message, hint: "" } });
+  }
+});
+
 app.get("/api/inbox/:id/documents/:docId/file", requireIgAuth, (req, res) => {
   const found = readIncomingDoc(req.ig.igUserId, req.params.id, req.params.docId);
   if (!found) return sendError(res, { details: { status: 404, type: "cobros", message: "Adjunto no encontrado.", hint: "" } });

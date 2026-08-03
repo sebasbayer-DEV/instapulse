@@ -31,6 +31,7 @@ import ProposalsTab from "./components/Suite/ProposalsTab.jsx";
 import RatesTab from "./components/Suite/RatesTab.jsx";
 import PublicDocPage from "./components/Suite/PublicDocPage.jsx";
 import BillingRequestPage from "./components/Suite/BillingRequestPage.jsx";
+import BillingFlowPage from "./components/BillingFlow/BillingFlowPage.jsx";
 
 // Links publicos compartibles: /r/:id/:token (reporte), /p/ (propuesta),
 // /c/ (cuenta de cobro). Se detectan por pathname (la app no usa router).
@@ -46,6 +47,14 @@ function parsePublicShare() {
 function parseBillingRequest() {
   const m = routePath().match(/^\/s\/([^/]+)\/?$/);
   return m ? m[1] : null;
+}
+
+// Flujo de cuentas de cobro: /send?company=TOKEN. Permite crear una
+// cuenta sin estar logueado.
+function parseBillingFlow() {
+  if (routePath() !== "/send") return null;
+  const params = new URLSearchParams(window.location.search);
+  return params.get("company");
 }
 
 function Card({ title, children, className = "" }) {
@@ -255,6 +264,12 @@ export default function App() {
   const billingRequestToken = parseBillingRequest();
   if (billingRequestToken) {
     return <BillingRequestPage token={billingRequestToken} />;
+  }
+  // Flujo de cuentas de cobro (/send?company=TOKEN): wizard para crear
+  // una cuenta de cobro sin estar logueado.
+  const billingFlowToken = parseBillingFlow();
+  if (billingFlowToken) {
+    return <BillingFlowPage token={billingFlowToken} />;
   }
 
   if (!authed) {
