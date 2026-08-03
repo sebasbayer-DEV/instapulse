@@ -2056,8 +2056,10 @@ app.post("/api/invoices/:id/send", requireIgAuth, async (req, res) => {
           continue;
         }
         console.log(`[/api/invoices/send] ✓ ${doc.label} adjuntado (${result.buffer.length} bytes)`);
+        const ext = MIME_EXT[doc.mime] || "bin";
+        const filename = `${doc.label || "documento"}.${ext}`;
         attachments.push({
-          filename: doc.label || `documento-${docId}`,
+          filename,
           content: result.buffer,
         });
       } catch (err) {
