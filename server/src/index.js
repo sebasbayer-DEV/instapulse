@@ -64,7 +64,7 @@ import {
   updateIncomingStatus, deleteIncoming, readIncomingDoc,
 } from "./lib/billingInbox.js";
 import { getCompanies, createCompany, updateCompany, deleteCompany } from "./lib/companies.js";
-import { getDocuments, saveDocument, updateDocument, deleteDocument, readDocumentFile } from "./lib/billingDocs.js";
+import { getDocuments, saveDocument, updateDocument, deleteDocument, readDocumentFile, MIME_EXT } from "./lib/billingDocs.js";
 import { getProposals, createProposal, updateProposal, acceptProposal, deleteProposal, DEFAULT_INTRO } from "./lib/proposals.js";
 import { resolveShare } from "./lib/shareIndex.js";
 import * as rateFormula from "./config/rateFormula.js";

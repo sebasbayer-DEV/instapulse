@@ -19,7 +19,7 @@ const DIR = "billing-docs";
 
 // Solo lo que despues sabemos meter en el PDF combinado: los PDF se
 // copian pagina por pagina y las imagenes se embeben como pagina.
-const MIME_EXT = {
+export const MIME_EXT = {
   "application/pdf": "pdf",
   "image/jpeg": "jpg",
   "image/png": "png",
