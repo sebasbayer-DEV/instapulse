@@ -71,7 +71,7 @@ export function getEmailConfigInternal(igUserId) {
   if (!raw?.from || !raw?.passwordEnc) return null;
   const password = decrypt(raw.passwordEnc);
   if (!password) return null;
-  return { from: raw.from, fromName: raw.fromName || "", password };
+  return { from: raw.from, fromName: raw.fromName || "", password, provider: raw.provider || "gmail" };
 }
 
 /** Version segura para el frontend: NUNCA devuelve la password. */
@@ -81,6 +81,7 @@ export function getEmailConfig(igUserId) {
     configured: !!(raw?.from && raw?.passwordEnc),
     from: raw?.from || "",
     fromName: raw?.fromName || "",
+    provider: raw?.provider || "gmail",
   };
 }
 
@@ -96,17 +97,18 @@ export function setEmailConfig(igUserId, data) {
   const next = {
     from,
     fromName: String(data.fromName || "").slice(0, 120),
+    provider: ["gmail", "zoho"].includes(data.provider) ? data.provider : "gmail",
     // La password solo se pisa si mandan una nueva: asi se puede editar el
     // nombre visible sin tener que volver a tipear la App Password.
     passwordEnc: current.passwordEnc || null,
   };
-  // Gmail muestra la App Password en grupos de 4 ("abcd efgh ijkl mnop")
+  // Gmail/Zoho muestra la App Password en grupos de 4 ("abcd efgh ijkl mnop")
   // y la gente la pega tal cual; los espacios no van.
   const password = String(data.password || "").replace(/\s/g, "");
   if (password) next.passwordEnc = encrypt(password);
 
   if (!next.passwordEnc) {
-    const err = new Error("Falta la contraseña de aplicación de Gmail.");
+    const err = new Error("Falta la contraseña de aplicación de Gmail o Zoho.");
     err.status = 400;
     throw err;
   }

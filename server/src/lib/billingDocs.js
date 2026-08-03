@@ -27,7 +27,7 @@ const MIME_EXT = {
 
 const MAX_BYTES = 8 * 1024 * 1024;
 
-export const DOC_KINDS = ["cedula", "rut", "bancaria", "otro"];
+export const DOC_KINDS = ["cedula", "rut", "seguridad_social", "bancaria", "otro"];
 
 export function getDocuments(igUserId) {
   return loadJson(igUserId, FILE, []);

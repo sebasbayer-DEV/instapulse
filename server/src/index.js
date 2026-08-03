@@ -2001,6 +2001,7 @@ app.get("/api/billing", requireIgAuth, (req, res) => {
     companies: getCompanies(req.ig.igUserId),
     documents: getDocuments(req.ig.igUserId),
     emailConfig: getEmailConfig(req.ig.igUserId),
+    branding: getBranding(req.ig.igUserId),
     template: billingTemplate,
   });
 });

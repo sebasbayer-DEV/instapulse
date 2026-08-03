@@ -1,0 +1,133 @@
+import { useState } from "react";
+import { Upload, X, Check } from "lucide-react";
+import { saveBranding } from "../../lib/suiteApi.js";
+
+const COLOR_PRESETS = [
+  { value: "#202124", label: "Carbón" },
+  { value: "#1e40af", label: "Azul" },
+  { value: "#059669", label: "Verde" },
+  { value: "#dc2626", label: "Rojo" },
+  { value: "#7c3aed", label: "Púrpura" },
+];
+
+const inputCls = "rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm";
+
+const fileToDataUrl = (file) =>
+  new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(new Error("No se pudo leer el archivo."));
+    r.readAsDataURL(file);
+  });
+
+export default function BrandingForm({ initial, onSaved }) {
+  const [f, setF] = useState({
+    agencyName: initial?.agencyName || "",
+    color: initial?.color || "#202124",
+    logoDataUrl: initial?.logoDataUrl || null,
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const [saved, setSaved] = useState(false);
+
+  const set = (k, v) => {
+    setF({ ...f, [k]: v });
+    setSaved(false);
+  };
+
+  const handleLogoFile = async (file) => {
+    if (!file) return;
+    try {
+      const url = await fileToDataUrl(file);
+      if (url.length > 700_000) {
+        setError("El logo es muy grande (máx. 500KB).");
+        return;
+      }
+      set("logoDataUrl", url);
+    } catch (e) {
+      setError("No se pudo cargar el logo.");
+    }
+  };
+
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      onSaved(await saveBranding(f));
+      setSaved(true);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <h3 className="text-base font-extrabold text-slate-900">Mi marca</h3>
+      <p className="mt-1 text-sm text-slate-600">Logo, nombre y color principal. Se aplica automáticamente a tus cuentas de cobro nuevas.</p>
+
+      <div className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2">
+        {/* Logo */}
+        <div className="space-y-1.5">
+          <label className="text-xs font-semibold text-slate-600">Logo (opcional)</label>
+          {f.logoDataUrl ? (
+            <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+              <img src={f.logoDataUrl} alt="" className="h-12 w-12 rounded-lg border border-slate-200 bg-white object-contain p-1" />
+              <div className="min-w-0 flex-1 text-xs text-slate-500">Logo cargado</div>
+              <button onClick={() => set("logoDataUrl", null)} className="shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-slate-200 hover:text-quemada">
+                <X size={15} />
+              </button>
+            </div>
+          ) : (
+            <label className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border-2 border-dashed border-slate-300 bg-slate-50 py-6 text-center hover:border-accent/40 hover:bg-accent/5">
+              <Upload size={18} className="text-slate-400" />
+              <span className="text-xs font-semibold text-accent-light">Subir logo</span>
+              <span className="text-[10px] text-slate-400">PNG, JPG o SVG · Máx. 500KB</span>
+              <input type="file" accept="image/png,image/jpeg,image/jpg,image/svg+xml" className="hidden" onChange={(e) => handleLogoFile(e.target.files?.[0])} />
+            </label>
+          )}
+        </div>
+
+        {/* Color */}
+        <div className="space-y-1.5">
+          <label className="text-xs font-semibold text-slate-600">Color principal</label>
+          <div className="flex flex-wrap items-center gap-2">
+            {COLOR_PRESETS.map((c) => (
+              <button
+                key={c.value}
+                onClick={() => set("color", c.value)}
+                title={c.label}
+                className="flex h-8 w-8 items-center justify-center rounded-full ring-offset-2 transition"
+                style={{ background: c.value, boxShadow: f.color === c.value ? `0 0 0 2px white, 0 0 0 4px ${c.value}` : "none" }}
+              >
+                {f.color === c.value && <Check size={14} className="text-white" strokeWidth={3} />}
+              </button>
+            ))}
+            <label className="relative flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-2 border-dashed border-slate-300 text-slate-400 hover:border-slate-400">
+              +
+              <input type="color" value={f.color} onChange={(e) => set("color", e.target.value)} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
+            </label>
+          </div>
+          <div className="mt-1.5 flex items-center gap-2">
+            <span className="h-6 w-6 shrink-0 rounded border border-slate-200" style={{ background: f.color }} />
+            <input value={f.color} onChange={(e) => set("color", e.target.value)} className="w-28 rounded-lg border border-slate-300 bg-slate-50 px-2 py-1 font-mono text-xs uppercase" />
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-4 space-y-1.5">
+        <label className="text-xs font-semibold text-slate-600">Nombre de marca o agencia (opcional)</label>
+        <input value={f.agencyName} onChange={(e) => set("agencyName", e.target.value)} placeholder="Ej. Mi Agencia Digital" className={`${inputCls} w-full`} />
+      </div>
+
+      {error && <p className="mt-2 text-sm text-quemada">⚠️ {error}</p>}
+      <div className="mt-4 flex items-center gap-3">
+        <button onClick={save} disabled={busy} className="rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-white hover:bg-accent-dark disabled:opacity-40">
+          {busy ? "Guardando…" : "Guardar marca"}
+        </button>
+        {saved && <span className="flex items-center gap-1 text-xs font-semibold text-sana"><Check size={13} /> Guardado</span>}
+      </div>
+    </div>
+  );
+}

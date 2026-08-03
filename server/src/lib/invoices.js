@@ -45,6 +45,11 @@ export function setBillingProfile(igUserId, data) {
       accountNumber: String(data.bank?.accountNumber || "").slice(0, 40),
     },
   };
+  if (data.signatureDataUrl === null) {
+    clean.signatureDataUrl = null;
+  } else if (typeof data.signatureDataUrl === "string" && data.signatureDataUrl.startsWith("data:image/") && data.signatureDataUrl.length < 700_000) {
+    clean.signatureDataUrl = data.signatureDataUrl;
+  }
   return saveJson(igUserId, PROFILE_FILE, clean);
 }
 

@@ -15,11 +15,16 @@ import {
   createCompany, updateCompany, deleteCompany,
   uploadBillingDocument, updateBillingDocument, deleteBillingDocument, fetchBillingDocumentBytes,
   saveEmailConfig, sendTestEmail, sendInvoiceEmail,
+  saveBranding,
 } from "../../lib/suiteApi.js";
 import { fmtNum } from "../../lib/money.js";
 import { buildInvoicePdf, buildInvoicePdfBase64 } from "../../lib/billingPdf.js";
 import InvoiceView from "./InvoiceView.jsx";
 import InboxView from "./InboxView.jsx";
+import DocumentSlot from "./DocumentSlot.jsx";
+import BrandingForm from "./BrandingForm.jsx";
+import EmailConfigForm from "./EmailConfigForm.jsx";
+import ChipInput from "./ChipInput.jsx";
 
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString("es-CO", { day: "2-digit", month: "short", year: "numeric" }) : "-");
 
@@ -41,6 +46,7 @@ const CONCEPT_SUGGESTIONS = [
 const DOC_KINDS = [
   { value: "cedula", label: "Cédula" },
   { value: "rut", label: "RUT" },
+  { value: "seguridad_social", label: "Seguridad Social" },
   { value: "bancaria", label: "Certificación bancaria" },
   { value: "otro", label: "Otro" },
 ];
@@ -74,13 +80,32 @@ const inputCls = "rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 tex
 // ---- Perfil de facturacion (emisor) — vive dentro de "Mi documentación" ----
 function ProfileForm({ initial, template, onSaved }) {
   const [f, setF] = useState(
-    initial || { legalName: "", docType: "CC", docNumber: "", address: "", city: "", phone: "", email: "", bank: { name: "", accountType: "ahorros", accountNumber: "" } }
+    initial || { legalName: "", docType: "CC", docNumber: "", address: "", city: "", phone: "", email: "", bank: { name: "", accountType: "ahorros", accountNumber: "" }, signatureDataUrl: null }
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [saved, setSaved] = useState(false);
   const set = (k, v) => { setF({ ...f, [k]: v }); setSaved(false); };
   const setBank = (k, v) => { setF({ ...f, bank: { ...f.bank, [k]: v } }); setSaved(false); };
+
+  const handleSignatureFile = async (file) => {
+    if (!file) return;
+    try {
+      const r = new FileReader();
+      r.onload = () => {
+        const url = r.result;
+        if (url.length > 700_000) {
+          setError("La firma es muy grande (máx. 500KB).");
+          return;
+        }
+        set("signatureDataUrl", url);
+      };
+      r.onerror = () => setError("No se pudo cargar la firma.");
+      r.readAsDataURL(file);
+    } catch (e) {
+      setError("No se pudo cargar la firma.");
+    }
+  };
 
   const save = async () => {
     setBusy(true);
@@ -116,6 +141,28 @@ function ProfileForm({ initial, template, onSaved }) {
         </select>
         <input value={f.bank.accountNumber} onChange={(e) => setBank("accountNumber", e.target.value)} placeholder="Número de cuenta" className={inputCls} />
       </div>
+
+      <h4 className="mt-6 text-xs font-extrabold uppercase tracking-wide text-slate-500">Tu firma (opcional)</h4>
+      <p className="text-[11px] text-slate-500">Se incrustará automáticamente en cada cuenta de cobro nueva.</p>
+      <div className="mt-3">
+        {f.signatureDataUrl ? (
+          <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+            <img src={f.signatureDataUrl} alt="Firma" className="h-12 object-contain" />
+            <div className="min-w-0 flex-1 text-xs text-slate-500">Firma cargada</div>
+            <button onClick={() => set("signatureDataUrl", null)} className="shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-slate-200 hover:text-quemada">
+              <X size={15} />
+            </button>
+          </div>
+        ) : (
+          <label className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border-2 border-dashed border-slate-300 bg-slate-50 py-6 text-center hover:border-accent/40 hover:bg-accent/5">
+            <Upload size={18} className="text-slate-400" />
+            <span className="text-xs font-semibold text-accent-light">Subir firma</span>
+            <span className="text-[10px] text-slate-400">PNG, JPG o SVG · Máx. 500KB</span>
+            <input type="file" accept="image/png,image/jpeg,image/jpg,image/svg+xml" className="hidden" onChange={(e) => handleSignatureFile(e.target.files?.[0])} />
+          </label>
+        )}
+      </div>
+
       {error && <p className="mt-2 text-sm text-quemada">⚠️ {error}</p>}
       <div className="mt-4 flex items-center gap-3">
         <button onClick={save} disabled={busy || !f.legalName.trim() || !f.docNumber.trim()} className="rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-white hover:bg-accent-dark disabled:opacity-40">
@@ -127,88 +174,6 @@ function ProfileForm({ initial, template, onSaved }) {
   );
 }
 
-// ---- Configuracion del correo saliente (la credencial es de cada usuario) ----
-function EmailConfigForm({ initial, onSaved }) {
-  const [f, setF] = useState({ from: initial?.from || "", fromName: initial?.fromName || "", password: "" });
-  const [busy, setBusy] = useState(null); // "save" | "test"
-  const [error, setError] = useState(null);
-  const [ok, setOk] = useState(null);
-  const [help, setHelp] = useState(false);
-  const set = (k, v) => { setF({ ...f, [k]: v }); setOk(null); };
-
-  const save = async () => {
-    setBusy("save"); setError(null); setOk(null);
-    try {
-      onSaved(await saveEmailConfig(f));
-      setF({ ...f, password: "" }); // no la dejamos dando vueltas en memoria del form
-      setOk("Configuración guardada.");
-    } catch (e) { setError(e.message); } finally { setBusy(null); }
-  };
-
-  const test = async () => {
-    setBusy("test"); setError(null); setOk(null);
-    try {
-      setOk(`Correo de prueba enviado a ${await sendTestEmail()}. Revisá tu bandeja.`);
-    } catch (e) { setError(e.message); } finally { setBusy(null); }
-  };
-
-  return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-base font-extrabold text-slate-900">Envío de correo</h3>
-        {initial?.configured && (
-          <span className="flex items-center gap-1 rounded-full bg-sana/15 px-2 py-0.5 text-[11px] font-bold text-sana">
-            <Check size={11} /> Configurado
-          </span>
-        )}
-      </div>
-      <p className="mt-1 text-sm text-slate-600">
-        Para mandar las cuentas de cobro desde la app. Salen desde tu propio Gmail, así el cliente te responde a vos.
-      </p>
-
-      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <input value={f.from} onChange={(e) => set("from", e.target.value)} placeholder="Tu Gmail (ej. vos@gmail.com)" className={inputCls} />
-        <input value={f.fromName} onChange={(e) => set("fromName", e.target.value)} placeholder="Nombre visible (ej. Sebastián Bayer)" className={inputCls} />
-        <input
-          type="password" value={f.password} onChange={(e) => set("password", e.target.value)} autoComplete="new-password"
-          placeholder={initial?.configured ? "Contraseña de aplicación (dejala vacía para no cambiarla)" : "Contraseña de aplicación de Gmail"}
-          className={`${inputCls} sm:col-span-2`}
-        />
-      </div>
-
-      <button onClick={() => setHelp(!help)} className="mt-2 flex items-center gap-1 text-xs font-semibold text-accent-light hover:underline">
-        <Info size={12} /> ¿Cómo consigo la contraseña de aplicación?
-      </button>
-      {help && (
-        <ol className="mt-2 list-decimal space-y-1 rounded-xl bg-slate-50 p-4 pl-8 text-xs leading-relaxed text-slate-600">
-          <li>Entrá a <b>myaccount.google.com/security</b> y activá la <b>verificación en 2 pasos</b> (sin esto Google no deja crear la contraseña).</li>
-          <li>Andá a <b>myaccount.google.com/apppasswords</b>.</li>
-          <li>Escribí un nombre (ej. “InstaPulse”) y dale <b>Crear</b>.</li>
-          <li>Copiá los 16 caracteres que te muestra y pegalos acá arriba. Los espacios no importan.</li>
-        </ol>
-      )}
-
-      {error && <p className="mt-2 text-sm text-quemada">⚠️ {error}</p>}
-      {ok && <p className="mt-2 text-sm font-semibold text-sana">✅ {ok}</p>}
-
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <button onClick={save} disabled={busy !== null || !f.from.trim() || (!initial?.configured && !f.password.trim())} className="rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-white hover:bg-accent-dark disabled:opacity-40">
-          {busy === "save" ? "Guardando…" : "Guardar"}
-        </button>
-        {initial?.configured && (
-          <button onClick={test} disabled={busy !== null} className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40">
-            {busy === "test" ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} Enviar prueba
-          </button>
-        )}
-      </div>
-      {/* Honestidad sobre dónde termina la credencial. */}
-      <p className="mt-3 text-[10px] leading-relaxed text-slate-400">
-        La contraseña se guarda cifrada en tu servidor y nunca se muestra de vuelta. Como el servidor tiene que usarla para enviar,
-        puede descifrarla: es el mismo modelo de cualquier app que manda correo por vos. Podés revocarla cuando quieras desde tu cuenta de Google.
-      </p>
-    </div>
-  );
-}
 
 // ---- Linea de tiempo de trazabilidad ----
 const EVENT_LABEL = { creada: "Creada", enviada: "Enviada", pagada: "Marcada como pagada", borrador: "Vuelta a borrador", vista: "Vista por el cliente" };
@@ -240,89 +205,86 @@ function Timeline({ events = [] }) {
 
 // ---- Gestor de documentos (cedula, RUT, certificacion bancaria...) ----
 function DocumentsManager({ documents, onChange }) {
-  const [busy, setBusy] = useState(false);
+  const FIXED_KINDS = ["cedula", "rut", "seguridad_social", "bancaria"];
   const [error, setError] = useState(null);
-  const [kind, setKind] = useState("cedula");
-  const fileRef = useRef(null);
+  const [uploading, setUploading] = useState(null);
 
-  const upload = async (file) => {
-    if (!file) return;
-    setBusy(true);
+  const handleReplace = async (kind, { dataUrl, fileName, label }) => {
     setError(null);
+    setUploading(kind);
     try {
-      const dataUrl = await fileToDataUrl(file);
-      const doc = await uploadBillingDocument({
-        dataUrl,
-        kind,
-        label: DOC_KINDS.find((k) => k.value === kind)?.label || "Documento",
-        fileName: file.name,
-      });
-      onChange([...documents, doc]);
+      const existing = documents.find((d) => d.kind === kind);
+      if (existing) await deleteBillingDocument(existing.id);
+      const doc = await uploadBillingDocument({ dataUrl, kind, label, fileName });
+      onChange(documents.filter((d) => d.kind !== kind).concat(doc));
     } catch (e) {
       setError(e.message);
     } finally {
-      setBusy(false);
-      if (fileRef.current) fileRef.current.value = ""; // permite resubir el mismo archivo
+      setUploading(null);
     }
   };
 
-  const toggleDefault = async (doc) => {
-    const updated = await updateBillingDocument(doc.id, { attachByDefault: !doc.attachByDefault });
-    onChange(documents.map((d) => (d.id === updated.id ? updated : d)));
+  const handleDelete = async (id, kind) => {
+    setError(null);
+    try {
+      onChange(await deleteBillingDocument(id));
+    } catch (e) {
+      setError(e.message);
+    }
   };
 
-  const remove = async (doc) => {
-    onChange(await deleteBillingDocument(doc.id));
+  const handleUpdate = () => {
+    setError(null);
+    onChange(documents);
   };
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <h3 className="text-base font-extrabold text-slate-900">Mis documentos</h3>
-      <p className="mt-1 text-sm text-slate-600">
-        Cédula, RUT y demás papeles que las empresas te piden. Se adjuntan al PDF de la cuenta de cobro en un solo archivo.
-      </p>
-
-      <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 p-3">
-        <select value={kind} onChange={(e) => setKind(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm">
-          {DOC_KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
-        </select>
-        <input ref={fileRef} type="file" accept="application/pdf,image/jpeg,image/png" onChange={(e) => upload(e.target.files?.[0])} className="hidden" id="doc-upload" />
-        <label htmlFor="doc-upload" className={`flex cursor-pointer items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-sm font-semibold text-white hover:bg-accent-dark ${busy ? "pointer-events-none opacity-40" : ""}`}>
-          {busy ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />} Subir archivo
-        </label>
-        <span className="text-[11px] text-slate-500">PDF, JPG o PNG · máx. 8MB</span>
+    <div className="space-y-4">
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h3 className="text-base font-extrabold text-slate-900">Mis documentos</h3>
+        <p className="mt-1 text-sm text-slate-600">Cédula, RUT, seguridad social y certificación bancaria. Se adjuntan al PDF de la cuenta de cobro en un solo archivo.</p>
+        {error && <p className="mt-2 text-sm text-quemada">⚠️ {error}</p>}
       </div>
-      {error && <p className="mt-2 text-sm text-quemada">⚠️ {error}</p>}
 
-      {documents.length === 0 ? (
-        <div className="mt-4 rounded-xl border border-dashed border-slate-300 p-6 text-center">
-          <FileText size={22} className="mx-auto text-slate-300" />
-          <p className="mt-1.5 text-xs text-slate-500">Todavía no subiste documentos.</p>
-        </div>
-      ) : (
-        <div className="mt-4 space-y-2">
-          {documents.map((d) => (
-            <div key={d.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-3">
-              <div className="flex min-w-0 items-center gap-2.5">
-                <FileText size={16} className="shrink-0 text-slate-400" />
-                <div className="min-w-0">
-                  <div className="truncate text-sm font-semibold text-slate-800">{d.label}</div>
-                  <div className="truncate text-[11px] text-slate-500">
-                    {d.fileName} · {Math.round(d.size / 1024)}KB · {d.mime === "application/pdf" ? "PDF" : "Imagen"}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {FIXED_KINDS.map((kind) => {
+          const docLabel = DOC_KINDS.find((d) => d.value === kind)?.label || kind;
+          const doc = documents.find((d) => d.kind === kind);
+          return (
+            <DocumentSlot
+              key={kind}
+              doc={doc}
+              kind={kind}
+              label={docLabel}
+              onUpdate={handleUpdate}
+              onReplace={(data) => handleReplace(kind, data)}
+              onDelete={() => handleDelete(doc?.id, kind)}
+              isUploading={uploading === kind}
+              uploadError={uploading === kind && error ? error : null}
+            />
+          );
+        })}
+      </div>
+
+      {/* Lista de "Otros" documentos */}
+      {documents.some((d) => d.kind === "otro") && (
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <h4 className="text-sm font-extrabold text-slate-900">Otros documentos</h4>
+          <div className="mt-3 space-y-2">
+            {documents
+              .filter((d) => d.kind === "otro")
+              .map((d) => (
+                <div key={d.id} className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-semibold text-slate-800">{d.label}</div>
+                    <div className="text-[11px] text-slate-500">{d.fileName}</div>
                   </div>
+                  <button onClick={() => handleDelete(d.id, "otro")} className="shrink-0 rounded-lg border border-quemada/30 p-1.5 text-quemada hover:bg-quemada/10">
+                    <Trash2 size={13} />
+                  </button>
                 </div>
-              </div>
-              <div className="flex items-center gap-3">
-                <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
-                  <input type="checkbox" checked={d.attachByDefault} onChange={() => toggleDefault(d)} className="accent-accent" />
-                  Adjuntar por defecto
-                </label>
-                <button onClick={() => remove(d)} title="Eliminar documento" className="rounded-lg border border-quemada/30 p-1.5 text-quemada hover:bg-quemada/10">
-                  <Trash2 size={13} />
-                </button>
-              </div>
-            </div>
-          ))}
+              ))}
+          </div>
         </div>
       )}
     </div>
@@ -538,7 +500,7 @@ function AttachModal({ invoice, documents, onGenerate, onCancel }) {
 // ---- Modal: enviar la cuenta por correo ----
 function SendModal({ invoice, company, documents, emailConfig, onSend, onCancel, onGoConfig }) {
   const n = String(invoice.number).padStart(3, "0");
-  const [to, setTo] = useState(company?.email || "");
+  const [to, setTo] = useState(company?.email ? [company.email] : []);
   const [subject, setSubject] = useState(`Cuenta de cobro N° ${n} — ${invoice.issuer?.legalName || ""}`.trim());
   const [message, setMessage] = useState(
     `Hola${company?.contactName ? ` ${company.contactName}` : ""},\n\n` +
@@ -554,7 +516,7 @@ function SendModal({ invoice, company, documents, emailConfig, onSend, onCancel,
   const submit = async () => {
     setBusy(true); setError(null);
     try {
-      await onSend({ to: to.trim(), subject, message, docs: documents.filter((d) => selected.has(d.id)) });
+      await onSend({ to: to.join(", "), subject, message, docs: documents.filter((d) => selected.has(d.id)) });
     } catch (e) { setError(e.message); setBusy(false); }
   };
 
@@ -589,7 +551,7 @@ function SendModal({ invoice, company, documents, emailConfig, onSend, onCancel,
         <div className="mt-4 space-y-3">
           <div>
             <label className="text-xs font-semibold text-slate-600">Para</label>
-            <input value={to} onChange={(e) => setTo(e.target.value)} placeholder="pagos@empresa.com" className={`${inputCls} mt-1 w-full`} />
+            <ChipInput value={to} onChange={setTo} placeholder="Agregar correo..." disabled={busy} />
             {!company?.email && (
               <p className="mt-1 text-[10px] text-slate-400">Tip: guardá el correo en la empresa y se precarga solo la próxima vez.</p>
             )}
@@ -627,7 +589,7 @@ function SendModal({ invoice, company, documents, emailConfig, onSend, onCancel,
         {error && <p className="mt-2 text-sm text-quemada">⚠️ {error}</p>}
         <div className="mt-5 flex justify-end gap-2">
           <button onClick={onCancel} disabled={busy} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40">Cancelar</button>
-          <button onClick={submit} disabled={busy || !to.trim()} className="flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white hover:bg-accent-dark disabled:opacity-40">
+          <button onClick={submit} disabled={busy || to.length === 0} className="flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white hover:bg-accent-dark disabled:opacity-40">
             {busy ? <><Loader2 size={14} className="animate-spin" /> Enviando…</> : <><Send size={14} /> Enviar</>}
           </button>
         </div>
@@ -863,6 +825,7 @@ export default function InvoicesTab({ isDemo, invoicePrefill, onPrefillConsumed 
         {banners}
         <ProfileForm initial={data.profile} template={data.template} onSaved={(profile) => setData({ ...data, profile })} />
         <EmailConfigForm initial={data.emailConfig} onSaved={(emailConfig) => setData({ ...data, emailConfig })} />
+        <BrandingForm initial={data.branding} onSaved={(branding) => setData({ ...data, branding })} />
         <DocumentsManager documents={data.documents} onChange={(documents) => setData({ ...data, documents })} />
         {modals}
       </div>

@@ -81,6 +81,11 @@ export default function InvoiceView({ invoice }) {
 
       {/* Firma */}
       <div className="mt-12">
+        {issuer.signatureDataUrl && (
+          <div className="mb-2">
+            <img src={issuer.signatureDataUrl} alt="Firma" className="h-16 object-contain" />
+          </div>
+        )}
         <div className="w-64 border-t-2 border-slate-800 pt-1.5">
           <div className="text-sm font-bold text-slate-900">{issuer.legalName}</div>
           <div className="text-xs text-slate-600">{issuer.docType} {issuer.docNumber}</div>
