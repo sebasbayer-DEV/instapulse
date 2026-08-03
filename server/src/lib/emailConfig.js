@@ -18,6 +18,7 @@ import path from "path";
 import crypto from "crypto";
 import { loadJson, saveJson } from "./jsonStore.js";
 import { DATA_DIR } from "./dataDir.js";
+import { exchangeGrantCode } from "./zohoMailApi.js";
 
 const FILE = "email-config.json";
 const SECRET_FILE = path.join(DATA_DIR, "email-secret");
@@ -65,27 +66,53 @@ function decrypt(blob) {
   }
 }
 
-/** Config cruda, con la password ya descifrada. Uso interno del mailer. */
+/** Config cruda, con los secretos ya descifrados. Uso interno del mailer. */
 export function getEmailConfigInternal(igUserId) {
   const raw = loadJson(igUserId, FILE, null);
-  if (!raw?.from || !raw?.passwordEnc) return null;
+  if (!raw?.from) return null;
+
+  if (raw.provider === "zoho") {
+    // Zoho manda por API HTTP (Railway bloquea SMTP): las credenciales son
+    // las del Self Client de OAuth, no una App Password.
+    if (!raw.clientId || !raw.clientSecretEnc || !raw.refreshTokenEnc) return null;
+    const clientSecret = decrypt(raw.clientSecretEnc);
+    const refreshToken = decrypt(raw.refreshTokenEnc);
+    if (!clientSecret || !refreshToken) return null;
+    return {
+      from: raw.from,
+      fromName: raw.fromName || "",
+      provider: "zoho",
+      clientId: raw.clientId,
+      clientSecret,
+      refreshToken,
+    };
+  }
+
+  if (!raw.passwordEnc) return null;
   const password = decrypt(raw.passwordEnc);
   if (!password) return null;
-  return { from: raw.from, fromName: raw.fromName || "", password, provider: raw.provider || "gmail" };
+  return { from: raw.from, fromName: raw.fromName || "", password, provider: "gmail" };
 }
 
-/** Version segura para el frontend: NUNCA devuelve la password. */
+/** Version segura para el frontend: NUNCA devuelve secretos. */
 export function getEmailConfig(igUserId) {
   const raw = loadJson(igUserId, FILE, null);
+  const configured =
+    raw?.provider === "zoho"
+      ? !!(raw?.from && raw?.clientId && raw?.clientSecretEnc && raw?.refreshTokenEnc)
+      : !!(raw?.from && raw?.passwordEnc);
   return {
-    configured: !!(raw?.from && raw?.passwordEnc),
+    configured,
     from: raw?.from || "",
     fromName: raw?.fromName || "",
     provider: raw?.provider || "gmail",
+    // El Client ID no es secreto (el secret y el refresh token si): el form
+    // lo necesita para poder guardar cambios de nombre sin re-canjear codigo.
+    clientId: raw?.clientId || "",
   };
 }
 
-export function setEmailConfig(igUserId, data) {
+export async function setEmailConfig(igUserId, data) {
   const current = loadJson(igUserId, FILE, {});
   const from = String(data.from || "").trim().slice(0, 160);
   if (!from || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(from)) {
@@ -94,23 +121,54 @@ export function setEmailConfig(igUserId, data) {
     throw err;
   }
 
+  const provider = ["gmail", "zoho"].includes(data.provider) ? data.provider : "gmail";
   const next = {
     from,
     fromName: String(data.fromName || "").slice(0, 120),
-    provider: ["gmail", "zoho"].includes(data.provider) ? data.provider : "gmail",
+    provider,
+  };
+
+  if (provider === "zoho") {
+    const clientId = String(data.clientId || "").trim().slice(0, 200);
+    const clientSecret = String(data.clientSecret || "").trim().slice(0, 200);
+    const grantCode = String(data.grantCode || "").trim().slice(0, 400);
+
+    const sameClient = current.provider === "zoho" && current.clientId === clientId;
+    // Sin code nuevo solo se puede editar nombre/correo sobre una conexion
+    // ya hecha; cualquier cambio de credenciales exige canjear un code.
+    if (grantCode) {
+      if (!clientId || !clientSecret) {
+        const err = new Error("Faltan el Client ID o el Client Secret del Self Client de Zoho.");
+        err.status = 400;
+        throw err;
+      }
+      const { refreshToken } = await exchangeGrantCode({ clientId, clientSecret, code: grantCode });
+      next.clientId = clientId;
+      next.clientSecretEnc = encrypt(clientSecret);
+      next.refreshTokenEnc = encrypt(refreshToken);
+    } else if (sameClient && current.refreshTokenEnc) {
+      next.clientId = current.clientId;
+      next.clientSecretEnc = current.clientSecretEnc;
+      next.refreshTokenEnc = current.refreshTokenEnc;
+    } else {
+      const err = new Error("Falta el código de autorización de Zoho (se genera en api-console.zoho.com y vence en minutos).");
+      err.status = 400;
+      throw err;
+    }
+  } else {
     // La password solo se pisa si mandan una nueva: asi se puede editar el
     // nombre visible sin tener que volver a tipear la App Password.
-    passwordEnc: current.passwordEnc || null,
-  };
-  // Gmail/Zoho muestra la App Password en grupos de 4 ("abcd efgh ijkl mnop")
-  // y la gente la pega tal cual; los espacios no van.
-  const password = String(data.password || "").replace(/\s/g, "");
-  if (password) next.passwordEnc = encrypt(password);
+    next.passwordEnc = current.provider === "zoho" ? null : current.passwordEnc || null;
+    // Gmail muestra la App Password en grupos de 4 ("abcd efgh ijkl mnop")
+    // y la gente la pega tal cual; los espacios no van.
+    const password = String(data.password || "").replace(/\s/g, "");
+    if (password) next.passwordEnc = encrypt(password);
 
-  if (!next.passwordEnc) {
-    const err = new Error("Falta la contraseña de aplicación de Gmail o Zoho.");
-    err.status = 400;
-    throw err;
+    if (!next.passwordEnc) {
+      const err = new Error("Falta la contraseña de aplicación de Gmail.");
+      err.status = 400;
+      throw err;
+    }
   }
 
   saveJson(igUserId, FILE, next);

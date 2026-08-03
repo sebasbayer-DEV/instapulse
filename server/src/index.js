@@ -2010,9 +2010,9 @@ app.get("/api/billing", requireIgAuth, (req, res) => {
 app.get("/api/billing/email", requireIgAuth, (req, res) => {
   res.json({ ok: true, emailConfig: getEmailConfig(req.ig.igUserId) });
 });
-app.put("/api/billing/email", requireIgAuth, (req, res) => {
+app.put("/api/billing/email", requireIgAuth, async (req, res) => {
   try {
-    res.json({ ok: true, emailConfig: setEmailConfig(req.ig.igUserId, req.body || {}) });
+    res.json({ ok: true, emailConfig: await setEmailConfig(req.ig.igUserId, req.body || {}) });
   } catch (err) {
     sendError(res, { details: { status: err.status || 500, type: "cobros", message: err.message, hint: "" } });
   }

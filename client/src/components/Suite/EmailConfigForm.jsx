@@ -4,28 +4,44 @@ import { saveEmailConfig, sendTestEmail } from "../../lib/suiteApi.js";
 
 const inputCls = "rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm";
 
+// Scope exacto que necesita el Self Client de Zoho para poder enviar.
+const ZOHO_SCOPE = "ZohoMail.messages.CREATE,ZohoMail.accounts.READ";
+
 export default function EmailConfigForm({ initial, onSaved }) {
   const [f, setF] = useState({
     from: initial?.from || "",
     fromName: initial?.fromName || "",
     password: "",
     provider: initial?.provider || "gmail",
+    clientId: initial?.clientId || "",
+    clientSecret: "",
+    grantCode: "",
   });
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const [ok, setOk] = useState(null);
   const [help, setHelp] = useState(false);
-  const [editingPassword, setEditingPassword] = useState(false);
+  const [editingCreds, setEditingCreds] = useState(false);
   const passwordInputRef = useRef(null);
   const set = (k, v) => {
     setF({ ...f, [k]: v });
     setOk(null);
   };
-  const startEditPassword = () => {
-    setEditingPassword(true);
-    set("password", "");
+  const startEditCreds = () => {
+    setEditingCreds(true);
     setTimeout(() => passwordInputRef.current?.focus(), 0);
   };
+
+  // La credencial guardada corresponde al proveedor guardado: si cambia de
+  // pestana, tiene que cargar la credencial del otro proveedor si o si.
+  const configuredForProvider = initial?.configured && initial?.provider === f.provider;
+  const showCredFields = !configuredForProvider || editingCreds;
+
+  const canSave =
+    f.from.trim() &&
+    (f.provider === "gmail"
+      ? configuredForProvider || f.password.trim()
+      : (configuredForProvider && !editingCreds) || (f.clientId.trim() && f.clientSecret.trim() && f.grantCode.trim()));
 
   const save = async () => {
     setBusy("save");
@@ -33,9 +49,9 @@ export default function EmailConfigForm({ initial, onSaved }) {
     setOk(null);
     try {
       onSaved(await saveEmailConfig(f));
-      setF({ ...f, password: "" });
-      setEditingPassword(false);
-      setOk("Configuracion guardada.");
+      setF({ ...f, password: "", clientSecret: "", grantCode: "" });
+      setEditingCreds(false);
+      setOk("Configuración guardada.");
     } catch (e) {
       setError(e.message);
     } finally {
@@ -48,7 +64,7 @@ export default function EmailConfigForm({ initial, onSaved }) {
     setError(null);
     setOk(null);
     try {
-      setOk(`Correo de prueba enviado a ${await sendTestEmail()}. Revisa tu bandeja.`);
+      setOk(`Correo de prueba enviado a ${await sendTestEmail()}. Revisá tu bandeja.`);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -59,7 +75,7 @@ export default function EmailConfigForm({ initial, onSaved }) {
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-base font-extrabold text-slate-900">Envio de correo</h3>
+        <h3 className="text-base font-extrabold text-slate-900">Envío de correo</h3>
         {initial?.configured && (
           <span className="flex items-center gap-1 rounded-full bg-sana/15 px-2 py-0.5 text-[11px] font-bold text-sana">
             <Check size={11} /> Configurado
@@ -67,7 +83,7 @@ export default function EmailConfigForm({ initial, onSaved }) {
         )}
       </div>
       <p className="mt-1 text-sm text-slate-600">
-        Para mandar las cuentas de cobro desde la app. Salen desde tu propio correo, asi el cliente te responde a vos.
+        Para mandar las cuentas de cobro desde la app. Salen desde tu propio correo, así el cliente te responde a vos.
       </p>
 
       <div className="mt-4 flex gap-1 rounded-xl bg-slate-100 p-1">
@@ -89,7 +105,7 @@ export default function EmailConfigForm({ initial, onSaved }) {
         <input
           value={f.from}
           onChange={(e) => set("from", e.target.value)}
-          placeholder={f.provider === "gmail" ? "Tu Gmail (ej. vos@gmail.com)" : "Tu correo Zoho (ej. vos@zoho.com)"}
+          placeholder={f.provider === "gmail" ? "Tu Gmail (ej. vos@gmail.com)" : "Tu correo Zoho (ej. vos@tudominio.com)"}
           className={inputCls}
         />
         <input
@@ -98,35 +114,61 @@ export default function EmailConfigForm({ initial, onSaved }) {
           placeholder="Nombre visible (ej. Sebastian Bayer)"
           className={inputCls}
         />
-        <div className="relative sm:col-span-2">
-          {initial?.configured && !editingPassword && !f.password ? (
-            <div className="flex items-center gap-2">
-              <input
-                type="password"
-                value="••••••••"
-                disabled
-                className={`${inputCls} flex-1`}
-              />
-              <button
-                onClick={startEditPassword}
-                className="rounded-lg bg-accent/10 p-2.5 text-accent hover:bg-accent/20 transition"
-                title="Editar contraseña"
-              >
-                <Edit2 size={16} />
-              </button>
+
+        {/* Credenciales ya cargadas: bloque colapsado con lápiz para editar */}
+        {!showCredFields && (
+          <div className="flex items-center gap-2 sm:col-span-2">
+            <div className="flex flex-1 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-500">
+              <Check size={14} className="text-sana" />
+              {f.provider === "gmail" ? "Contraseña guardada (••••••••)" : "Cuenta conectada con Zoho"}
             </div>
-          ) : (
+            <button
+              onClick={startEditCreds}
+              className="rounded-lg bg-accent/10 p-2.5 text-accent hover:bg-accent/20 transition"
+              title={f.provider === "gmail" ? "Cambiar contraseña" : "Cambiar credenciales"}
+            >
+              <Edit2 size={16} />
+            </button>
+          </div>
+        )}
+
+        {showCredFields && f.provider === "gmail" && (
+          <input
+            ref={passwordInputRef}
+            type="password"
+            value={f.password}
+            onChange={(e) => set("password", e.target.value)}
+            autoComplete="new-password"
+            placeholder="Contraseña de aplicación de Gmail"
+            className={`${inputCls} sm:col-span-2`}
+          />
+        )}
+
+        {showCredFields && f.provider === "zoho" && (
+          <>
             <input
               ref={passwordInputRef}
-              type="password"
-              value={f.password}
-              onChange={(e) => set("password", e.target.value)}
-              autoComplete="new-password"
-              placeholder={`Contrasena de aplicacion de ${f.provider === "gmail" ? "Gmail" : "Zoho"}`}
-              className={`${inputCls} w-full`}
+              value={f.clientId}
+              onChange={(e) => set("clientId", e.target.value)}
+              placeholder="Client ID del Self Client"
+              className={inputCls}
             />
-          )}
-        </div>
+            <input
+              type="password"
+              value={f.clientSecret}
+              onChange={(e) => set("clientSecret", e.target.value)}
+              autoComplete="new-password"
+              placeholder="Client Secret"
+              className={inputCls}
+            />
+            <input
+              value={f.grantCode}
+              onChange={(e) => set("grantCode", e.target.value)}
+              placeholder="Código de autorización (vence en minutos: guardá enseguida)"
+              className={`${inputCls} sm:col-span-2`}
+            />
+          </>
+        )}
       </div>
 
       <button
@@ -139,17 +181,22 @@ export default function EmailConfigForm({ initial, onSaved }) {
         <ol className="mt-2 list-decimal space-y-1 rounded-xl bg-slate-50 p-4 pl-8 text-xs leading-relaxed text-slate-600">
           {f.provider === "gmail" ? (
             <>
-              <li>Ve a myaccount.google.com/security y activa la verificacion en 2 pasos</li>
+              <li>Ve a myaccount.google.com/security y activa la verificación en 2 pasos</li>
               <li>Ve a myaccount.google.com/apppasswords</li>
-              <li>Escribe un nombre (ej. InstaPulse) y crea la contrasena</li>
-              <li>Copia los 16 caracteres y pegalos aca arriba</li>
+              <li>Escribe un nombre (ej. InstaPulse) y crea la contraseña</li>
+              <li>Copia los 16 caracteres y pégalos acá arriba</li>
             </>
           ) : (
             <>
-              <li>Ve a accounts.zoho.com/home#security y activa la verificacion en dos pasos</li>
-              <li>Ve a accounts.zoho.com/home#security/app_password</li>
-              <li>Escribe un nombre (ej. InstaPulse) y genera la contrasena</li>
-              <li>Copia la contrasena y pegala aca arriba</li>
+              <li>Entrá a <b>api-console.zoho.com</b> con tu cuenta de Zoho</li>
+              <li>Tocá <b>Add Client</b> → elegí <b>Self Client</b> → Create</li>
+              <li>Copiá el <b>Client ID</b> y el <b>Client Secret</b> y pegalos acá arriba</li>
+              <li>
+                En la pestaña <b>Generate Code</b> pegá este scope:{" "}
+                <code className="rounded bg-white px-1 py-0.5 text-[10px]">{ZOHO_SCOPE}</code>, elegí duración 10
+                minutos y tocá Create
+              </li>
+              <li>Copiá el código generado, pegalo acá arriba y guardá enseguida (vence en minutos)</li>
             </>
           )}
         </ol>
@@ -161,7 +208,7 @@ export default function EmailConfigForm({ initial, onSaved }) {
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <button
           onClick={save}
-          disabled={busy !== null || !f.from.trim() || (!initial?.configured && !f.password.trim())}
+          disabled={busy !== null || !canSave}
           className="rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-white hover:bg-accent-dark disabled:opacity-40"
         >
           {busy === "save" ? "Guardando..." : "Guardar"}
@@ -177,8 +224,9 @@ export default function EmailConfigForm({ initial, onSaved }) {
         )}
       </div>
       <p className="mt-3 text-[10px] leading-relaxed text-slate-400">
-        La contrasena se guarda cifrada en tu servidor y nunca se muestra de vuelta. Como el servidor tiene que usarla para enviar,
-        puede descifrarla: es el mismo modelo de cualquier app que manda correo por vos. Podes revocarla cuando quieras desde tu cuenta de Gmail.
+        Las credenciales se guardan cifradas en tu servidor y nunca se muestran de vuelta. Como el servidor tiene que
+        usarlas para enviar, puede descifrarlas: es el mismo modelo de cualquier app que manda correo por vos. Podés
+        revocarlas cuando quieras desde tu cuenta de Gmail o Zoho.
       </p>
     </div>
   );

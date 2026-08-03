@@ -1,36 +1,29 @@
 // ============================================================
-//  Envio de correo por la cuenta de Gmail del propio usuario (SMTP con
-//  App Password). Sale de verdad desde su direccion, asi que si el
-//  cliente responde la cuenta de cobro, le llega a el.
+//  Envio de correo desde la casilla del propio usuario. Sale de verdad
+//  desde su direccion, asi que si el cliente responde la cuenta de cobro,
+//  le llega a el.
+//
+//  Dos caminos segun proveedor:
+//   - Gmail: SMTP con App Password (nodemailer). Ojo: Railway bloquea el
+//     SMTP saliente salvo en el plan Pro, asi que en produccion este camino
+//     solo anda con hosting que lo permita.
+//   - Zoho:  API HTTP de Zoho Mail (OAuth self-client). Viaja por HTTPS,
+//     no lo bloquea ningun hosting. Ver zohoMailApi.js.
 // ============================================================
 
 import nodemailer from "nodemailer";
 import { getEmailConfigInternal } from "./emailConfig.js";
+import { sendViaZohoApi } from "./zohoMailApi.js";
 
 // Gmail rechaza adjuntos de mas de 25MB.
 const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 
-// Sin timeout explicito, un puerto bloqueado (p.ej. Railway Trial bloquea
-// SMTP saliente) deja el request colgado minutos. Con esto falla en ~15s
-// y se puede intentar el puerto alternativo.
+// Sin timeout explicito, un puerto bloqueado (p.ej. Railway bloquea SMTP
+// saliente fuera del plan Pro) deja el request colgado minutos. Con esto
+// falla en ~15s y se puede intentar el puerto alternativo.
 const TIMEOUTS = { connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 30000 };
 
 function transportFor(cfg, { altPort = false } = {}) {
-  if (cfg.provider === "zoho") {
-    // Zoho separa hosts: smtp.zoho.com para cuentas personales (@zoho.com)
-    // y smtppro.zoho.com para cuentas de organizacion con dominio propio.
-    const personal = /@(zoho|zohomail)\./i.test(cfg.from);
-    return nodemailer.createTransport({
-      host: personal ? "smtp.zoho.com" : "smtppro.zoho.com",
-      // 465 TLS directo; si esta bloqueado se reintenta por 587 STARTTLS.
-      port: altPort ? 587 : 465,
-      secure: !altPort,
-      requireTLS: true,
-      auth: { user: cfg.from, pass: cfg.password },
-      ...TIMEOUTS,
-    });
-  }
-  // Default: Gmail
   return nodemailer.createTransport({
     service: "gmail",
     ...(altPort ? { port: 587, secure: false, requireTLS: true } : {}),
@@ -47,17 +40,15 @@ function isConnectError(err) {
 
 // Los errores crudos de SMTP son ilegibles ("535-5.7.8 Username and
 // Password not accepted..."). Los traducimos a algo accionable.
-function friendlyError(err, provider) {
+function friendlyError(err) {
   const raw = `${err?.response || ""} ${err?.message || ""}`;
   if (/535|BadCredentials|Username and Password not accepted/i.test(raw)) {
-    const service = provider === "zoho" ? "Zoho" : "Gmail";
-    return `${service} rechazo la contrasena. Verifica que sea una contrasena de aplicacion y que tengas la verificacion en 2 pasos activa.`;
+    return "Gmail rechazó la contraseña. Verificá que sea una contraseña de aplicación y que tengas la verificación en 2 pasos activa.";
   }
   if (/ENOTFOUND|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|Connection timeout|Greeting never received/i.test(raw)) {
-    const service = provider === "zoho" ? "Zoho" : "Gmail";
     return (
-      `No se pudo conectar con el servidor de ${service} (se probaron los puertos 465 y 587). ` +
-      "Si la app corre en Railway, el plan Trial bloquea el correo saliente (SMTP): hay que pasar al plan Hobby o superior."
+      "No se pudo conectar con el servidor de Gmail (se probaron los puertos 465 y 587). " +
+      "Si la app corre en Railway, el SMTP saliente está bloqueado fuera del plan Pro — usá Zoho, que envía por API."
     );
   }
   if (/552|Message size|too large/i.test(raw)) {
@@ -80,17 +71,25 @@ function requireConfig(igUserId) {
 }
 
 /**
- * Manda un correo. attachments: [{ filename, contentBase64 }].
+ * Manda un correo. `to` acepta una o varias direcciones separadas por coma.
+ * attachments: [{ filename, contentBase64 }].
  */
 export async function sendMail(igUserId, { to, subject, text, attachments = [] }) {
   const cfg = requireConfig(igUserId);
 
-  const dest = String(to || "").trim();
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(dest)) {
-    const err = new Error("El correo del destinatario no es válido.");
+  const recipients = String(to || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const invalid = recipients.filter((r) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(r));
+  if (!recipients.length || invalid.length) {
+    const err = new Error(
+      invalid.length ? `Este correo no es válido: ${invalid.join(", ")}.` : "Falta el correo del destinatario."
+    );
     err.status = 400;
     throw err;
   }
+  const dest = recipients.join(", ");
 
   const parsed = attachments.map((a) => ({
     filename: String(a.filename || "adjunto.pdf").slice(0, 200),
@@ -98,11 +97,29 @@ export async function sendMail(igUserId, { to, subject, text, attachments = [] }
   }));
   const total = parsed.reduce((s, a) => s + a.content.length, 0);
   if (total > MAX_ATTACHMENT_BYTES) {
-    const err = new Error("Los adjuntos superan los 25MB que permite Gmail.");
+    const err = new Error("Los adjuntos superan los 25MB permitidos.");
     err.status = 400;
     throw err;
   }
 
+  // ---- Zoho: API HTTP ----
+  if (cfg.provider === "zoho") {
+    try {
+      return await sendViaZohoApi(cfg, {
+        to: dest,
+        subject: String(subject || "").slice(0, 300),
+        text: String(text || ""),
+        attachments: parsed,
+      });
+    } catch (err) {
+      if (err.status) throw err; // ya viene con mensaje accionable
+      const e = new Error(`No se pudo enviar el correo por Zoho: ${err?.message || "error desconocido"}`);
+      e.status = 502;
+      throw e;
+    }
+  }
+
+  // ---- Gmail: SMTP ----
   const mail = {
     from: cfg.fromName ? `"${cfg.fromName}" <${cfg.from}>` : cfg.from,
     to: dest,
@@ -121,12 +138,12 @@ export async function sendMail(igUserId, { to, subject, text, attachments = [] }
         const info = await transportFor(cfg, { altPort: true }).sendMail(mail);
         return { messageId: info.messageId, accepted: info.accepted || [] };
       } catch (err2) {
-        const e = new Error(friendlyError(err2, cfg.provider));
+        const e = new Error(friendlyError(err2));
         e.status = 502;
         throw e;
       }
     }
-    const e = new Error(friendlyError(err, cfg.provider));
+    const e = new Error(friendlyError(err));
     e.status = 502;
     throw e;
   }
