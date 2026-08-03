@@ -31,6 +31,7 @@ export default function BillingFlowWizard({ companyName, companyLogo, token }) {
 
     // Step 2
     cedula: null,
+    rut: null,
     certificadoBancario: null,
     seguridadSocial: null,
     omitirSeguridadSocial: false,
@@ -52,7 +53,7 @@ export default function BillingFlowWizard({ companyName, companyLogo, token }) {
       case 1:
         return data.name.trim() && data.docNumber.trim() && data.email.trim() && data.city.trim();
       case 2:
-        return data.cedula && data.certificadoBancario && (data.seguridadSocial || data.omitirSeguridadSocial);
+        return data.cedula && data.rut && data.certificadoBancario && (data.seguridadSocial || data.omitirSeguridadSocial);
       case 3:
         return data.signature;
       case 4:
@@ -94,6 +95,10 @@ export default function BillingFlowWizard({ companyName, companyLogo, token }) {
       if (data.cedula?.file) {
         const b64 = await fileToBase64(data.cedula.file);
         documents.push({ dataUrl: b64, label: "Cédula", fileName: data.cedula.name });
+      }
+      if (data.rut?.file) {
+        const b64 = await fileToBase64(data.rut.file);
+        documents.push({ dataUrl: b64, label: "RUT", fileName: data.rut.name });
       }
       if (data.certificadoBancario?.file) {
         const b64 = await fileToBase64(data.certificadoBancario.file);

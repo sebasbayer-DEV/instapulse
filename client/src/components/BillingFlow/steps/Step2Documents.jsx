@@ -2,6 +2,7 @@ import { Upload, X } from "lucide-react";
 
 const DOC_TYPES = [
   { key: "cedula", label: "Cédula de identidad", icon: "🪪" },
+  { key: "rut", label: "RUT", icon: "📋" },
   { key: "certificadoBancario", label: "Certificado bancario", icon: "🏦" },
   { key: "seguridadSocial", label: "Seguridad social", icon: "🏥" },
 ];
