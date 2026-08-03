@@ -2,8 +2,9 @@
 // para revisar, aprobar y pagar, con trazabilidad. Entran por el link
 // publico (/s/:token) o desde otra cuenta InstaPulse.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, Link2, RefreshCw, Inbox, ArrowLeft, Check, X, Clock, FileText, Eye, Trash2, DollarSign, Search } from "lucide-react";
+import { Loader2, Link2, RefreshCw, Inbox, ArrowLeft, Check, X, Clock, FileText, Eye, Trash2, DollarSign, Search, Building2 } from "lucide-react";
 import { getInbox, regenerateInboxLink, setIncomingStatus, deleteIncoming } from "../../lib/suiteApi.js";
+import IncomingCompanies from "./IncomingCompanies.jsx";
 import { getStoredAuth } from "../../lib/auth.js";
 import { apiUrl } from "../../lib/api.js";
 import { fmtNum } from "../../lib/money.js";
@@ -42,6 +43,7 @@ export default function InboxView() {
   const [copied, setCopied] = useState(false);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
+  const [tab, setTab] = useState("cuentas"); // cuentas | empresas
 
   useEffect(() => {
     getInbox().then(setData).catch((e) => setError(e.message));
@@ -82,35 +84,58 @@ export default function InboxView() {
 
   return (
     <div className="space-y-4">
+      {/* Tabs */}
+      <div className="flex gap-1 rounded-xl border border-slate-200 bg-white shadow-sm p-1">
+        <button
+          onClick={() => setTab("cuentas")}
+          className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition ${
+            tab === "cuentas" ? "bg-accent text-white" : "text-slate-600 hover:text-slate-700"
+          }`}
+        >
+          <Inbox size={14} /> Cuentas recibidas
+        </button>
+        <button
+          onClick={() => setTab("empresas")}
+          className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition ${
+            tab === "empresas" ? "bg-accent text-white" : "text-slate-600 hover:text-slate-700"
+          }`}
+        >
+          <Building2 size={14} /> Empresas
+        </button>
+      </div>
+
       {error && (
         <p className="flex items-start justify-between gap-2 rounded-lg bg-quemada/10 px-3 py-2 text-sm text-quemada">
           <span>⚠️ {error}</span><button onClick={() => setError(null)}><X size={14} /></button>
         </p>
       )}
 
-      {/* Link para compartir */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h3 className="text-base font-extrabold text-slate-900">Tu link para recibir cuentas de cobro</h3>
-        <p className="mt-1 text-sm text-slate-600">Pasáselo a tus creadores o proveedores. Suben su cuenta y sus documentos, y caen acá para que las revises.</p>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <code className="min-w-0 flex-1 truncate rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-700">{linkUrl}</code>
-          <button onClick={copy} className="flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-sm font-semibold text-white hover:bg-accent-dark">
-            {copied ? <><Check size={14} /> Copiado</> : <><Link2 size={14} /> Copiar</>}
-          </button>
-          <button onClick={regenerate} title="Generar un link nuevo e invalidar el actual" className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50">
-            <RefreshCw size={14} /> Regenerar
-          </button>
-        </div>
-      </div>
+      {/* Tab: Cuentas recibidas */}
+      {tab === "cuentas" && (
+        <>
+          {/* Link para compartir */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h3 className="text-base font-extrabold text-slate-900">Tu link para recibir cuentas de cobro</h3>
+            <p className="mt-1 text-sm text-slate-600">Pasáselo a tus creadores o proveedores. Suben su cuenta y sus documentos, y caen acá para que las revises.</p>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <code className="min-w-0 flex-1 truncate rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-700">{linkUrl}</code>
+              <button onClick={copy} className="flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-sm font-semibold text-white hover:bg-accent-dark">
+                {copied ? <><Check size={14} /> Copiado</> : <><Link2 size={14} /> Copiar</>}
+              </button>
+              <button onClick={regenerate} title="Generar un link nuevo e invalidar el actual" className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50">
+                <RefreshCw size={14} /> Regenerar
+              </button>
+            </div>
+          </div>
 
-      {/* Resumen */}
-      {data.incoming.length > 0 && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          <Kpi label="Por revisar" value={pendientes.length} tone="text-alerta" />
-          <Kpi label="Por pagar" value={`$${fmtNum(totalPorPagar)}`} tone="text-sana" />
-          <Kpi label="Total recibidas" value={data.incoming.length} tone="text-slate-900" />
-        </div>
-      )}
+          {/* Resumen */}
+          {data.incoming.length > 0 && (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <Kpi label="Por revisar" value={pendientes.length} tone="text-alerta" />
+              <Kpi label="Por pagar" value={`$${fmtNum(totalPorPagar)}`} tone="text-sana" />
+              <Kpi label="Total recibidas" value={data.incoming.length} tone="text-slate-900" />
+            </div>
+          )}
 
       {/* Lista */}
       {data.incoming.length === 0 ? (
@@ -149,6 +174,11 @@ export default function InboxView() {
           </div>
         </>
       )}
+        </>
+      )}
+
+      {/* Tab: Empresas */}
+      {tab === "empresas" && <IncomingCompanies />}
     </div>
   );
 }
