@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Check, Loader2, Send, Info } from "lucide-react";
+import { useState, useRef } from "react";
+import { Check, Loader2, Send, Info, Edit2 } from "lucide-react";
 import { saveEmailConfig, sendTestEmail } from "../../lib/suiteApi.js";
 
 const inputCls = "rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm";
@@ -15,9 +15,16 @@ export default function EmailConfigForm({ initial, onSaved }) {
   const [error, setError] = useState(null);
   const [ok, setOk] = useState(null);
   const [help, setHelp] = useState(false);
+  const [editingPassword, setEditingPassword] = useState(false);
+  const passwordInputRef = useRef(null);
   const set = (k, v) => {
     setF({ ...f, [k]: v });
     setOk(null);
+  };
+  const startEditPassword = () => {
+    setEditingPassword(true);
+    set("password", "");
+    setTimeout(() => passwordInputRef.current?.focus(), 0);
   };
 
   const save = async () => {
@@ -27,6 +34,7 @@ export default function EmailConfigForm({ initial, onSaved }) {
     try {
       onSaved(await saveEmailConfig(f));
       setF({ ...f, password: "" });
+      setEditingPassword(false);
       setOk("Configuracion guardada.");
     } catch (e) {
       setError(e.message);
@@ -90,24 +98,35 @@ export default function EmailConfigForm({ initial, onSaved }) {
           placeholder="Nombre visible (ej. Sebastian Bayer)"
           className={inputCls}
         />
-        <input
-          type="password"
-          value={f.password}
-          onChange={(e) => set("password", e.target.value)}
-          onFocus={(e) => {
-            if (initial?.configured && !f.password) {
-              e.target.value = "";
-              set("password", "");
-            }
-          }}
-          autoComplete="new-password"
-          placeholder={
-            initial?.configured && !f.password
-              ? "••••••••  (hacer clic para cambiar)"
-              : `Contrasena de aplicacion de ${f.provider === "gmail" ? "Gmail" : "Zoho"}`
-          }
-          className={`${inputCls} sm:col-span-2`}
-        />
+        <div className="relative sm:col-span-2">
+          {initial?.configured && !editingPassword && !f.password ? (
+            <div className="flex items-center gap-2">
+              <input
+                type="password"
+                value="••••••••"
+                disabled
+                className={`${inputCls} flex-1`}
+              />
+              <button
+                onClick={startEditPassword}
+                className="rounded-lg bg-accent/10 p-2.5 text-accent hover:bg-accent/20 transition"
+                title="Editar contraseña"
+              >
+                <Edit2 size={16} />
+              </button>
+            </div>
+          ) : (
+            <input
+              ref={passwordInputRef}
+              type="password"
+              value={f.password}
+              onChange={(e) => set("password", e.target.value)}
+              autoComplete="new-password"
+              placeholder={`Contrasena de aplicacion de ${f.provider === "gmail" ? "Gmail" : "Zoho"}`}
+              className={`${inputCls} w-full`}
+            />
+          )}
+        </div>
       </div>
 
       <button
