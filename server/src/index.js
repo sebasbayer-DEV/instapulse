@@ -2045,15 +2045,24 @@ app.post("/api/invoices/:id/send", requireIgAuth, async (req, res) => {
     for (const docId of documentIds || []) {
       try {
         const doc = getDocuments(req.ig.igUserId).find((d) => d.id === docId);
-        if (!doc) continue;
+        if (!doc) {
+          console.warn(`[/api/invoices/send] Doc ${docId} no encontrado`);
+          continue;
+        }
         const result = readDocumentFile(req.ig.igUserId, docId);
-        if (!result?.buffer) continue;
+        console.log(`[/api/invoices/send] ${doc.label}: result=${JSON.stringify(result ? { hasBuffer: !!result.buffer, size: result.buffer?.length } : null)}`);
+        if (!result?.buffer) {
+          console.warn(`[/api/invoices/send] ${doc.label} no tiene buffer`);
+          continue;
+        }
+        console.log(`[/api/invoices/send] ✓ ${doc.label} adjuntado (${result.buffer.length} bytes)`);
         attachments.push({
           filename: doc.label || `documento-${docId}`,
           content: result.buffer,
         });
-      } catch {
+      } catch (err) {
         // Un documento ilegible no tumba el envio: se omite y se sigue con los demas.
+        console.error(`[/api/invoices/send] Error leyendo ${docId}:`, err.message);
       }
     }
     const mailResult = await sendMail(req.ig.igUserId, {
