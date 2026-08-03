@@ -160,9 +160,17 @@ export default function PlannerList({ plan, posts, onAdd, onImportIdeas, onCycle
             <div className="space-y-2">
               {group.items.map((item) => (
                 <div key={item.id} className={`flex items-center gap-3 rounded-xl border p-3 print-card ${ESTADO_STYLE[item.estado]}`}>
-                  <button onClick={() => onCycle(item)} title="Cambiar estado" className="shrink-0 text-lg no-print">
-                    {item.estado === "publicado" ? "✅" : item.estado === "descartado" ? "🚫" : "⬜"}
-                  </button>
+                  <select
+                    value={item.estado}
+                    onChange={(e) => onCycle({ ...item, estado: e.target.value })}
+                    className="no-print shrink-0 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-700 hover:border-accent"
+                  >
+                    <option value="planeado">📋 Planeado</option>
+                    <option value="grabado">🎥 Grabado</option>
+                    <option value="editado">✏️ Editado</option>
+                    <option value="publicado">✅ Publicado</option>
+                    <option value="descartado">🚫 Descartado</option>
+                  </select>
                   <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-lg ${formatStyle(item.formato).solid}`}>
                     {FORMAT_ICON[item.formato] || "📄"}
                   </span>

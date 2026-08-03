@@ -4,7 +4,7 @@
 // marcar una pieza como publicada se vincula con el post real de Instagram
 // para comparar lo estimado al planear contra lo que de verdad rindió.
 import { useEffect, useState } from "react";
-import { CalendarDays, List } from "lucide-react";
+import { CalendarDays, List, Grid3x3 } from "lucide-react";
 import {
   getPlan,
   addPlanItem,
@@ -16,6 +16,7 @@ import {
 import PlannerStatCards from "./PlannerStatCards.jsx";
 import PlannerList from "./PlannerList.jsx";
 import PlannerCalendar from "./PlannerCalendar.jsx";
+import PlannerKanban from "./PlannerKanban.jsx";
 import PlannerDetail from "./PlannerDetail.jsx";
 
 export default function Planner({ demo, posts, timing }) {
@@ -107,8 +108,26 @@ export default function Planner({ demo, posts, timing }) {
   };
 
   const cycle = async (item) => {
-    const next = item.estado === "planeado" ? "publicado" : item.estado === "publicado" ? "descartado" : "planeado";
-    setPlan(await updatePlanItem(item.id, { estado: next }));
+    // Si item.estado fue modificado en el componente que llama, usa ese nuevo estado
+    // Si no, cicla al siguiente estado en el pipeline
+    let nuevoEstado = item.estado;
+
+    if (item.estado === item.id) {
+      // Es un ID, encuentra el item
+      const found = plan.find((p) => p.id === item.id);
+      if (!found) return;
+      item = found;
+    }
+
+    const ESTADO_ORDEN = ["planeado", "grabado", "editado", "publicado", "descartado"];
+    const idx = ESTADO_ORDEN.indexOf(item.estado);
+    if (idx >= 0 && idx < ESTADO_ORDEN.length - 1) {
+      nuevoEstado = ESTADO_ORDEN[idx + 1];
+    } else {
+      nuevoEstado = "planeado";
+    }
+
+    setPlan(await updatePlanItem(item.id, { estado: nuevoEstado }));
   };
 
   const remove = async (id) => setPlan(await deletePlanItem(id));
@@ -180,6 +199,12 @@ export default function Planner({ demo, posts, timing }) {
             <List size={14} /> Lista
           </button>
           <button
+            onClick={() => setView("kanban")}
+            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition ${view === "kanban" ? "bg-accent text-white" : "text-slate-600 hover:text-slate-700"}`}
+          >
+            <Grid3x3 size={14} /> Kanban
+          </button>
+          <button
             onClick={() => setView("calendario")}
             className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition ${view === "calendario" ? "bg-accent text-white" : "text-slate-600 hover:text-slate-700"}`}
           >
@@ -190,7 +215,7 @@ export default function Planner({ demo, posts, timing }) {
 
       <PlannerStatCards plan={plan} timing={timing} />
 
-      {view === "lista" ? (
+      {view === "lista" && (
         <PlannerList
           plan={plan}
           posts={posts}
@@ -202,7 +227,15 @@ export default function Planner({ demo, posts, timing }) {
           msg={msg}
           timing={timing}
         />
-      ) : (
+      )}
+      {view === "kanban" && (
+        <PlannerKanban
+          plan={plan}
+          onSelect={(itemId) => setSelectedId(itemId)}
+          onChangeEstado={(item, nuevoEstado) => cycle({ ...item, estado: nuevoEstado })}
+        />
+      )}
+      {view === "calendario" && (
         <PlannerCalendar plan={plan} onSelect={(item) => setSelectedId(item.id)} onDayClick={quickAddOnDay} />
       )}
     </div>
