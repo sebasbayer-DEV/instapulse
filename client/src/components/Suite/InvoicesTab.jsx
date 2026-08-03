@@ -30,6 +30,7 @@ import BrandingForm from "./BrandingForm.jsx";
 import EmailConfigForm from "./EmailConfigForm.jsx";
 import ChipInput from "./ChipInput.jsx";
 import CompanySummary from "./CompanySummary.jsx";
+import CompanyInvoiceSummary from "./CompanyInvoiceSummary.jsx";
 
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString("es-CO", { day: "2-digit", month: "short", year: "numeric" }) : "-");
 
@@ -1022,6 +1023,8 @@ export default function InvoicesTab({ isDemo, invoicePrefill, onPrefillConsumed 
             )}
           </div>
         </div>
+
+        {list.length > 0 && <CompanyInvoiceSummary invoices={list} />}
 
         {!data.profile && (
           <p className="rounded-xl border border-alerta/30 bg-alerta/10 p-3 text-xs text-slate-700">
