@@ -2036,19 +2036,36 @@ app.post("/api/billing/email/test", requireIgAuth, async (req, res) => {
 // navegador (es donde vive el render), el server solo lo adjunta.
 app.post("/api/invoices/:id/send", requireIgAuth, async (req, res) => {
   try {
-    const { to, subject, message, pdfBase64, fileName } = req.body || {};
+    const { to, subject, message, pdfBase64, fileName, documentIds = [] } = req.body || {};
     if (!pdfBase64) {
       return sendError(res, { details: { status: 400, type: "cobros", message: "Falta el PDF de la cuenta de cobro.", hint: "" } });
+    }
+    const attachments = [{ filename: fileName || "cuenta-de-cobro.pdf", contentBase64: pdfBase64 }];
+    // Adjuntos separados: cada documento como su archivo original (no incrustado en PDF)
+    for (const docId of documentIds || []) {
+      try {
+        const doc = getDocuments(req.ig.igUserId).find((d) => d.id === docId);
+        if (!doc) continue;
+        const buffer = readDocumentFile(req.ig.igUserId, docId);
+        if (!buffer) continue;
+        attachments.push({
+          filename: doc.label || `documento-${docId}`,
+          content: buffer,
+        });
+      } catch {
+        // Un documento ilegible no tumba el envio: se omite y se sigue con los demas.
+      }
     }
     await sendMail(req.ig.igUserId, {
       to,
       subject,
       text: message,
-      attachments: [{ filename: fileName || "cuenta-de-cobro.pdf", contentBase64: pdfBase64 }],
+      attachments,
     });
     const invoice = markInvoiceSent(req.ig.igUserId, req.params.id, to);
     if (!invoice) return sendError(res, { details: { status: 404, type: "cobros", message: "Cuenta de cobro no encontrada.", hint: "" } });
-    console.log(`\n[/api/invoices] Cuenta N° ${String(invoice.number).padStart(3, "0")} enviada por correo a ${to}.`);
+    console.log(`
+[/api/invoices] Cuenta N° ${String(invoice.number).padStart(3, "0")} enviada por correo a ${to}.`);
     res.json({ ok: true, invoice });
   } catch (err) {
     sendError(res, { details: { status: err.status || 500, type: "cobros", message: err.message, hint: "" } });

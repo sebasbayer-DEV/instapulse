@@ -734,15 +734,17 @@ export default function InvoicesTab({ isDemo, invoicePrefill, onPrefillConsumed 
     // Doble rAF: garantiza que el render oculto ya este pintado antes de
     // capturarlo con html2canvas.
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    const { base64, skipped } = await buildInvoicePdfBase64({
+    // Solo la cuenta de cobro (sin documentos incrustados): cada doc va por separado
+    const { base64 } = await buildInvoicePdfBase64({
       element: inv.id === openInvoiceId ? previewRef.current : hiddenDocRef.current,
-      documents: docs,
+      documents: [],
       fetchBytes: fetchBillingDocumentBytes,
     });
     const updated = await sendInvoiceEmail(inv.id, {
       to, subject, message,
       pdfBase64: base64,
       fileName: `cuenta-cobro-${n}.pdf`,
+      documentIds: docs.map((d) => d.id),
     });
     setData((d) => ({ ...d, invoices: d.invoices.map((i) => (i.id === updated.id ? updated : i)) }));
     setSendFor(null);
