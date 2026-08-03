@@ -2193,17 +2193,34 @@ app.delete("/api/billing/incoming-companies/:id", requireIgAuth, (req, res) => {
 });
 
 // ---- Acceso público a empresa (para flujo de cuentas de cobro) ----
+// Busca la empresa por su token directamente en todas las cuentas
+// (evita depender de shareIndex que es efímero en Railway).
 app.get("/api/billing/incoming-companies/public/:token", (req, res) => {
-  const entry = resolveShare(req.params.token);
-  if (!entry || entry.type !== "billing-send") {
-    return sendError(res, { details: { status: 404, type: "share", message: "Este enlace no existe o fue desactivado.", hint: "" } });
-  }
+  const token = req.params.token;
   try {
-    const company = getBillingCompanyById(entry.igUserId, entry.companyId);
-    if (!company) {
+    // Buscar en cuentas conocidas (directorio de cuentas)
+    const accountsDir = path.join(DATA_DIR, "accounts");
+    if (!fs.existsSync(accountsDir)) {
       return sendError(res, { details: { status: 404, type: "share", message: "Empresa no encontrada.", hint: "" } });
     }
-    res.json({ ok: true, company });
+
+    const igUserIds = fs.readdirSync(accountsDir).filter((f) => {
+      try {
+        return fs.statSync(path.join(accountsDir, f)).isDirectory();
+      } catch {
+        return false;
+      }
+    });
+
+    for (const igUserId of igUserIds) {
+      const companies = getBillingCompanies(igUserId);
+      const company = companies.find((c) => c.token === token);
+      if (company) {
+        return res.json({ ok: true, company, igUserId });
+      }
+    }
+
+    sendError(res, { details: { status: 404, type: "share", message: "Empresa no encontrada.", hint: "" } });
   } catch (err) {
     sendError(res, { details: { status: err.status || 400, type: "cobros", message: err.message, hint: "" } });
   }
@@ -2211,15 +2228,38 @@ app.get("/api/billing/incoming-companies/public/:token", (req, res) => {
 
 // ---- Envío de cuenta de cobro desde flujo público ----
 // El tercero completa el wizard y envía su información. Se guarda en la
-// bandeja "Me cobran" del receptor (entry.igUserId).
+// bandeja "Me cobran" del receptor.
 app.post("/api/billing/flow/:token/submit", (req, res) => {
-  const entry = resolveShare(req.params.token);
-  if (!entry || entry.type !== "billing-send") {
-    return sendError(res, { details: { status: 404, type: "share", message: "Este enlace no existe o fue desactivado.", hint: "" } });
-  }
+  const token = req.params.token;
   try {
-    // TODO: Por ahora guardamos un registro básico. El concepto y monto se pedirían
-    // en un paso adicional del wizard o en el formulario de envío.
+    // Buscar la empresa por token (sin pasar por shareIndex)
+    const accountsDir = path.join(DATA_DIR, "accounts");
+    if (!fs.existsSync(accountsDir)) {
+      return sendError(res, { details: { status: 404, type: "share", message: "Empresa no encontrada.", hint: "" } });
+    }
+
+    const igUserIds = fs.readdirSync(accountsDir).filter((f) => {
+      try {
+        return fs.statSync(path.join(accountsDir, f)).isDirectory();
+      } catch {
+        return false;
+      }
+    });
+
+    let found = null;
+    for (const igUserId of igUserIds) {
+      const companies = getBillingCompanies(igUserId);
+      const company = companies.find((c) => c.token === token);
+      if (company) {
+        found = { igUserId, company };
+        break;
+      }
+    }
+
+    if (!found) {
+      return sendError(res, { details: { status: 404, type: "share", message: "Empresa no encontrada.", hint: "" } });
+    }
+
     const payload = {
       from: {
         name: req.body?.from?.name || "Sin nombre",
@@ -2227,13 +2267,13 @@ app.post("/api/billing/flow/:token/submit", (req, res) => {
         city: req.body?.from?.city || "",
         email: req.body?.from?.email || "",
       },
-      concept: req.body?.concept || "Cuenta de cobro",
+      concept: `Cuenta de ${found.company.name}`,
       amount: req.body?.amount || 0,
       documents: req.body?.documents || [],
     };
 
-    const record = createIncoming(entry.igUserId, payload, "link");
-    console.log(`\n[/api/billing/flow] Cuenta de cobro recibida en bandeja de empresa: "${entry.companyId}"`);
+    const record = createIncoming(found.igUserId, payload, "link");
+    console.log(`\n[/api/billing/flow] Cuenta de cobro recibida por "${found.company.name}"`);
     res.json({ ok: true, record });
   } catch (err) {
     sendError(res, { details: { status: err.status || 400, type: "cobros", message: err.message, hint: "" } });
