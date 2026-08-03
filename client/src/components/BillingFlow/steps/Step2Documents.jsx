@@ -54,11 +54,15 @@ export default function Step2Documents({ data, setData }) {
     setData({ ...data, [key]: null });
   };
 
+  const inputCls = "rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500";
+
   return (
     <div className="space-y-6">
-      <p className="text-sm text-slate-600">
-        Estos documentos se adjuntarán a tu cuenta de cobro para verificación.
-      </p>
+      <div>
+        <h3 className="font-semibold text-slate-900 mb-2">Documentos</h3>
+        <p className="text-sm text-slate-600 mb-4">
+          Estos documentos se adjuntarán a tu cuenta de cobro para verificación.
+        </p>
 
       <div className="space-y-4">
         {DOC_TYPES.map((doc) => (
@@ -73,21 +77,86 @@ export default function Step2Documents({ data, setData }) {
         ))}
       </div>
 
-      <div className="border-t border-slate-200 pt-4">
-        <label className="flex items-start gap-2 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={data.omitirSeguridadSocial}
-            onChange={(e) => setData({ ...data, omitirSeguridadSocial: e.target.checked })}
-            className="mt-1 rounded border-slate-300"
-          />
+        <div className="border-t border-slate-200 pt-4">
+          <label className="flex items-start gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={data.omitirSeguridadSocial}
+              onChange={(e) => setData({ ...data, omitirSeguridadSocial: e.target.checked })}
+              className="mt-1 rounded border-slate-300"
+            />
+            <div>
+              <span className="text-sm font-semibold text-slate-900">Omitir seguridad social</span>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Si tus ingresos son menores a 2 salarios mínimos mensuales, puedes omitir este documento.
+              </p>
+            </div>
+          </label>
+        </div>
+      </div>
+
+      {/* Datos de la cuenta de cobro */}
+      <div className="border-t border-slate-200 pt-6">
+        <h3 className="font-semibold text-slate-900 mb-2">Datos de la cuenta de cobro</h3>
+        <p className="text-sm text-slate-600 mb-4">Información que aparecerá en tu cuenta de cobro.</p>
+
+        <div className="space-y-4">
           <div>
-            <span className="text-sm font-semibold text-slate-900">Omitir seguridad social</span>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Si tus ingresos son menores a 2 salarios mínimos mensuales, puedes omitir este documento.
-            </p>
+            <label className="block text-sm font-semibold text-slate-900 mb-1">Concepto</label>
+            <textarea
+              value={data.concepto || ""}
+              onChange={(e) => setData({ ...data, concepto: e.target.value })}
+              placeholder="Ej: Por servicios de consultoría prestados en octubre 2024"
+              className={`w-full h-20 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500`}
+            />
           </div>
-        </label>
+
+          <div>
+            <label className="block text-sm font-semibold text-slate-900 mb-1">Valor (COP)</label>
+            <input
+              type="number"
+              value={data.valor || ""}
+              onChange={(e) => setData({ ...data, valor: e.target.value })}
+              placeholder="Ej: 1500000"
+              className={`w-full ${inputCls}`}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-semibold text-slate-900 mb-1">Banco</label>
+              <input
+                type="text"
+                value={data.banco || ""}
+                onChange={(e) => setData({ ...data, banco: e.target.value })}
+                placeholder="Ej: Banco Colombiano"
+                className={`w-full ${inputCls}`}
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-slate-900 mb-1">Tipo de cuenta</label>
+              <select
+                value={data.tipoCuenta || "corriente"}
+                onChange={(e) => setData({ ...data, tipoCuenta: e.target.value })}
+                className={`w-full ${inputCls}`}
+              >
+                <option value="corriente">Corriente</option>
+                <option value="ahorros">Ahorros</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-sm font-semibold text-slate-900 mb-1">Número de cuenta</label>
+            <input
+              type="text"
+              value={data.numeroCuenta || ""}
+              onChange={(e) => setData({ ...data, numeroCuenta: e.target.value })}
+              placeholder="Ej: 12345678901234"
+              className={`w-full ${inputCls}`}
+            />
+          </div>
+        </div>
       </div>
     </div>
   );

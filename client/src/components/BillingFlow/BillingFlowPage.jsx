@@ -57,6 +57,7 @@ export default function BillingFlowPage({ token }) {
   return (
     <BillingFlowWizard
       companyName={company.name}
+      companyNit={company.nit}
       companyLogo={company.logo}
       token={token}
     />

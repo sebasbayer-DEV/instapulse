@@ -8,7 +8,12 @@ function Row({ label, value }) {
   );
 }
 
-export default function Step4Preview({ data, companyName }) {
+const fmtNum = (n) => {
+  if (!n) return "0";
+  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+};
+
+export default function Step4Preview({ data, companyName, companyNit }) {
   const today = new Date().toLocaleDateString("es-CO", {
     year: "numeric",
     month: "long",
@@ -30,6 +35,7 @@ export default function Step4Preview({ data, companyName }) {
         <div className="mb-8 text-center border-b-2 border-slate-200 pb-6">
           <p className="text-xs font-bold uppercase tracking-widest text-slate-500">Cuenta de cobro</p>
           <p className="text-2xl font-bold text-slate-900 mt-1">{companyName}</p>
+          {companyNit && <p className="text-xs text-slate-600 mt-1">NIT: {companyNit}</p>}
           <p className="text-xs text-slate-500 mt-2">{today}</p>
         </div>
 
@@ -43,25 +49,24 @@ export default function Step4Preview({ data, companyName }) {
           {data.city && <div className="text-sm text-slate-600">{data.city}</div>}
         </div>
 
-        {/* Monto de ejemplo */}
+        {/* Monto */}
         <div className="mt-8 rounded-lg border-2 border-slate-300 p-4 text-center bg-slate-50">
-          <div className="text-xs font-bold uppercase tracking-widest text-slate-500">La suma de (ejemplo)</div>
-          <div className="text-2xl font-bold text-slate-900 mt-2">$ —  COP</div>
-          <p className="text-xs text-slate-500 mt-1 italic">El monto se definirá cuando crees la cuenta</p>
+          <div className="text-xs font-bold uppercase tracking-widest text-slate-500">La suma de</div>
+          <div className="text-2xl font-bold text-slate-900 mt-2">$ {fmtNum(data.valor)} COP</div>
         </div>
 
         {/* Concepto */}
         <div className="mt-6">
           <div className="text-xs font-bold uppercase tracking-widest text-slate-500 mb-2">Por concepto de</div>
-          <p className="text-sm text-slate-700">Por servicios prestados</p>
+          <p className="text-sm text-slate-700 whitespace-pre-wrap">{data.concepto}</p>
         </div>
 
         {/* Datos bancarios */}
         <div className="mt-6 rounded-lg border border-slate-200 bg-slate-50 p-4">
           <div className="text-xs font-bold uppercase tracking-widest text-slate-500 mb-3">Datos para el pago</div>
-          <Row label="Banco" value="(Se completará al crear la cuenta)" />
-          <Row label="Tipo de cuenta" value="(Se completará al crear la cuenta)" />
-          <Row label="Número de cuenta" value="(Se completará al crear la cuenta)" />
+          <Row label="Banco" value={data.banco} />
+          <Row label="Tipo de cuenta" value={data.tipoCuenta === "corriente" ? "Corriente" : "Ahorros"} />
+          <Row label="Número de cuenta" value={data.numeroCuenta} />
           <Row label="Titular" value={displayName} />
         </div>
 
@@ -94,7 +99,17 @@ export default function Step4Preview({ data, companyName }) {
           </ul>
         </div>
 
-        <p className="mt-8 text-center text-[10px] italic text-slate-400">
+        {/* Declaración juramentada */}
+        <div className="mt-8 pt-6 border-t border-slate-200 text-[11px] leading-relaxed text-slate-600 text-justify">
+          <p className="font-semibold text-slate-900 mb-2">DECLARACIÓN JURAMENTADA</p>
+          <p>
+            Declaro bajo la gravedad de juramento que no estoy obligado(a) a facturar electrónicamente, de conformidad
+            con el artículo 1.6.1.4.2 del Decreto 1625 de 2016 y demás normas concordantes, por cuanto no cumplo los
+            requisitos establecidos para ser responsable de IVA ni pertenezco al régimen de facturación electrónica.
+          </p>
+        </div>
+
+        <p className="mt-6 text-center text-[10px] italic text-slate-400">
           Este documento es una plantilla de apoyo y no constituye asesoría contable ni tributaria.
         </p>
       </div>

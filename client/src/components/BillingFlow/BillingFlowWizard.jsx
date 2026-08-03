@@ -15,7 +15,7 @@ const STEPS = [
   { number: 5, label: "Crear cuenta", icon: "✅" },
 ];
 
-export default function BillingFlowWizard({ companyName, companyLogo, token }) {
+export default function BillingFlowWizard({ companyName, companyNit, companyLogo, token }) {
   const [step, setStep] = useState(1);
   const [data, setData] = useState({
     // Step 1
@@ -35,6 +35,11 @@ export default function BillingFlowWizard({ companyName, companyLogo, token }) {
     certificadoBancario: null,
     seguridadSocial: null,
     omitirSeguridadSocial: false,
+    concepto: "",
+    valor: "",
+    banco: "",
+    tipoCuenta: "corriente",
+    numeroCuenta: "",
 
     // Step 3
     signature: null,
@@ -53,7 +58,16 @@ export default function BillingFlowWizard({ companyName, companyLogo, token }) {
       case 1:
         return data.name.trim() && data.docNumber.trim() && data.email.trim() && data.city.trim();
       case 2:
-        return data.cedula && data.rut && data.certificadoBancario && (data.seguridadSocial || data.omitirSeguridadSocial);
+        return (
+          data.cedula &&
+          data.rut &&
+          data.certificadoBancario &&
+          (data.seguridadSocial || data.omitirSeguridadSocial) &&
+          data.concepto?.trim() &&
+          data.valor?.trim() &&
+          data.banco?.trim() &&
+          data.numeroCuenta?.trim()
+        );
       case 3:
         return data.signature;
       case 4:
@@ -116,9 +130,14 @@ export default function BillingFlowWizard({ companyName, companyLogo, token }) {
           city: data.city,
           email: data.email,
         },
-        concept: "Cuenta de cobro",
-        amount: 0,
+        concept: data.concepto,
+        amount: parseInt(data.valor, 10) || 0,
         documents,
+        bankInfo: {
+          banco: data.banco,
+          tipoCuenta: data.tipoCuenta,
+          numeroCuenta: data.numeroCuenta,
+        },
       };
 
       await submitBillingFlow(token, payload);
@@ -205,7 +224,7 @@ export default function BillingFlowWizard({ companyName, companyLogo, token }) {
           {step === 1 && <Step1PersonalData data={data} setData={setData} />}
           {step === 2 && <Step2Documents data={data} setData={setData} />}
           {step === 3 && <Step3Signature data={data} setData={setData} />}
-          {step === 4 && <Step4Preview data={data} companyName={companyName} />}
+          {step === 4 && <Step4Preview data={data} companyName={companyName} companyNit={companyNit} />}
           {step === 5 && <Step5Account data={data} setData={setData} />}
 
           {/* Botones */}
