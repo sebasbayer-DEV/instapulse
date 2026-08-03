@@ -1,54 +1,41 @@
-// Utilidades para ver/descargar documentos protegidos tras requireIgAuth.
-// Los endpoints de archivo (/api/billing/documents/:id/file, etc.)
-// requieren headers de auth custom, asi que no se puede <img src> directo.
-// Se fetch autenticado, se convierte a blob URL y se abre/descarga.
+import { authHeaders } from "./auth.js";
 
-import { getStoredAuth } from "./auth.js";
-import { apiUrl } from "./api.js";
-
-function authHeaders() {
-  const a = getStoredAuth();
-  return a ? { "X-IG-Access-Token": a.accessToken, "X-IG-User-Id": a.igUserId } : {};
+export async function fetchDocBlob(url) {
+  const headers = authHeaders();
+  const response = await fetch(url, { headers });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.blob();
 }
 
-export async function fetchDocBlob(path) {
-  const res = await fetch(apiUrl(path), { headers: authHeaders() });
-  if (!res.ok) throw new Error("No se pudo descargar el documento.");
-  return res.blob();
-}
-
-export async function openDocInTab(path) {
+export async function openDocInTab(url, fileName) {
   try {
-    const blob = await fetchDocBlob(path);
-    const url = URL.createObjectURL(blob);
-    window.open(url, "_blank");
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  } catch (err) {
-    throw new Error(err.message);
+    const blob = await fetchDocBlob(url);
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 100);
+  } catch (e) {
+    throw new Error(`No se pudo abrir el documento: ${e.message}`);
   }
 }
 
-export async function downloadDoc(path, fileName) {
+export async function downloadDoc(url, fileName) {
   try {
-    const blob = await fetchDocBlob(path);
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = fileName || "documento";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  } catch (err) {
-    throw new Error(err.message);
-  }
-}
-
-export async function getDocThumbnail(path, mimeType) {
-  if (!mimeType?.startsWith("image/")) return null;
-  try {
-    return URL.createObjectURL(await fetchDocBlob(path));
-  } catch {
-    return null;
+    const blob = await fetchDocBlob(url);
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = fileName || "documento";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 100);
+  } catch (e) {
+    throw new Error(`No se pudo descargar el documento: ${e.message}`);
   }
 }

@@ -1,5 +1,6 @@
-import { Upload, Trash2, Eye, Download, FileIcon, Edit2 } from "lucide-react";
+import { Upload, Trash2, Eye, Download, FileIcon, Edit2, Loader2 } from "lucide-react";
 import { useRef, useState, useEffect } from "react";
+import { openDocInTab, downloadDoc } from "../../lib/docPreview.js";
 
 const LABEL_BY_KIND = {
   cedula: "Cédula",
@@ -11,6 +12,8 @@ const LABEL_BY_KIND = {
 export default function DocumentSlot({ kind, document, onUpload, onDelete, onUpdate }) {
   const [preview, setPreview] = useState(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [loadingAction, setLoadingAction] = useState(null);
+  const [actionError, setActionError] = useState(null);
   const inputRef = useRef();
 
   useEffect(() => {
@@ -22,6 +25,34 @@ export default function DocumentSlot({ kind, document, onUpload, onDelete, onUpd
   }, [document]);
 
   const label = LABEL_BY_KIND[kind] || "Documento";
+
+  const handleOpenDoc = async () => {
+    setLoadingAction("view");
+    setActionError(null);
+    try {
+      const url = `/api/billing/documents/${document.id}/file`;
+      await openDocInTab(url, document.fileName || label);
+    } catch (e) {
+      setActionError(e.message);
+    } finally {
+      setLoadingAction(null);
+    }
+  };
+
+  const handleDownloadDoc = async () => {
+    setLoadingAction("download");
+    setActionError(null);
+    try {
+      const url = `/api/billing/documents/${document.id}/file`;
+      const ext = document.fileName?.split(".").pop() || "pdf";
+      const fileName = `${label.toLowerCase().replace(/\s+/g, "-")}.${ext}`;
+      await downloadDoc(url, fileName);
+    } catch (e) {
+      setActionError(e.message);
+    } finally {
+      setLoadingAction(null);
+    }
+  };
 
   const handleFiles = async (files) => {
     const file = files[0];
@@ -113,25 +144,39 @@ export default function DocumentSlot({ kind, document, onUpload, onDelete, onUpd
       </div>
 
       <div className="mt-4 flex gap-2">
-        <button className="flex flex-1 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-          <Eye size={14} /> Ver
+        <button
+          onClick={handleOpenDoc}
+          disabled={loadingAction !== null}
+          className="flex flex-1 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+        >
+          {loadingAction === "view" ? <Loader2 size={14} className="animate-spin" /> : <Eye size={14} />}
+          Ver
         </button>
-        <button className="flex flex-1 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-          <Download size={14} /> Descargar
+        <button
+          onClick={handleDownloadDoc}
+          disabled={loadingAction !== null}
+          className="flex flex-1 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+        >
+          {loadingAction === "download" ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+          Descargar
         </button>
         <button
           onClick={() => inputRef.current?.click()}
-          className="flex flex-1 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          disabled={loadingAction !== null}
+          className="flex flex-1 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
         >
           <Edit2 size={14} /> Cambiar
         </button>
         <button
           onClick={() => onDelete(document.id)}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-red-50 hover:text-red-700"
+          disabled={loadingAction !== null}
+          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
         >
           <Trash2 size={14} />
         </button>
       </div>
+
+      {actionError && <p className="mt-2 text-xs text-quemada">⚠️ {actionError}</p>}
 
       <input
         ref={inputRef}
