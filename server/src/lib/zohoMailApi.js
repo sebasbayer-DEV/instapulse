@@ -109,12 +109,16 @@ async function uploadAttachment(accountId, token, { filename, content }) {
   );
   const body = await res.json().catch(() => ({}));
   const data = Array.isArray(body.data) ? body.data[0] : body.data;
+  
   if (!res.ok || !data?.storeName) {
+    const fullDetail = JSON.stringify(body, null, 2);
     const detail = body?.data?.[0]?.error || body?.status?.description || `HTTP ${res.status}`;
+    console.error(`[Zoho adjuntos] ${filename}: ${detail}\nRespuesta completa: ${fullDetail}`);
     const err = new Error(`Zoho rechazó el adjunto "${filename}": ${detail}. Se omitirá en el envío.`);
     err.skipped = true;
     throw err;
   }
+  console.log(`[Zoho adjuntos] ✓ Subido: ${filename}`);
   return { storeName: data.storeName, attachmentPath: data.attachmentPath, attachmentName: data.attachmentName };
 }
 
