@@ -1,6 +1,6 @@
 // API de la suite creador/agencia: reportes, cobros, propuestas, tarifas.
 // Todo pasa por apiFetch (headers de auth + manejo de 401 centralizado).
-import { apiFetch } from "./api.js";
+import { apiFetch, apiUrl } from "./api.js";
 import { authHeaders } from "./auth.js";
 
 async function json(res, fallbackMsg) {
@@ -136,7 +136,7 @@ export const deleteIncoming = async (id) =>
 // Sin auth: la abre un proveedor que puede no tener cuenta. Por eso usa
 // fetch directo y no apiFetch (que mete headers de sesion y redirige en 401).
 export const fetchBillingRequestInfo = async (token) => {
-  const res = await fetch(`/api/billing-request/${encodeURIComponent(token)}`);
+  const res = await fetch(apiUrl(`/api/billing-request/${encodeURIComponent(token)}`));
   const body = await res.json().catch(() => ({}));
   if (!res.ok || !body.ok) throw new Error(body?.error?.message || "Este enlace no está disponible.");
   return body; // { recipientName }
@@ -144,7 +144,7 @@ export const fetchBillingRequestInfo = async (token) => {
 // Si hay sesion InstaPulse, se mandan los headers para que quede enlazado
 // del lado del emisor; si no, va anonimo.
 export const submitBillingRequest = async (token, payload) => {
-  const res = await fetch(`/api/billing-request/${encodeURIComponent(token)}`, {
+  const res = await fetch(apiUrl(`/api/billing-request/${encodeURIComponent(token)}`), {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeaders() },
     body: JSON.stringify(payload),
@@ -168,11 +168,11 @@ export const getRatesConfig = async () => (await json(await apiFetch("/api/rates
 
 // ---- Links publicos (sin auth) ----
 export async function fetchSharedDoc(token) {
-  const res = await fetch(`/api/share/${encodeURIComponent(token)}`);
+  const res = await fetch(apiUrl(`/api/share/${encodeURIComponent(token)}`));
   return json(res, "Este enlace no existe o fue eliminado.");
 }
 export async function acceptSharedProposal(token, packageName) {
-  const res = await fetch(`/api/share/${encodeURIComponent(token)}/accept`, {
+  const res = await fetch(apiUrl(`/api/share/${encodeURIComponent(token)}/accept`), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ packageName }),

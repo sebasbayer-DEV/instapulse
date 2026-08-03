@@ -10,6 +10,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Loader2, Send, Upload, FileText, Check, Building2, X } from "lucide-react";
 import { fetchBillingRequestInfo, submitBillingRequest, getBilling } from "../../lib/suiteApi.js";
 import { getStoredAuth } from "../../lib/auth.js";
+import { apiUrl } from "../../lib/api.js";
 import { fmtNum } from "../../lib/money.js";
 
 const inputCls = "rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm";
@@ -181,7 +182,7 @@ function InstaPulseSender({ token, recipientName, onDone }) {
       // vista; no hace falta mandarle el PDF ya compuesto.
       const docs = await Promise.all(
         documents.map(async (d) => {
-          const res = await fetch(`/api/billing/documents/${d.id}/file`, { headers: authHeadersLite() });
+          const res = await fetch(apiUrl(`/api/billing/documents/${d.id}/file`), { headers: authHeadersLite() });
           const blob = await res.blob();
           const dataUrl = await blobToDataUrl(blob);
           return { dataUrl, label: d.label, fileName: d.fileName };

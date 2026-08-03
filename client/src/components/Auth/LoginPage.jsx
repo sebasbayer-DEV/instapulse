@@ -9,7 +9,7 @@ import {
   Aperture, Activity, Radar, FileText, FileSignature, Receipt, Calculator,
   Check, Plug, BarChart3, Send, User, Building2,
 } from "lucide-react";
-import { verifyIgAccount, findIgUserIdFromToken } from "../../lib/api.js";
+import { verifyIgAccount, findIgUserIdFromToken, apiUrl } from "../../lib/api.js";
 import { setStoredAuth } from "../../lib/auth.js";
 // Lockup preferente (monograma + nombre) sobre marfil, y el monograma solo
 // para espacios chicos. Manual v1, p.03 y p.09.
@@ -294,7 +294,7 @@ export default function LoginPage({ onLogin, onDemo, oauthResult, oauthError }) 
 
   const LoginButton = ({ className = "", label = "Conectar mi Instagram gratis" }) => (
     <a
-      href="/api/auth/login"
+      href={apiUrl("/api/auth/login")}
       aria-disabled={loading}
       className={`flex items-center justify-center gap-2.5 rounded-xl bg-accent px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-accent-dark ${loading ? "pointer-events-none opacity-60" : ""} ${className}`}
     >
@@ -498,7 +498,7 @@ export default function LoginPage({ onLogin, onDemo, oauthResult, oauthError }) 
                 </ul>
                 {/* Placeholder de pago: por ahora todos llevan al registro normal. */}
                 <a
-                  href="/api/auth/login"
+                  href={apiUrl("/api/auth/login")}
                   className={`mt-5 rounded-lg px-4 py-2.5 text-center text-sm font-bold transition ${
                     plan.highlight ? "bg-accent text-white hover:bg-accent-dark" : "border border-slate-300 text-slate-700 hover:bg-slate-50"
                   }`}
@@ -526,7 +526,7 @@ export default function LoginPage({ onLogin, onDemo, oauthResult, oauthError }) 
           <p className="mt-1 text-sm text-white/80">Conecta tu Instagram y genera tu primer reporte hoy mismo.</p>
           <div className="mt-5 flex justify-center">
             <a
-              href="/api/auth/login"
+              href={apiUrl("/api/auth/login")}
               className="flex items-center gap-2.5 rounded-xl bg-white px-6 py-3 text-sm font-bold text-accent shadow-lg transition hover:scale-105"
             >
               <FacebookGlyph size={16} /> Conectar mi Instagram gratis

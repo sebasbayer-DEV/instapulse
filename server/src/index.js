@@ -108,6 +108,16 @@ const CLIENT_DIST = path.resolve(__dirname, "../../client/dist");
 const HAS_CLIENT_BUILD = fs.existsSync(path.join(CLIENT_DIST, "index.html"));
 if (HAS_CLIENT_BUILD) {
   app.use(express.static(CLIENT_DIST));
+  // El build se compila con base "/instapulse/" porque en produccion la app
+  // vive en sebasbayer.com/instapulse. Netlify proxea /instapulse/* hacia acá
+  // ya sin el prefijo, asi que la linea de arriba alcanza para ese camino.
+  //
+  // Esta segunda linea es para el OTRO camino: entrar por el dominio de
+  // Railway directo. Ahi el navegador pide /instapulse/assets/... tal cual
+  // dice el HTML, y sin esto recibiria el index.html del fallback en vez del
+  // JS. Es el que mantiene vivo el acceso de respaldo cuando el dominio
+  // propio falla.
+  app.use("/instapulse", express.static(CLIENT_DIST));
 }
 
 // Pequeno helper para mandar errores interpretados a la UI de forma uniforme.

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, Link2, RefreshCw, Inbox, ArrowLeft, Check, X, Clock, FileText, Eye, Trash2, DollarSign, Search } from "lucide-react";
 import { getInbox, regenerateInboxLink, setIncomingStatus, deleteIncoming } from "../../lib/suiteApi.js";
 import { getStoredAuth } from "../../lib/auth.js";
+import { apiUrl } from "../../lib/api.js";
 import { fmtNum } from "../../lib/money.js";
 
 const fmtDateTime = (iso) => (iso ? new Date(iso).toLocaleString("es-CO", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "-");
@@ -26,7 +27,7 @@ function authHeadersLite() {
 // Los endpoints de archivo piden headers de auth, asi que un <img src> pelado
 // no sirve: bajamos los bytes y abrimos un blob URL.
 async function openDoc(recordId, docId) {
-  const res = await fetch(`/api/inbox/${recordId}/documents/${docId}/file`, { headers: authHeadersLite() });
+  const res = await fetch(apiUrl(`/api/inbox/${recordId}/documents/${docId}/file`), { headers: authHeadersLite() });
   if (!res.ok) throw new Error("No se pudo abrir el documento.");
   const url = URL.createObjectURL(await res.blob());
   window.open(url, "_blank");

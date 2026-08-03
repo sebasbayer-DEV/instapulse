@@ -1,6 +1,6 @@
 // API del modulo Viral Radar. Todo pasa por apiFetch (headers de auth +
 // manejo centralizado del 401), mismo patron que suiteApi.js.
-import { apiFetch } from "./api.js";
+import { apiFetch, apiUrl } from "./api.js";
 
 async function json(res, fallbackMsg) {
   const body = await res.json().catch(() => ({}));
@@ -100,7 +100,10 @@ export const deleteIdea = async (id) =>
 
 // Las miniaturas van por el proxy del backend: los CDN de IG/TikTok
 // bloquean el hotlinking desde el navegador.
-export const thumbUrl = (url) => (url ? `/api/viral/thumb?u=${encodeURIComponent(url)}` : null);
+// <img src> absoluto: el navegador no pasa por apiFetch, asi que la base
+// de la API tiene que estar puesta a mano o en produccion pide la imagen
+// a Netlify (que no la tiene) en vez de al backend.
+export const thumbUrl = (url) => (url ? apiUrl(`/api/viral/thumb?u=${encodeURIComponent(url)}`) : null);
 
 // --- Formateo compartido por las vistas del modulo ---
 export const fmtViews = (n) => {

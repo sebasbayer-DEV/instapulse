@@ -1,11 +1,28 @@
 import { authHeaders, clearStoredAuth } from "./auth.js";
 
+// Origen de la API.
+//
+// Vacio en desarrollo (Vite proxea /api al backend local) y en el dominio de
+// Railway. En produccion bajo sebasbayer.com/instapulse vale
+// "https://api.sebasbayer.com": la interfaz la sirve Netlify como proxy, pero
+// los DATOS van directo a Railway porque el proxy de Netlify corta a los 26
+// segundos y una busqueda del radar tarda entre 30 y 90.
+//
+// La auth viaja por headers (no cookies), asi que cruzar de origen no rompe
+// la sesion; el backend ya tiene CORS abierto.
+export const API_BASE = (import.meta.env.VITE_API_BASE || "").replace(/\/$/, "");
+
+/** URL absoluta de un endpoint. Usar SIEMPRE que se arme una URL de /api a
+ *  mano (fetch suelto, href, src de una imagen): si queda relativa, en
+ *  produccion apunta a Netlify y no al backend. */
+export const apiUrl = (path) => `${API_BASE}${path}`;
+
 // Wrapper central: agrega los headers de auth (token+igUserId del usuario
 // logueado) a cada pedido. Si el backend responde 401 (credenciales
 // invalidas/revocadas), se limpia la sesion y se vuelve al login.
 export async function apiFetch(path, options = {}) {
   const headers = { ...(options.headers || {}), ...authHeaders() };
-  const res = await fetch(path, { ...options, headers });
+  const res = await fetch(apiUrl(path), { ...options, headers });
   if (res.status === 401) {
     clearStoredAuth();
     window.location.reload();
@@ -286,7 +303,7 @@ export async function deletePostNote(mediaId, noteId) {
 // Solo necesita el token (todavia no hay sesion guardada): se manda por
 // header aparte para no depender de authHeaders().
 export async function verifyIgAccount(accessToken, igUserId) {
-  const res = await fetch("/api/health", { headers: { "X-IG-Access-Token": accessToken, "X-IG-User-Id": igUserId } });
+  const res = await fetch(apiUrl("/api/health"), { headers: { "X-IG-Access-Token": accessToken, "X-IG-User-Id": igUserId } });
   const body = await res.json().catch(() => ({}));
   if (!res.ok || !body.ok) throw new Error(body?.error?.message || "No se pudo verificar la cuenta.");
   return body.account;
@@ -294,7 +311,7 @@ export async function verifyIgAccount(accessToken, igUserId) {
 
 // Token manual (testing/dev): resuelve el igUserId a partir del token.
 export async function findIgUserIdFromToken(accessToken) {
-  const res = await fetch("/api/find-ig-user-id", { headers: { "X-IG-Access-Token": accessToken } });
+  const res = await fetch(apiUrl("/api/find-ig-user-id"), { headers: { "X-IG-Access-Token": accessToken } });
   const body = await res.json().catch(() => ({}));
   if (!res.ok || !body.ok) throw new Error(body?.error?.message || "No se pudo resolver la cuenta. Verifica que el token sea válido (long-lived, 60+ días).");
   return body;
@@ -305,7 +322,7 @@ export async function findIgUserIdFromToken(accessToken) {
 // apunta ahi, no al backend). Este llamado termina el intercambio en el
 // servidor (code -> token -> paginas de IG) y devuelve el resultado.
 export async function completeOAuthLogin(code, state) {
-  const res = await fetch(`/api/auth/complete?code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}`);
+  const res = await fetch(apiUrl(`/api/auth/complete?code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}`));
   const body = await res.json().catch(() => ({}));
   if (!res.ok || !body.ok) throw new Error(body?.error?.message || "El login con Facebook expiró. Probá de nuevo.");
   return { accessToken: body.accessToken, pages: body.pages.filter((p) => p.igUserId) };
