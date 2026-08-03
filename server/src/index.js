@@ -2046,11 +2046,11 @@ app.post("/api/invoices/:id/send", requireIgAuth, async (req, res) => {
       try {
         const doc = getDocuments(req.ig.igUserId).find((d) => d.id === docId);
         if (!doc) continue;
-        const buffer = readDocumentFile(req.ig.igUserId, docId);
-        if (!buffer) continue;
+        const result = readDocumentFile(req.ig.igUserId, docId);
+        if (!result?.buffer) continue;
         attachments.push({
           filename: doc.label || `documento-${docId}`,
-          content: buffer,
+          content: result.buffer,
         });
       } catch {
         // Un documento ilegible no tumba el envio: se omite y se sigue con los demas.
