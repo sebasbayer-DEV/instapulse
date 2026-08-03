@@ -9,7 +9,7 @@
 // "Mi documentación" es global (tus datos de emisor son tuyos, no de cada
 // empresa); las empresas son los destinatarios.
 import { useEffect, useRef, useState } from "react";
-import { Plus, Loader2, ArrowLeft, Copy, Receipt, Info, Building2, FileText, Upload, Trash2, Download, Pencil, Check, X, Mail, Send, Clock, Eye, Inbox } from "lucide-react";
+import { Plus, Loader2, ArrowLeft, Copy, Receipt, Info, Building2, FileText, Upload, Trash2, Download, Pencil, Check, X, Mail, Send, Clock, Eye, Inbox, User, Palette } from "lucide-react";
 import {
   getBilling, saveBillingProfile, createInvoice, updateInvoice, duplicateInvoice, deleteInvoice,
   createCompany, updateCompany, deleteCompany,
@@ -22,6 +22,9 @@ import { buildInvoicePdf, buildInvoicePdfBase64 } from "../../lib/billingPdf.js"
 import InvoiceView from "./InvoiceView.jsx";
 import InboxView from "./InboxView.jsx";
 import DocumentSlot from "./DocumentSlot.jsx";
+import DocumentationCard from "./DocumentationCard.jsx";
+import ConfigurationSidebar from "./ConfigurationSidebar.jsx";
+import DocumentationContent from "./DocumentationContent.jsx";
 import BrandingForm from "./BrandingForm.jsx";
 import EmailConfigForm from "./EmailConfigForm.jsx";
 import ChipInput from "./ChipInput.jsx";
@@ -603,7 +606,8 @@ export default function InvoicesTab({ isDemo, invoicePrefill, onPrefillConsumed 
   const [mode, setMode] = useState("emito"); // emito ("Yo cobro") | recibo ("Me cobran")
   const [section, setSection] = useState("empresas"); // empresas | documentacion
   const [currentId, setCurrentId] = useState(null); // empresa abierta
-  const [openInvoiceId, setOpenInvoiceId] = useState(null); // cuenta abierta (vista previa)
+  const [openInvoiceId, setOpenInvoiceId] = useState(null); 
+  const [activeDocumentationSection, setActiveDocumentationSection] = useState("profile");// cuenta abierta (vista previa)
   const [companyForm, setCompanyForm] = useState(null); // { initial } | { draftName } | null
   const [creatingInvoice, setCreatingInvoice] = useState(false);
   const [attachFor, setAttachFor] = useState(null); // cuenta a exportar
@@ -828,15 +832,79 @@ export default function InvoicesTab({ isDemo, invoicePrefill, onPrefillConsumed 
 
   // ================= MI DOCUMENTACION =================
   if (section === "documentacion") {
+    const getCardStatus = (key) => {
+      if (key === "profile") return data.profile?.legalName ? "Completo" : "Requiere atención";
+      if (key === "email") return data.emailConfig?.configured ? "Completo" : "Requiere atención";
+      if (key === "branding") return data.branding?.agencyName ? "Completo" : "Requiere atención";
+      if (key === "documents") return "Completo";
+      return "Requiere atención";
+    };
+
     return (
-      <div className="space-y-4">
+      <div className="space-y-6">
         <ModeSwitch mode={mode} setMode={setMode} />
         <SectionTabs section={section} setSection={setSection} onBack={() => { setCurrentId(null); setOpenInvoiceId(null); }} />
         {banners}
-        <ProfileForm initial={data.profile} template={data.template} onSaved={(profile) => setData({ ...data, profile })} />
-        <EmailConfigForm initial={data.emailConfig} onSaved={(emailConfig) => setData({ ...data, emailConfig })} />
-        <BrandingForm initial={data.branding} onSaved={(branding) => setData({ ...data, branding })} />
-        <DocumentsManager documents={data.documents} onChange={(documents) => setData({ ...data, documents })} />
+
+        {/* Encabezado de tarjetas */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <DocumentationCard
+            icon={User}
+            label="Perfil emisor"
+            status={getCardStatus("profile")}
+            onClick={() => setActiveDocumentationSection("profile")}
+            isActive={activeDocumentationSection === "profile"}
+          />
+          <DocumentationCard
+            icon={Mail}
+            label="Correo de envío"
+            status={getCardStatus("email")}
+            onClick={() => setActiveDocumentationSection("email")}
+            isActive={activeDocumentationSection === "email"}
+          />
+          <DocumentationCard
+            icon={Palette}
+            label="Marca"
+            status={getCardStatus("branding")}
+            onClick={() => setActiveDocumentationSection("branding")}
+            isActive={activeDocumentationSection === "branding"}
+          />
+          <DocumentationCard
+            icon={FileText}
+            label="Documentos"
+            count={data.documents?.length || 0}
+            status={getCardStatus("documents")}
+            onClick={() => setActiveDocumentationSection("documents")}
+            isActive={activeDocumentationSection === "documents"}
+          />
+        </div>
+
+        {/* Layout principal: sidebar + content */}
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-4">
+          <div className="lg:col-span-1">
+            <ConfigurationSidebar
+              activeSection={activeDocumentationSection}
+              onSelectSection={setActiveDocumentationSection}
+            />
+          </div>
+          <div className="lg:col-span-3">
+            <DocumentationContent activeSection={activeDocumentationSection}>
+              {activeDocumentationSection === "profile" && (
+                <ProfileForm initial={data.profile} template={data.template} onSaved={(profile) => setData({ ...data, profile })} />
+              )}
+              {activeDocumentationSection === "email" && (
+                <EmailConfigForm initial={data.emailConfig} onSaved={(emailConfig) => setData({ ...data, emailConfig })} />
+              )}
+              {activeDocumentationSection === "branding" && (
+                <BrandingForm initial={data.branding} onSaved={(branding) => setData({ ...data, branding })} />
+              )}
+              {activeDocumentationSection === "documents" && (
+                <DocumentsManager documents={data.documents} onChange={(documents) => setData({ ...data, documents })} />
+              )}
+            </DocumentationContent>
+          </div>
+        </div>
+
         {modals}
       </div>
     );
