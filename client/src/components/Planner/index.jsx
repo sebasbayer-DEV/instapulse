@@ -36,6 +36,48 @@ export default function Planner({ demo, posts, timing }) {
     if (!demo) refresh();
   }, [demo]);
 
+  // Auto-linkeo: cuando se cargan posts nuevos, vincula videos "publicado" sin link
+  useEffect(() => {
+    if (!posts || !plan.length) return;
+
+    const autoLink = async () => {
+      const published = plan.filter((p) => p.estado === "publicado" && !p.publishedMediaId);
+      if (!published.length) return;
+
+      // Buscar posts recientes no vinculados a ninguna pieza
+      const sorted = [...(posts || [])]
+        .filter((p) => p.timestamp)
+        .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+
+      for (const item of published) {
+        if (item.publishedMediaId) continue;
+
+        // Buscar post que coincida por fecha aproximada (mismo día)
+        if (item.fecha) {
+          const itemDate = new Date(item.fecha);
+          const match = sorted.find((p) => {
+            const postDate = new Date(p.timestamp);
+            return (
+              postDate.getFullYear() === itemDate.getFullYear() &&
+              postDate.getMonth() === itemDate.getMonth() &&
+              postDate.getDate() === itemDate.getDate()
+            );
+          });
+
+          if (match) {
+            try {
+              await updatePlanItem(item.id, { publishedMediaId: match.id });
+            } catch {
+              // Silencioso: no interrumpir
+            }
+          }
+        }
+      }
+    };
+
+    autoLink();
+  }, [posts?.length, plan]);
+
   if (demo) {
     return (
       <p className="text-slate-600">

@@ -200,6 +200,29 @@ export default function PlannerDetail({ item, posts, onBack, onPatch, onDelete, 
     try {
       await onPatch(item.id, { estado });
       if (estado === "publicado") setTab("resultado");
+
+      // Auto-completar con IA cuando pasa a "planeado" si no tiene estimación
+      if (estado === "planeado" && !item.prediccion) {
+        setCompleting(true);
+        setMsg(null);
+        try {
+          if (dirty) await onPatch(item.id, draft);
+          const { completed, item: updated } = await onCompleteWithAI(item.id);
+          if (updated) {
+            setDraft((d) => {
+              const next = { ...d };
+              for (const k of completed || []) if (k in next && updated[k] != null) next[k] = updated[k];
+              return next;
+            });
+          }
+          setMsg("✨ IA estimó métricas automáticamente al pasar a planeado.");
+        } catch (err) {
+          // Error silencioso: no interrumpir el cambio de estado
+          console.error("Auto-complete failed:", err);
+        } finally {
+          setCompleting(false);
+        }
+      }
     } catch (e) {
       setMsg(`⚠️ ${e.message}`);
     }
