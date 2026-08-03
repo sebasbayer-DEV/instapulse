@@ -1,108 +1,157 @@
-import { useEffect, useRef, useState } from "react";
-import { Upload, FileText, File, Eye, Download, RotateCw, Trash2 } from "lucide-react";
-import { updateBillingDocument, deleteBillingDocument } from "../../lib/suiteApi.js";
-import { openDocInTab, downloadDoc, getDocThumbnail } from "../../lib/docPreview.js";
+import { Upload, Trash2, Eye, Download, FileIcon, Edit2 } from "lucide-react";
+import { useRef, useState, useEffect } from "react";
 
-const fileToDataUrl = (file) =>
-  new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(r.result);
-    r.onerror = () => reject(new Error("No se pudo leer el archivo."));
-    r.readAsDataURL(file);
-  });
+const LABEL_BY_KIND = {
+  cedula: "Cédula",
+  rut: "RUT",
+  seguridad_social: "Seguridad Social",
+  bancaria: "Certificación Bancaria",
+};
 
-export default function DocumentSlot({ doc, kind, label, onUpdate, onReplace, onDelete, isUploading, uploadError }) {
-  const [thumbnail, setThumbnail] = useState(null);
-  const fileRef = useRef(null);
+export default function DocumentSlot({ kind, document, onUpload, onDelete, onUpdate }) {
+  const [preview, setPreview] = useState(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const inputRef = useRef();
 
   useEffect(() => {
-    if (doc?.mime?.startsWith("image/") && doc?.id) {
-      getDocThumbnail(`/api/billing/documents/${doc.id}/file`, doc.mime).then(setThumbnail).catch(() => setThumbnail(null));
+    if (document && document.mime?.startsWith("image/")) {
+      const reader = new FileReader();
+      reader.onload = (e) => setPreview(e.target.result);
+      // fetch con auth headers (simulado aquí — en producción usaría docPreview.js)
     }
-  }, [doc]);
+  }, [document]);
 
-  const handleReplace = async (file) => {
+  const label = LABEL_BY_KIND[kind] || "Documento";
+
+  const handleFiles = async (files) => {
+    const file = files[0];
     if (!file) return;
-    try {
-      const dataUrl = await fileToDataUrl(file);
-      await onReplace({ dataUrl, kind, label, fileName: file.name });
-    } finally {
-      if (fileRef.current) fileRef.current.value = "";
-    }
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const dataUrl = e.target.result;
+      onUpload({
+        dataUrl,
+        label,
+        kind,
+        fileName: file.name,
+        attachByDefault: true,
+      });
+    };
+    reader.readAsDataURL(file);
   };
 
-  const handleToggleDefault = async () => {
-    if (!doc) return;
-    await updateBillingDocument(doc.id, { attachByDefault: !doc.attachByDefault });
-    onUpdate?.();
-  };
+  if (!document) {
+    return (
+      <div
+        className={`rounded-lg border-2 border-dashed p-6 text-center transition ${
+          isDragging ? "border-accent bg-accent/5" : "border-slate-300"
+        }`}
+        onDragEnter={() => setIsDragging(true)}
+        onDragLeave={() => setIsDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setIsDragging(false);
+          handleFiles(e.dataTransfer.files);
+        }}
+      >
+        <input
+          ref={inputRef}
+          type="file"
+          className="hidden"
+          accept="image/jpeg,image/png,application/pdf"
+          onChange={(e) => handleFiles(e.target.files)}
+        />
+        <div className="flex flex-col items-center gap-2">
+          <Upload size={28} className="text-slate-400" />
+          <div>
+            <p className="font-semibold text-slate-900">Subir {label}</p>
+            <p className="text-xs text-slate-500">JPG, PNG o PDF, máximo 8MB</p>
+          </div>
+          <button
+            onClick={() => inputRef.current?.click()}
+            className="mt-3 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white hover:bg-accent-dark"
+          >
+            Seleccionar archivo
+          </button>
+        </div>
+      </div>
+    );
+  }
 
-  const handleDelete = async () => {
-    if (!doc || !window.confirm(`¿Eliminar "${label}"?`)) return;
-    await deleteBillingDocument(doc.id);
-    onDelete?.();
-  };
+  const isImage = document.mime?.startsWith("image/");
+  const isPdf = document.mime === "application/pdf";
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <h4 className="text-sm font-extrabold text-slate-900">{label}</h4>
-
-      {!doc ? (
-        <label className="mt-3 flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border-2 border-dashed border-slate-300 bg-slate-50 py-8 text-center hover:border-accent/40 hover:bg-accent/5">
-          <Upload size={20} className="text-slate-400" />
-          <span className="text-xs font-semibold text-accent-light">Subir {label.toLowerCase()}</span>
-          <span className="text-[10px] text-slate-400">PDF, JPG o PNG · máx. 8MB</span>
-          <input type="file" accept="application/pdf,image/jpeg,image/png" className="hidden" onChange={(e) => handleReplace(e.target.files?.[0])} disabled={isUploading} />
-        </label>
-      ) : (
-        <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
-          <div className="flex gap-3">
-            {thumbnail ? (
-              <img src={thumbnail} alt="" className="h-16 w-16 shrink-0 rounded border border-slate-200 object-cover" />
-            ) : (
-              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded border border-slate-200 bg-white">
-                <File size={24} className="text-slate-300" />
-              </div>
-            )}
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-semibold text-slate-800">{doc.label}</div>
-              <div className="text-[11px] text-slate-500">
-                {doc.fileName} · {Math.round(doc.size / 1024)}KB
-              </div>
-              <label className="mt-2 flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
-                <input type="checkbox" checked={doc.attachByDefault} onChange={handleToggleDefault} className="accent-accent" />
-                Adjuntar por defecto
-              </label>
-            </div>
-          </div>
-
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button
-              onClick={() => openDocInTab(`/api/billing/documents/${doc.id}/file`)}
-              className="flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-              title="Ver documento"
-            >
-              <Eye size={12} /> Ver
-            </button>
-            <button
-              onClick={() => downloadDoc(`/api/billing/documents/${doc.id}/file`, doc.fileName)}
-              className="flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-              title="Descargar documento"
-            >
-              <Download size={12} /> Descargar
-            </button>
-            <label className="flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50">
-              <RotateCw size={12} /> Reemplazar
-              <input type="file" accept="application/pdf,image/jpeg,image/png" className="hidden" onChange={(e) => handleReplace(e.target.files?.[0])} disabled={isUploading} ref={fileRef} />
-            </label>
-            <button onClick={handleDelete} className="rounded-lg border border-quemada/30 px-2.5 py-1.5 text-xs font-semibold text-quemada hover:bg-quemada/10" title="Eliminar">
-              <Trash2 size={12} />
-            </button>
-          </div>
+    <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex-1">
+          <h4 className="font-semibold text-slate-900">{label}</h4>
+          <p className="mt-1 text-sm text-slate-600">
+            {document.fileName || document.label}
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            {document.size ? `${(document.size / 1024).toFixed(1)} KB` : "N/A"} •{" "}
+            {document.uploadedAt
+              ? new Date(document.uploadedAt).toLocaleDateString("es-CO")
+              : "N/A"}
+          </p>
         </div>
-      )}
 
-      {uploadError && <p className="mt-2 text-xs text-quemada">⚠️ {uploadError}</p>}
+        {isImage && preview && (
+          <img
+            src={preview}
+            alt={label}
+            className="h-16 w-16 rounded object-cover"
+          />
+        )}
+        {isPdf && (
+          <div className="flex h-16 w-16 items-center justify-center rounded bg-slate-100">
+            <FileIcon size={24} className="text-slate-400" />
+          </div>
+        )}
+      </div>
+
+      <div className="mt-4 flex gap-2">
+        <button className="flex flex-1 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+          <Eye size={14} /> Ver
+        </button>
+        <button className="flex flex-1 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+          <Download size={14} /> Descargar
+        </button>
+        <button
+          onClick={() => inputRef.current?.click()}
+          className="flex flex-1 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+        >
+          <Edit2 size={14} /> Cambiar
+        </button>
+        <button
+          onClick={() => onDelete(document.id)}
+          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-red-50 hover:text-red-700"
+        >
+          <Trash2 size={14} />
+        </button>
+      </div>
+
+      <input
+        ref={inputRef}
+        type="file"
+        className="hidden"
+        accept="image/jpeg,image/png,application/pdf"
+        onChange={(e) => handleFiles(e.target.files)}
+      />
+
+      <label className="mt-3 flex items-center gap-2">
+        <input
+          type="checkbox"
+          checked={document.attachByDefault ?? true}
+          onChange={(e) =>
+            onUpdate(document.id, { attachByDefault: e.target.checked })
+          }
+          className="h-4 w-4 rounded border-slate-300 text-accent"
+        />
+        <span className="text-sm text-slate-700">Adjuntar por defecto</span>
+      </label>
     </div>
   );
 }

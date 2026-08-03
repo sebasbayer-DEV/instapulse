@@ -17,6 +17,7 @@ import {
   saveEmailConfig, sendTestEmail, sendInvoiceEmail,
   saveBranding,
 } from "../../lib/suiteApi.js";
+import InvoiceDesignPreview from "./InvoiceDesignPreview.jsx";
 import { fmtNum } from "../../lib/money.js";
 import { buildInvoicePdf, buildInvoicePdfBase64 } from "../../lib/billingPdf.js";
 import InvoiceView from "./InvoiceView.jsx";
@@ -212,13 +213,13 @@ function DocumentsManager({ documents, onChange }) {
   const [error, setError] = useState(null);
   const [uploading, setUploading] = useState(null);
 
-  const handleReplace = async (kind, { dataUrl, fileName, label }) => {
+  const handleUpload = async (kind, { dataUrl, fileName, label, attachByDefault }) => {
     setError(null);
     setUploading(kind);
     try {
       const existing = documents.find((d) => d.kind === kind);
       if (existing) await deleteBillingDocument(existing.id);
-      const doc = await uploadBillingDocument({ dataUrl, kind, label, fileName });
+      const doc = await uploadBillingDocument({ dataUrl, kind, label, fileName, attachByDefault });
       onChange(documents.filter((d) => d.kind !== kind).concat(doc));
     } catch (e) {
       setError(e.message);
@@ -227,7 +228,7 @@ function DocumentsManager({ documents, onChange }) {
     }
   };
 
-  const handleDelete = async (id, kind) => {
+  const handleDelete = async (id) => {
     setError(null);
     try {
       onChange(await deleteBillingDocument(id));
@@ -236,19 +237,20 @@ function DocumentsManager({ documents, onChange }) {
     }
   };
 
-  const handleUpdate = () => {
+  const handleUpdate = async (id, patch) => {
     setError(null);
-    onChange(documents);
+    try {
+      await updateBillingDocument(id, patch);
+      // Actualizar localmente la lista
+      const updated = documents.map((d) => (d.id === id ? { ...d, ...patch } : d));
+      onChange(updated);
+    } catch (e) {
+      setError(e.message);
+    }
   };
 
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h3 className="text-base font-extrabold text-slate-900">Mis documentos</h3>
-        <p className="mt-1 text-sm text-slate-600">Cédula, RUT, seguridad social y certificación bancaria. Se adjuntan al PDF de la cuenta de cobro en un solo archivo.</p>
-        {error && <p className="mt-2 text-sm text-quemada">⚠️ {error}</p>}
-      </div>
-
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {FIXED_KINDS.map((kind) => {
           const docLabel = DOC_KINDS.find((d) => d.value === kind)?.label || kind;
@@ -256,40 +258,17 @@ function DocumentsManager({ documents, onChange }) {
           return (
             <DocumentSlot
               key={kind}
-              doc={doc}
               kind={kind}
-              label={docLabel}
+              document={doc}
+              onUpload={(data) => handleUpload(kind, data)}
+              onDelete={handleDelete}
               onUpdate={handleUpdate}
-              onReplace={(data) => handleReplace(kind, data)}
-              onDelete={() => handleDelete(doc?.id, kind)}
-              isUploading={uploading === kind}
-              uploadError={uploading === kind && error ? error : null}
             />
           );
         })}
       </div>
 
-      {/* Lista de "Otros" documentos */}
-      {documents.some((d) => d.kind === "otro") && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h4 className="text-sm font-extrabold text-slate-900">Otros documentos</h4>
-          <div className="mt-3 space-y-2">
-            {documents
-              .filter((d) => d.kind === "otro")
-              .map((d) => (
-                <div key={d.id} className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-semibold text-slate-800">{d.label}</div>
-                    <div className="text-[11px] text-slate-500">{d.fileName}</div>
-                  </div>
-                  <button onClick={() => handleDelete(d.id, "otro")} className="shrink-0 rounded-lg border border-quemada/30 p-1.5 text-quemada hover:bg-quemada/10">
-                    <Trash2 size={13} />
-                  </button>
-                </div>
-              ))}
-          </div>
-        </div>
-      )}
+      {error && <p className="mt-2 text-sm text-quemada">⚠️ {error}</p>}
     </div>
   );
 }
@@ -896,7 +875,18 @@ export default function InvoicesTab({ isDemo, invoicePrefill, onPrefillConsumed 
                 <EmailConfigForm initial={data.emailConfig} onSaved={(emailConfig) => setData({ ...data, emailConfig })} />
               )}
               {activeDocumentationSection === "branding" && (
-                <BrandingForm initial={data.branding} onSaved={(branding) => setData({ ...data, branding })} />
+                <div className="grid gap-6 lg:grid-cols-3">
+                  <div className="lg:col-span-2">
+                    <BrandingForm initial={data.branding} onSaved={(branding) => setData({ ...data, branding })} />
+                  </div>
+                  <div className="lg:col-span-1">
+                    <InvoiceDesignPreview
+                      branding={data.branding}
+                      profile={data.profile}
+                      company={{ name: "Nombre del cliente", doc: "---" }}
+                    />
+                  </div>
+                </div>
               )}
               {activeDocumentationSection === "documents" && (
                 <DocumentsManager documents={data.documents} onChange={(documents) => setData({ ...data, documents })} />
