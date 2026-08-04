@@ -174,7 +174,7 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
 
   // Formulario "agregar campaña digital" (100% manual: no hay URL pública de un
   // anuncio ajeno que se pueda scrapear, la data siempre la tipea el usuario)
-  const [campaignForm, setCampaignForm] = useState({ name: "", platform: "", views: "", reach: "", interactions: "", coverImageDataUrl: null });
+  const [campaignForm, setCampaignForm] = useState({ name: "", platform: "", views: "", reach: "", interactions: "", coverImageDataUrl: null, locations: "", specialSegments: "" });
   const [editingCampaignIndex, setEditingCampaignIndex] = useState(null);
   const [showCampaignHelp, setShowCampaignHelp] = useState(false);
   const [campaignCoverError, setCampaignCoverError] = useState(null);
@@ -261,7 +261,7 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
   };
 
   const resetCampaignForm = () => {
-    setCampaignForm({ name: "", platform: "", views: "", reach: "", interactions: "", coverImageDataUrl: null });
+    setCampaignForm({ name: "", platform: "", views: "", reach: "", interactions: "", coverImageDataUrl: null, locations: "", specialSegments: "" });
     setEditingCampaignIndex(null);
     setCampaignCoverError(null);
   };
@@ -297,6 +297,8 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
       reach: Number(campaignForm.reach) || 0,
       interactions: Number(campaignForm.interactions) || 0,
       coverImageDataUrl: campaignForm.coverImageDataUrl || null,
+      locations: campaignForm.locations || "",
+      specialSegments: campaignForm.specialSegments || "",
     };
     if (editingCampaignIndex !== null) {
       setSelectedCampaigns((prev) => prev.map((c, i) => (i === editingCampaignIndex ? entry : c)));
@@ -308,7 +310,7 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
 
   const handleEditCampaign = (index) => {
     const c = selectedCampaigns[index];
-    setCampaignForm({ name: c.name || "", platform: c.platform || "", views: String(c.views || ""), reach: String(c.reach || ""), interactions: String(c.interactions || ""), coverImageDataUrl: c.coverImageDataUrl || null });
+    setCampaignForm({ name: c.name || "", platform: c.platform || "", views: String(c.views || ""), reach: String(c.reach || ""), interactions: String(c.interactions || ""), coverImageDataUrl: c.coverImageDataUrl || null, locations: c.locations || "", specialSegments: c.specialSegments || "" });
     setEditingCampaignIndex(index);
     setError(null);
   };
@@ -722,7 +724,7 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
                     <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 p-2">
                       <img src={campaignForm.coverImageDataUrl} alt="" className="h-10 w-10 rounded-lg object-cover" />
                       <span className="text-xs text-slate-600 flex-1">Portada cargada</span>
-                      <button onClick={() => setCampaignForm({ ...campaignForm, coverImageDataUrl: null })} className="p-1 text-slate-400 hover:text-quemada">
+                      <button onClick={() => setCampaignForm({ ...campaignForm, coverImageDataUrl: null, locations: "", specialSegments: "" })} className="p-1 text-slate-400 hover:text-quemada">
                         <X size={14} />
                       </button>
                     </div>
