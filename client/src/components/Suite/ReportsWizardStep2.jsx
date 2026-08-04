@@ -174,9 +174,10 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
 
   // Formulario "agregar campaña digital" (100% manual: no hay URL pública de un
   // anuncio ajeno que se pueda scrapear, la data siempre la tipea el usuario)
-  const [campaignForm, setCampaignForm] = useState({ name: "", platform: "", views: "", reach: "", interactions: "" });
+  const [campaignForm, setCampaignForm] = useState({ name: "", platform: "", views: "", reach: "", interactions: "", coverImageDataUrl: null });
   const [editingCampaignIndex, setEditingCampaignIndex] = useState(null);
   const [showCampaignHelp, setShowCampaignHelp] = useState(false);
+  const [campaignCoverError, setCampaignCoverError] = useState(null);
 
   const [error, setError] = useState(null);
   const [provider, setProvider] = useState("manual"); // "apify" = métricas automáticas
@@ -260,8 +261,26 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
   };
 
   const resetCampaignForm = () => {
-    setCampaignForm({ name: "", platform: "", views: "", reach: "", interactions: "" });
+    setCampaignForm({ name: "", platform: "", views: "", reach: "", interactions: "", coverImageDataUrl: null });
     setEditingCampaignIndex(null);
+    setCampaignCoverError(null);
+  };
+
+  const handleCampaignCoverFile = (file) => {
+    if (!file) return;
+    setCampaignCoverError(null);
+    if (!["image/png", "image/jpeg", "image/jpg", "image/webp"].includes(file.type)) {
+      setCampaignCoverError("Formato no soportado — usá PNG, JPG o WebP.");
+      return;
+    }
+    if (file.size > 3 * 1024 * 1024) {
+      setCampaignCoverError("El archivo pesa más de 3MB.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => setCampaignForm({ ...campaignForm, coverImageDataUrl: reader.result });
+    reader.onerror = () => setCampaignCoverError("No se pudo leer el archivo.");
+    reader.readAsDataURL(file);
   };
 
   const handleSubmitCampaign = () => {
@@ -277,6 +296,7 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
       views: Number(campaignForm.views) || 0,
       reach: Number(campaignForm.reach) || 0,
       interactions: Number(campaignForm.interactions) || 0,
+      coverImageDataUrl: campaignForm.coverImageDataUrl || null,
     };
     if (editingCampaignIndex !== null) {
       setSelectedCampaigns((prev) => prev.map((c, i) => (i === editingCampaignIndex ? entry : c)));
@@ -288,7 +308,7 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
 
   const handleEditCampaign = (index) => {
     const c = selectedCampaigns[index];
-    setCampaignForm({ name: c.name || "", platform: c.platform || "", views: String(c.views || ""), reach: String(c.reach || ""), interactions: String(c.interactions || "") });
+    setCampaignForm({ name: c.name || "", platform: c.platform || "", views: String(c.views || ""), reach: String(c.reach || ""), interactions: String(c.interactions || ""), coverImageDataUrl: c.coverImageDataUrl || null });
     setEditingCampaignIndex(index);
     setError(null);
   };
@@ -692,6 +712,27 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
                     </label>
                     <input type="number" value={campaignForm.interactions} onChange={(e) => setCampaignForm({ ...campaignForm, interactions: e.target.value })} placeholder="3200" className="mt-1 w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm" />
                   </div>
+                </div>
+
+                {/* Portada/favicon de campaña */}
+                <div className="mt-4 space-y-2">
+                  <label className="text-xs font-semibold text-slate-600">Portada de campaña (opcional — favicon)</label>
+                  <p className="text-[10px] text-slate-400">Imagen para representar esta campaña en el informe.</p>
+                  {campaignForm.coverImageDataUrl ? (
+                    <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 p-2">
+                      <img src={campaignForm.coverImageDataUrl} alt="" className="h-10 w-10 rounded-lg object-cover" />
+                      <span className="text-xs text-slate-600 flex-1">Portada cargada</span>
+                      <button onClick={() => setCampaignForm({ ...campaignForm, coverImageDataUrl: null })} className="p-1 text-slate-400 hover:text-quemada">
+                        <X size={14} />
+                      </button>
+                    </div>
+                  ) : (
+                    <label className="block cursor-pointer rounded-lg border-2 border-dashed border-slate-300 bg-slate-50/50 p-2.5 text-center hover:border-accent hover:bg-accent/5 transition">
+                      <span className="text-[10px] font-semibold text-slate-600">Haz click o arrastra una imagen</span>
+                      <input type="file" onChange={(e) => handleCampaignCoverFile(e.target.files?.[0])} className="hidden" accept="image/*" />
+                    </label>
+                  )}
+                  {campaignCoverError && <p className="text-[11px] text-quemada">{campaignCoverError}</p>}
                 </div>
 
                 <div className="mt-3 flex items-center justify-end gap-2">
