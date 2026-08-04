@@ -139,6 +139,13 @@ export default function ReportView({ report }) {
   return (
     <DocShell branding={report.branding} hideWatermark={report.hideWatermark} fontFamily={report.fontFamily}>
       {/* Portada */}
+      {isPaidOnly && (
+        <div className="mb-4 flex justify-end">
+          <button onClick={() => window.location.href = window.location.href} className="flex items-center gap-1.5 rounded-lg border border-yellow-400 bg-yellow-50 px-3 py-2 text-xs font-semibold text-yellow-900 hover:bg-yellow-100">
+            🔄 Volver a generar informe
+          </button>
+        </div>
+      )}
       <DocHeader
         branding={report.branding}
         clientLogoDataUrl={report.clientLogoDataUrl}
@@ -163,7 +170,98 @@ export default function ReportView({ report }) {
           {report.accountSnapshot?.username && <span>Cuenta: <b>@{report.accountSnapshot.username}</b></span>}
         </div>
       </div>
+      {/* Métricas de pauta digital (solo cuando no hay posts propios) */}
+      {isPaidOnly && (
+        <div className="mt-6 space-y-6">
+          {/* Métricas principales */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="rounded-2xl border-2 border-slate-900 bg-slate-900 p-6 text-white">
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-yellow-400 mb-2">
+                <span>👁️</span> Views totales
+              </div>
+              <div className="text-4xl font-black">{fmtNum(totalViews)}</div>
+              <div className="mt-2 text-xs text-slate-300">{campaigns.length} contenidos promocionados</div>
+            </div>
+            <div className="rounded-2xl border border-slate-200 p-6">
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-slate-600 mb-2">
+                <span>👥</span> Interacciones totales
+              </div>
+              <div className="text-3xl font-black text-slate-900">{fmtNum(totalInteractions)}</div>
+              <div className="mt-2 text-xs text-slate-500">{totalViews > 0 ? Math.round((totalInteractions / totalViews) * 100) : 0}/1k interacciones por views</div>
+            </div>
+            <div className="rounded-2xl border border-slate-200 p-6">
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-slate-600 mb-2">
+                <span>🎯</span> Alcance
+              </div>
+              <div className="text-3xl font-black text-slate-900">{fmtNum(totalReachCampaigns)}</div>
+              <div className="mt-2 text-xs text-slate-500">{reachCoveragePercent}% del volumen de views</div>
+            </div>
+          </div>
+          {/* Conclusión destacada */}
+          {report.narrative?.conclusions?.[0] && (
+            <div className="rounded-2xl border-2 border-yellow-400 bg-yellow-50 p-4">
+              <div className="flex gap-3">
+                <span className="text-2xl">⭐</span>
+                <div className="flex-1">
+                  <p className="font-bold text-slate-900 text-sm">{report.narrative.conclusions[0]}</p>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
+      {/* Ubicaciones y Segmentaciones */}
+      {isPaidOnly && campaigns.some(c => c.locations || c.specialSegments) && (
+        <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {campaigns[0]?.locations && (
+            <div className="rounded-2xl border border-slate-200 p-6">
+              <h3 className="text-sm font-bold text-slate-900 mb-4 flex items-center gap-2">
+                <span>📍</span> Ubicaciones principales
+              </h3>
+              <div className="space-y-2 text-xs">
+                {campaigns[0].locations.split("\n").filter(l => l.trim()).map((line, i) => {
+                  const [place, pct] = line.split(/\s+(?=\d)/);
+                  return (
+                    <div key={i} className="flex items-center justify-between">
+                      <span className="text-slate-600">{place?.trim()}</span>
+                      <div className="flex items-center gap-2">
+                        <div className="w-24 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                          <div className="h-full bg-yellow-400" style={{width: pct || "0%"}}></div>
+                        </div>
+                        <span className="font-bold text-slate-900 w-10 text-right">{pct}</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+          {campaigns[0]?.specialSegments && (
+            <div className="rounded-2xl border border-slate-200 p-6">
+              <h3 className="text-sm font-bold text-slate-900 mb-4 flex items-center gap-2">
+                <span>🎯</span> Segmentaciones especiales
+              </h3>
+              <div className="space-y-2 text-xs">
+                {campaigns[0].specialSegments.split("\n").filter(l => l.trim()).map((line, i) => {
+                  const [seg, pct] = line.split(/\s+(?=\d)/);
+                  return (
+                    <div key={i} className="flex items-center justify-between">
+                      <span className="text-slate-600">{seg?.trim()}</span>
+                      <div className="flex items-center gap-2">
+                        <div className="w-24 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                          <div className="h-full bg-yellow-400" style={{width: pct || "0%"}}></div>
+                        </div>
+                        <span className="font-bold text-slate-900 w-10 text-right">{pct}</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
       {/* Resumen ejecutivo */}
       {report.narrative?.summary?.length > 0 && (
         <DocSection color={color} title="Resumen ejecutivo">
