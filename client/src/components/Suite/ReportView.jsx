@@ -50,6 +50,11 @@ export default function ReportView({ report }) {
   const ownPosts = report.sources?.own || [];
   const externals = report.sources?.external || [];
   const campaigns = report.sources?.campaigns || [];
+  const isPaidOnly = campaigns.length > 0 && ownPosts.length === 0;
+  const totalViews = campaigns.reduce((s, c) => s + (Number(c.views) || 0), 0);
+  const totalInteractions = campaigns.reduce((s, c) => s + (Number(c.interactions) || 0), 0);
+  const totalReachCampaigns = campaigns.reduce((s, c) => s + (Number(c.reach) || 0), 0);
+  const reachCoveragePercent = totalViews > 0 ? Math.round((totalReachCampaigns / totalViews) * 100) : 0;
   const posts = [...ownPosts].sort((a, b) => (b.metrics?.reach || 0) - (a.metrics?.reach || 0));
 
   // ---- Alcance: orgánico (propio) vs pauta — las dos únicas cosas que

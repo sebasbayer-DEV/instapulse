@@ -735,7 +735,28 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
                     </label>
                   )}
                   {campaignCoverError && <p className="text-[11px] text-quemada">{campaignCoverError}</p>}
+
+                {/* Ubicaciones */}
+                <div className="mt-4 space-y-2">
+                  <label className="text-xs font-semibold text-slate-600">Ubicaciones principales (opcional)</label>
+                  <textarea
+                    value={campaignForm.locations}
+                    onChange={(e) => setCampaignForm({ ...campaignForm, locations: e.target.value })}
+                    placeholder="Bogotá 48%, Antioquia 17%, Valle 11%..."
+                    className="w-full h-12 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs"
+                  />
                 </div>
+
+                {/* Segmentaciones */}
+                <div className="mt-3 space-y-2">
+                  <label className="text-xs font-semibold text-slate-600">Segmentaciones especiales (opcional)</label>
+                  <textarea
+                    value={campaignForm.specialSegments}
+                    onChange={(e) => setCampaignForm({ ...campaignForm, specialSegments: e.target.value })}
+                    placeholder="Política 42%, Líderes opinión 31%, Empresarios 27%..."
+                    className="w-full h-12 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs"
+                  />
+                </div>                </div>
 
                 <div className="mt-3 flex items-center justify-end gap-2">
                   {editingCampaignIndex !== null && (
