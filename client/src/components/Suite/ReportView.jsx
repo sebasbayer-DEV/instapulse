@@ -144,7 +144,9 @@ export default function ReportView({ report }) {
       <div
         className="mt-8 rounded-2xl bg-cover bg-center p-6 text-white"
         style={{
-          backgroundImage: report.coverBackgroundUrl
+          backgroundImage: report.coverImageDataUrl
+            ? `linear-gradient(160deg, rgba(0,0,0,0.4), rgba(0,0,0,0.5)), url(${report.coverImageDataUrl})`
+            : report.coverBackgroundUrl
             ? `linear-gradient(160deg, ${color}4d, #0f172a66), url(${report.coverBackgroundUrl})`
             : `linear-gradient(160deg, ${color}, ${color})`,
         }}

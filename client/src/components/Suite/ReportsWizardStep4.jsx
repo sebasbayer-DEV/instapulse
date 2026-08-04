@@ -75,9 +75,11 @@ export default function ReportsWizardStep4({ initialData, onBack, onFinish, load
   const [logoError, setLogoError] = useState(null);
 
   const [coverBackgroundUrl, setCoverBackgroundUrl] = useState(initialData?.coverBackgroundUrl || null);
+  const [coverImageDataUrl, setCoverImageDataUrl] = useState(initialData?.coverImageDataUrl || null);
   const [bgStyle, setBgStyle] = useState("tech");
   const [generatingBg, setGeneratingBg] = useState(false);
   const [bgError, setBgError] = useState(null);
+  const [coverImageError, setCoverImageError] = useState(null);
 
   const [includeAI, setIncludeAI] = useState(initialData?.includeAI !== false);
   const [includeAudience, setIncludeAudience] = useState(initialData?.includeAudience !== false);
@@ -101,6 +103,23 @@ export default function ReportsWizardStep4({ initialData, onBack, onFinish, load
     reader.readAsDataURL(file);
   };
 
+  const handleCoverImageFile = (file) => {
+    if (!file) return;
+    setCoverImageError(null);
+    if (!["image/png", "image/jpeg", "image/jpg", "image/webp"].includes(file.type)) {
+      setCoverImageError("Formato no soportado — usá PNG, JPG o WebP.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setCoverImageError("El archivo pesa más de 5MB.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => setCoverImageDataUrl(reader.result);
+    reader.onerror = () => setCoverImageError("No se pudo leer el archivo.");
+    reader.readAsDataURL(file);
+  };
+
   const handleGenerateBackground = async () => {
     setGeneratingBg(true);
     setBgError(null);
@@ -121,6 +140,7 @@ export default function ReportsWizardStep4({ initialData, onBack, onFinish, load
       primaryColor,
       clientLogoDataUrl,
       coverBackgroundUrl,
+      coverImageDataUrl,
       fontFamily,
       theme,
       includeAI,
@@ -324,6 +344,38 @@ export default function ReportsWizardStep4({ initialData, onBack, onFinish, load
                 </button>
               </div>
             )}
+          </div>
+
+          {/* Portada personalizada */}
+          <div className="space-y-2 border-t border-slate-100 pt-4">
+            <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+              <Upload size={13} /> Portada personalizada (opcional)
+            </label>
+            <p className="text-[10px] text-slate-400">
+              Sube tu propia imagen para la portada del informe. Se mostrará como fondo principal.
+            </p>
+            {coverImageDataUrl ? (
+              <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+                <img src={coverImageDataUrl} alt="" className="h-20 w-20 rounded-lg object-cover" />
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs font-semibold text-slate-900">Portada cargada</p>
+                  <p className="text-[10px] text-slate-500 mt-0.5">Se mostrará en la vista previa</p>
+                </div>
+                <button onClick={() => setCoverImageDataUrl(null)} className="shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-slate-200 hover:text-quemada">
+                  <X size={15} />
+                </button>
+              </div>
+            ) : (
+              <label className="block cursor-pointer rounded-lg border-2 border-dashed border-slate-300 bg-slate-50/50 p-4 text-center hover:border-accent hover:bg-accent/5 transition">
+                <div className="flex flex-col items-center gap-1.5">
+                  <Upload size={20} className="text-slate-400" />
+                  <span className="text-xs font-semibold text-slate-900">Arrastra una imagen o haz click</span>
+                  <span className="text-[10px] text-slate-500">JPG, PNG o WebP — máx 5MB</span>
+                </div>
+                <input type="file" onChange={(e) => handleCoverImageFile(e.target.files?.[0])} className="hidden" accept="image/*" />
+              </label>
+            )}
+            {coverImageError && <p className="text-[11px] text-quemada">{coverImageError}</p>}
           </div>
 
           <div className="grid grid-cols-1 gap-5 border-t border-slate-100 pt-4 sm:grid-cols-2">
