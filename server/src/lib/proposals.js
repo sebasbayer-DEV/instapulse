@@ -32,21 +32,14 @@ function sanitizePackage(p) {
 }
 
 function sanitizeItem(x) {
-  const customColumns = (Array.isArray(x.customColumns) ? x.customColumns : []).slice(0, 8).map((c, i) => ({
-    id: String(c.id || `column_${i + 1}`).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 50),
-    label: String(c.label || `Columna ${i + 1}`).slice(0, 80),
-  }));
   return {
     name: String(x.name || "Servicio").slice(0, 160), description: String(x.description || "").slice(0, 1000),
     quantity: Math.max(0, Number(x.quantity) || 0), unit: String(x.unit || "unidad").slice(0, 40),
     unitPrice: Math.max(0, Number(x.unitPrice) || 0), months: Math.min(60, Math.max(1, Number(x.months) || 1)),
-    customColumns,
     priceOptions: (Array.isArray(x.priceOptions) ? x.priceOptions : []).slice(0, 20).map((o) => ({
       label: String(o.label || "Opción").slice(0, 120), description: String(o.description || "").slice(0, 600),
       quantity: Math.max(1, Number(o.quantity) || 1), unitPrice: Math.max(0, Number(o.unitPrice ?? o.priceCop ?? o.price ?? 0) || 0),
       priceCop: Math.max(0, Number(o.priceCop ?? o.price ?? o.unitPrice ?? 0) || 0),
-      customValues: Object.fromEntries(customColumns.map((c) => [c.id, String(o.customValues?.[c.id] || "").slice(0, 300)])),
-      highlighted: !!o.highlighted,
     })),
   };
 }
