@@ -164,6 +164,16 @@ export const updateProposal = async (id, patch) =>
   (await json(await apiFetch(`/api/proposals/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) }), "No se pudo actualizar.")).proposal;
 export const deleteProposal = async (id) =>
   (await json(await apiFetch(`/api/proposals/${id}`, { method: "DELETE" }), "No se pudo eliminar.")).proposals;
+export const createProposalCompany = async (payload) =>
+  (await json(await apiFetch("/api/proposal-companies", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }), "No se pudo crear la empresa.")).company;
+export const updateProposalCompany = async (id, patch) =>
+  (await json(await apiFetch(`/api/proposal-companies/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) }), "No se pudo actualizar la empresa.")).company;
+export const deleteProposalCompany = async (id) =>
+  (await json(await apiFetch(`/api/proposal-companies/${id}`, { method: "DELETE" }), "No se pudo eliminar la empresa.")).companies;
+export const writeProposalWithAi = async (payload) =>
+  (await json(await apiFetch("/api/proposals/write", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }), "No se pudo generar el texto.")).text;
+export const translateProposalToEnglish = async (payload) =>
+  (await json(await apiFetch("/api/proposals/translate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }), "No se pudo traducir la propuesta.")).translation;
 
 // ---- Tarifas ----
 export const getRatesConfig = async () => (await json(await apiFetch("/api/rates/config"), "No se pudo cargar la configuración de tarifas.")).config;

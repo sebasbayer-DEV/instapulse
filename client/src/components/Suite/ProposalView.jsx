@@ -24,6 +24,12 @@ export default function ProposalView({ proposal, onAccept }) {
   const m = proposal.metricsSnapshot;
   const [accepting, setAccepting] = useState(null); // nombre del paquete en proceso
   const [accepted, setAccepted] = useState(proposal.status === "aceptada" ? proposal.acceptedPackage : null);
+  const en = proposal.language === "en";
+  const currency = proposal.currency || "COP";
+  const cash = (n) => new Intl.NumberFormat(en ? "en-US" : "es-CO", { style: "currency", currency, maximumFractionDigits: currency === "COP" ? 0 : 2 }).format(Number(n) || 0);
+  const items = proposal.items || [];
+  const itemTotal = (x) => Number(x.quantity || 0) * Number(x.unitPrice || 0) * (proposal.pricingType === "hourly" ? Number(x.months || 1) : 1);
+  const total = items.reduce((sum, x) => sum + itemTotal(x), 0);
 
   const accept = async (pkgName) => {
     if (!onAccept || accepted) return;
@@ -38,13 +44,19 @@ export default function ProposalView({ proposal, onAccept }) {
 
   return (
     <DocShell branding={proposal.branding} hideWatermark={proposal.hideWatermark}>
-      <DocHeader branding={proposal.branding} title="Propuesta de colaboración" subtitle={fmtDate(proposal.createdAt)} />
+      <DocHeader branding={proposal.branding} title={proposal.title || (en ? "Commercial proposal" : "Propuesta comercial")} subtitle={fmtDate(proposal.createdAt)} />
 
       <div className="mt-8">
-        <div className="text-xs font-bold uppercase tracking-widest text-slate-500">Preparada para</div>
+        <div className="text-xs font-bold uppercase tracking-widest text-slate-500">{en ? "Prepared for" : "Preparada para"}</div>
         <h1 className="mt-1 text-2xl font-extrabold text-slate-900">{proposal.client || "—"}</h1>
+        {proposal.clientData && <p className="mt-1 text-xs text-slate-500">{[proposal.clientData.contactName, proposal.clientData.taxId, proposal.clientData.email, proposal.clientData.city].filter(Boolean).join(" · ")}</p>}
         <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-slate-700">{proposal.intro}</p>
       </div>
+
+      {items.length > 0 && <DocSection color={color} title={proposal.pricingType === "hourly" ? (en ? "Team, hours and monthly budget" : "Equipo, horas y presupuesto mensual") : (en ? "Scope and investment" : "Alcance e inversión")}>
+        <div className="overflow-hidden rounded-xl border border-slate-200"><table className="w-full text-left text-xs"><thead style={{background:color}} className="text-white"><tr><th className="p-2">{en?"Service":"Servicio"}</th><th className="p-2 text-right">{proposal.pricingType === "hourly" ? (en?"Hours":"Horas") : (en?"Qty":"Cant.")}</th><th className="p-2 text-right">{en?"Unit price":"V. unitario"}</th>{proposal.pricingType === "hourly" && <th className="p-2 text-right">{en?"Months":"Meses"}</th>}<th className="p-2 text-right">Total</th></tr></thead><tbody>{items.map((x,i)=><tr key={i} className="border-t border-slate-200"><td className="p-2"><b>{x.name}</b>{x.description&&<div className="mt-0.5 text-[10px] text-slate-500">{x.description}</div>}</td><td className="p-2 text-right">{x.quantity}</td><td className="p-2 text-right">{cash(x.unitPrice)}</td>{proposal.pricingType === "hourly"&&<td className="p-2 text-right">{x.months}</td>}<td className="p-2 text-right font-bold">{cash(itemTotal(x))}</td></tr>)}</tbody><tfoot><tr className="border-t-2 border-slate-300 bg-slate-50"><td colSpan={proposal.pricingType === "hourly"?4:3} className="p-3 text-right font-bold">{en?"TOTAL INVESTMENT":"INVERSIÓN TOTAL"}</td><td className="p-3 text-right text-sm font-extrabold" style={{color}}>{cash(total)}</td></tr></tfoot></table></div>
+        {proposal.pricingType === "hourly" && <div className="mt-3 grid gap-2 sm:grid-cols-3">{Array.from({length:Math.max(...items.map(x=>Number(x.months)||1))},(_,i)=>i+1).map(month=><div key={month} className="rounded-lg border p-2 text-xs"><span className="text-slate-500">{en?`Month ${month}`:`Mes ${month}`}</span><b className="float-right">{cash(items.filter(x=>Number(x.months)>=month).reduce((s,x)=>s+Number(x.quantity)*Number(x.unitPrice),0))}</b></div>)}</div>}
+      </DocSection>}
 
       {/* Por que trabajar conmigo: metricas reales de la cuenta */}
       {m && (
@@ -61,8 +73,8 @@ export default function ProposalView({ proposal, onAccept }) {
         </DocSection>
       )}
 
-      {/* Paquetes */}
-      <DocSection color={color} title="Opciones de colaboración">
+      {/* Paquetes heredados */}
+      {!items.length && <DocSection color={color} title="Opciones de colaboración">
         <div className={`grid gap-4 ${proposal.packages.length > 1 ? "sm:grid-cols-" + Math.min(proposal.packages.length, 3) : ""}`}>
           {proposal.packages.map((pkg) => {
             const isAccepted = accepted === pkg.name;
@@ -107,7 +119,10 @@ export default function ProposalView({ proposal, onAccept }) {
             ¡Gracias! La aceptación fue registrada{accepted !== true ? ` (paquete: ${accepted})` : ""}. El creador se pondrá en contacto para coordinar los siguientes pasos.
           </p>
         )}
-      </DocSection>
+      </DocSection>}
+
+      {proposal.terms && <DocSection color={color} title={en ? "Terms and conditions" : "Notas y condiciones"}><p className="whitespace-pre-line text-xs leading-relaxed text-slate-700">{proposal.terms}</p><p className="mt-3 text-xs font-semibold text-slate-600">{en?`This proposal is valid for ${proposal.validityDays || 30} days.`:`Esta propuesta tiene una vigencia de ${proposal.validityDays || 30} días.`}</p></DocSection>}
+      {proposal.issuer && <div className="mt-10 border-t border-slate-200 pt-5"><div className="flex items-end justify-between gap-4"><div>{proposal.issuer.signatureDataUrl&&<img src={proposal.issuer.signatureDataUrl} alt="" className="mb-1 h-16 max-w-[190px] object-contain"/>}<div className="text-sm font-extrabold text-slate-900">{proposal.issuer.signerName || proposal.issuer.name}</div><div className="text-xs text-slate-500">{proposal.issuer.signerRole}</div></div><div className="text-right text-[10px] text-slate-500">{[proposal.issuer.legalName,proposal.issuer.taxId,proposal.issuer.email,proposal.issuer.phone,proposal.issuer.website].filter(Boolean).map((x,i)=><div key={i}>{x}</div>)}</div></div></div>}
     </DocShell>
   );
 }

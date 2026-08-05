@@ -67,6 +67,8 @@ import { getCompanies, createCompany, updateCompany, deleteCompany } from "./lib
 import { getCompanies as getBillingCompanies, createCompany as createBillingCompany, updateCompany as updateBillingCompany, deleteCompany as deleteBillingCompany, getCompanyById as getBillingCompanyById } from "./lib/billingCompanies.js";
 import { getDocuments, saveDocument, updateDocument, deleteDocument, readDocumentFile, MIME_EXT } from "./lib/billingDocs.js";
 import { getProposals, createProposal, updateProposal, acceptProposal, deleteProposal, DEFAULT_INTRO } from "./lib/proposals.js";
+import { getProposalCompanies, createProposalCompany, updateProposalCompany, deleteProposalCompany } from "./lib/proposalCompanies.js";
+import { writeProposalText, translateProposalContent } from "./lib/proposalAi.js";
 import { resolveShare } from "./lib/shareIndex.js";
 import * as rateFormula from "./config/rateFormula.js";
 
@@ -2311,7 +2313,25 @@ app.delete("/api/invoices/:id", requireIgAuth, (req, res) => {
 
 // ---- MODULO 4: Propuestas ----
 app.get("/api/proposals", requireIgAuth, (req, res) => {
-  res.json({ ok: true, proposals: getProposals(req.ig.igUserId), defaultIntro: DEFAULT_INTRO });
+  res.json({ ok: true, proposals: getProposals(req.ig.igUserId), companies: getProposalCompanies(req.ig.igUserId), defaultIntro: DEFAULT_INTRO });
+});
+app.post("/api/proposal-companies", requireIgAuth, (req, res) => {
+  try { res.json({ ok: true, company: createProposalCompany(req.ig.igUserId, req.body || {}) }); }
+  catch (err) { sendError(res, { details: { status: err.status || 500, type: "propuestas", message: err.message, hint: "" } }); }
+});
+app.patch("/api/proposal-companies/:id", requireIgAuth, (req, res) => {
+  const company = updateProposalCompany(req.ig.igUserId, req.params.id, req.body || {});
+  if (!company) return sendError(res, { details: { status: 404, type: "propuestas", message: "Empresa no encontrada.", hint: "" } });
+  res.json({ ok: true, company });
+});
+app.delete("/api/proposal-companies/:id", requireIgAuth, (req, res) => res.json({ ok: true, companies: deleteProposalCompany(req.ig.igUserId, req.params.id) }));
+app.post("/api/proposals/write", requireIgAuth, async (req, res) => {
+  try { res.json({ ok: true, text: await writeProposalText(req.body || {}, OPENAI_API_KEY) }); }
+  catch (err) { sendError(res, { details: { status: 500, type: "propuestas_ia", message: err.message, hint: "" } }); }
+});
+app.post("/api/proposals/translate", requireIgAuth, async (req, res) => {
+  try { res.json({ ok: true, translation: await translateProposalContent(req.body || {}, OPENAI_API_KEY) }); }
+  catch (err) { sendError(res, { details: { status: 500, type: "propuestas_ia", message: err.message, hint: "" } }); }
 });
 app.post("/api/proposals", requireIgAuth, (req, res) => {
   const proposal = createProposal(req.ig.igUserId, req.body || {});

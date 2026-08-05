@@ -9,6 +9,7 @@
 import { randomUUID } from "crypto";
 import { loadJson, saveJson } from "./jsonStore.js";
 import { getBranding } from "./branding.js";
+import { getProposalCompanies } from "./proposalCompanies.js";
 import { newShareToken, registerShare, removeShare } from "./shareIndex.js";
 
 const FILE = "proposals.json";
@@ -30,6 +31,14 @@ function sanitizePackage(p) {
   };
 }
 
+function sanitizeItem(x) {
+  return {
+    name: String(x.name || "Servicio").slice(0, 160), description: String(x.description || "").slice(0, 1000),
+    quantity: Math.max(0, Number(x.quantity) || 0), unit: String(x.unit || "unidad").slice(0, 40),
+    unitPrice: Math.max(0, Number(x.unitPrice) || 0), months: Math.min(60, Math.max(1, Number(x.months) || 1)),
+  };
+}
+
 export function getProposals(igUserId) {
   return loadJson(igUserId, FILE, []);
 }
@@ -45,18 +54,29 @@ export function getProposal(igUserId, id) {
 export function createProposal(igUserId, payload) {
   const proposals = getProposals(igUserId);
   const shareToken = newShareToken();
+  const issuer = getProposalCompanies(igUserId).find((x) => x.id === payload.issuerCompanyId);
   const branding = getBranding(igUserId);
 
   const proposal = {
     id: randomUUID(),
-    client: String(payload.client || "").slice(0, 160),
+    client: String(payload.client || payload.clientData?.name || "").slice(0, 160),
+    clientData: { name: String(payload.clientData?.name || payload.client || "").slice(0,160), taxId: String(payload.clientData?.taxId || "").slice(0,60), contactName: String(payload.clientData?.contactName || "").slice(0,140), email: String(payload.clientData?.email || "").slice(0,160), address: String(payload.clientData?.address || "").slice(0,220), city: String(payload.clientData?.city || "").slice(0,100) },
     intro: String(payload.intro || DEFAULT_INTRO).slice(0, 1500),
+    title: String(payload.title || "Propuesta comercial").slice(0,180),
+    language: payload.language === "en" ? "en" : "es",
+    pricingType: payload.pricingType === "hourly" ? "hourly" : "fixed",
+    items: (Array.isArray(payload.items) ? payload.items : []).slice(0, 40).map(sanitizeItem),
+    terms: String(payload.terms || issuer?.defaultTerms || "").slice(0,6000),
+    validityDays: Math.min(365, Math.max(1, Number(payload.validityDays) || 30)),
+    currency: ["COP","USD","EUR"].includes(payload.currency) ? payload.currency : "COP",
     packages: (Array.isArray(payload.packages) ? payload.packages : []).slice(0, 3).map(sanitizePackage),
     metricsSnapshot: payload.metricsSnapshot || null,
     status: "borrador", // borrador | enviada | aceptada | rechazada
     acceptedPackage: null, // nombre del paquete elegido al aceptar
     acceptedAt: null,
-    branding: { color: branding.color, agencyName: branding.agencyName, logoDataUrl: branding.logoDataUrl },
+    issuerCompanyId: issuer?.id || null,
+    issuer: issuer ? { ...issuer } : null,
+    branding: issuer ? { color: issuer.color, agencyName: issuer.name, logoDataUrl: issuer.logoDataUrl } : { color: branding.color, agencyName: branding.agencyName, logoDataUrl: branding.logoDataUrl },
     hideWatermark: !!branding.hideWatermark,
     shareToken,
     createdAt: new Date().toISOString(),
@@ -78,6 +98,12 @@ export function updateProposal(igUserId, id, patch) {
   if (typeof patch.client === "string") p.client = patch.client.slice(0, 160);
   if (typeof patch.intro === "string") p.intro = patch.intro.slice(0, 1500);
   if (Array.isArray(patch.packages)) p.packages = patch.packages.slice(0, 3).map(sanitizePackage);
+  if (typeof patch.title === "string") p.title = patch.title.slice(0,180);
+  if (patch.language === "es" || patch.language === "en") p.language = patch.language;
+  if (patch.pricingType === "fixed" || patch.pricingType === "hourly") p.pricingType = patch.pricingType;
+  if (Array.isArray(patch.items)) p.items = patch.items.slice(0,40).map(sanitizeItem);
+  if (typeof patch.terms === "string") p.terms = patch.terms.slice(0,6000);
+  if (patch.clientData) { p.clientData = { ...(p.clientData || {}), ...patch.clientData }; p.client = String(p.clientData.name || p.client).slice(0,160); }
 
   saveJson(igUserId, FILE, proposals);
   return p;

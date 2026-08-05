@@ -1,265 +1,71 @@
-// MODULO 4 — Pestaña "Propuestas": cotizaciones con paquetes + metricas
-// reales de la cuenta, link publico con aceptacion, y salto a cuenta de cobro.
 import { useEffect, useState } from "react";
-import { Plus, Loader2, ArrowLeft, Printer, Link2, Trash2, Receipt, FileSignature, X } from "lucide-react";
-import { getProposals, createProposal, updateProposal, deleteProposal } from "../../lib/suiteApi.js";
+import { Plus, Loader2, ArrowLeft, Printer, Link2, Trash2, Receipt, FileSignature, X, Building2, Pencil, Sparkles, Languages, Upload } from "lucide-react";
+import { getProposals, createProposal, updateProposal, deleteProposal, createProposalCompany, updateProposalCompany, deleteProposalCompany, writeProposalWithAi, translateProposalToEnglish } from "../../lib/suiteApi.js";
 import ProposalView from "./ProposalView.jsx";
-import { fmtNum } from "../../lib/money.js";
 import { appUrl } from "../../lib/basePath.js";
 
-const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString("es-CO", { day: "2-digit", month: "short" }) : "-");
+const fmtDate = (iso) => iso ? new Date(iso).toLocaleDateString("es-CO", { day:"2-digit", month:"short", year:"numeric" }) : "-";
+const STATUS_STYLE = { borrador:"bg-slate-100 text-slate-600", enviada:"bg-sky-500/15 text-sky-600", aceptada:"bg-sana/15 text-sana", rechazada:"bg-quemada/15 text-quemada" };
+const input = "w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm";
+const EMPTY_COMPANY = { name:"", legalName:"", taxId:"", address:"", city:"", phone:"", email:"", website:"", signerName:"", signerRole:"", color:"#202124", secondaryColor:"#64748b", logoDataUrl:null, signatureDataUrl:null, coverText:"Hola,\n\nGracias por la oportunidad de presentar esta propuesta. Hemos preparado una solución alineada con sus objetivos, con un alcance claro, entregables medibles y condiciones transparentes.\n\nEsperamos poder acompañarlos en este proyecto.", defaultTerms:"Vigencia de la cotización: 30 días. Los valores no incluyen impuestos ni costos de terceros, salvo que se indique expresamente." };
+const EMPTY_ITEM = () => ({ name:"", description:"", quantity:1, unit:"unidad", unitPrice:"", months:1 });
 
-const STATUS_STYLE = {
-  borrador: "bg-slate-100 text-slate-600",
-  enviada: "bg-sky-500/15 text-sky-600",
-  aceptada: "bg-sana/15 text-sana",
-  rechazada: "bg-quemada/15 text-quemada",
-};
+const fileUrl = (file) => new Promise((resolve,reject) => { const r=new FileReader(); r.onload=()=>resolve(r.result); r.onerror=reject; r.readAsDataURL(file); });
+const money = (n, currency="COP") => new Intl.NumberFormat("es-CO", { style:"currency", currency, maximumFractionDigits: currency === "COP" ? 0 : 2 }).format(Number(n)||0);
 
-const EMPTY_PKG = () => ({ name: "", deliverables: [""], price: "", notes: "", recommended: false });
-
-function PackageEditor({ pkg, index, onChange, onRemove, canRemove }) {
-  const set = (k, v) => onChange({ ...pkg, [k]: v });
-  const setDeliverable = (i, v) => {
-    const d = [...pkg.deliverables];
-    d[i] = v;
-    onChange({ ...pkg, deliverables: d });
-  };
-  return (
-    <div className="rounded-xl border border-slate-200 p-3.5">
-      <div className="flex items-center justify-between gap-2">
-        <input value={pkg.name} onChange={(e) => set("name", e.target.value)} placeholder={["Básico", "Recomendado", "Premium"][index] || "Nombre del paquete"} className="flex-1 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-semibold" />
-        {canRemove && <button onClick={onRemove} className="text-slate-400 hover:text-quemada"><X size={15} /></button>}
-      </div>
-      <div className="mt-2 space-y-1.5">
-        {pkg.deliverables.map((d, i) => (
-          <div key={i} className="flex items-center gap-1.5">
-            <input value={d} onChange={(e) => setDeliverable(i, e.target.value)} placeholder="Entregable (ej. 2 reels)" className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs" />
-            {pkg.deliverables.length > 1 && (
-              <button onClick={() => onChange({ ...pkg, deliverables: pkg.deliverables.filter((_, j) => j !== i) })} className="text-slate-300 hover:text-quemada"><X size={12} /></button>
-            )}
-          </div>
-        ))}
-        <button onClick={() => onChange({ ...pkg, deliverables: [...pkg.deliverables, ""] })} className="text-[11px] font-semibold text-accent-light hover:underline">+ entregable</button>
-      </div>
-      <div className="mt-2 grid grid-cols-2 gap-2">
-        <div className="relative">
-          <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400">$</span>
-          <input value={pkg.price} onChange={(e) => set("price", e.target.value.replace(/[^\d]/g, ""))} placeholder="Precio COP" inputMode="numeric" className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 pl-6 text-xs" />
-        </div>
-        <label className="flex items-center gap-1.5 text-[11px] text-slate-600">
-          <input type="checkbox" checked={pkg.recommended} onChange={(e) => set("recommended", e.target.checked)} className="accent-accent" />
-          Marcar como recomendado
-        </label>
-      </div>
-      <input value={pkg.notes} onChange={(e) => set("notes", e.target.value)} placeholder="Notas (opcional)" className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs" />
+function CompanyForm({ initial, onSave, onCancel }) {
+  const [f,setF]=useState({ ...EMPTY_COMPANY, ...(initial||{}) }); const [busy,setBusy]=useState(false); const [error,setError]=useState("");
+  const set=(k,v)=>setF(x=>({...x,[k]:v}));
+  const upload=async(k,file)=>{ if(!file)return; const url=await fileUrl(file); if(url.length>1_400_000)return setError("La imagen es muy grande (máximo 1 MB)."); set(k,url); };
+  return <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <div className="flex items-center justify-between"><div><h3 className="font-extrabold text-slate-900">{initial?.id?"Editar empresa emisora":"Nueva empresa emisora"}</h3><p className="text-xs text-slate-500">Estos datos, marca y firma aparecerán en sus propuestas.</p></div><button onClick={onCancel}><X size={18}/></button></div>
+    <div className="mt-4 grid gap-3 sm:grid-cols-2">
+      <input className={input} value={f.name} onChange={e=>set("name",e.target.value)} placeholder="Nombre comercial *"/><input className={input} value={f.legalName} onChange={e=>set("legalName",e.target.value)} placeholder="Razón social"/>
+      <input className={input} value={f.taxId} onChange={e=>set("taxId",e.target.value)} placeholder="NIT / identificación fiscal"/><input className={input} value={f.email} onChange={e=>set("email",e.target.value)} placeholder="Correo"/>
+      <input className={input} value={f.address} onChange={e=>set("address",e.target.value)} placeholder="Dirección"/><input className={input} value={f.city} onChange={e=>set("city",e.target.value)} placeholder="Ciudad"/>
+      <input className={input} value={f.phone} onChange={e=>set("phone",e.target.value)} placeholder="Teléfono"/><input className={input} value={f.website} onChange={e=>set("website",e.target.value)} placeholder="Sitio web"/>
+      <input className={input} value={f.signerName} onChange={e=>set("signerName",e.target.value)} placeholder="Nombre de quien firma"/><input className={input} value={f.signerRole} onChange={e=>set("signerRole",e.target.value)} placeholder="Cargo de quien firma"/>
     </div>
-  );
+    <div className="mt-4 grid gap-4 sm:grid-cols-2">
+      {[['logoDataUrl','Logo'],['signatureDataUrl','Firma para el PDF']].map(([k,label])=><div key={k}><label className="text-xs font-semibold text-slate-600">{label}</label>{f[k]?<div className="mt-1 flex h-20 items-center gap-3 rounded-lg border bg-slate-50 p-2"><img src={f[k]} className="max-h-16 max-w-[180px] object-contain"/><button onClick={()=>set(k,null)} className="ml-auto text-quemada"><X size={15}/></button></div>:<label className="mt-1 flex h-20 cursor-pointer items-center justify-center gap-2 rounded-lg border-2 border-dashed text-xs text-slate-500"><Upload size={16}/> Subir imagen<input hidden type="file" accept="image/*" onChange={e=>upload(k,e.target.files?.[0])}/></label>}</div>)}
+    </div>
+    <div className="mt-4 flex gap-5"><label className="text-xs font-semibold text-slate-600">Color principal <input type="color" value={f.color} onChange={e=>set("color",e.target.value)} className="ml-2 h-8 w-10 align-middle"/></label><label className="text-xs font-semibold text-slate-600">Color secundario <input type="color" value={f.secondaryColor} onChange={e=>set("secondaryColor",e.target.value)} className="ml-2 h-8 w-10 align-middle"/></label></div>
+    <label className="mt-4 block text-xs font-semibold text-slate-600">Primera página preescrita y modificable</label><textarea rows={6} className={`${input} mt-1`} value={f.coverText} onChange={e=>set("coverText",e.target.value)}/>
+    <label className="mt-3 block text-xs font-semibold text-slate-600">Condiciones predeterminadas</label><textarea rows={4} className={`${input} mt-1`} value={f.defaultTerms} onChange={e=>set("defaultTerms",e.target.value)}/>
+    {error&&<p className="mt-2 text-sm text-quemada">{error}</p>}<div className="mt-4 flex gap-2"><button disabled={busy||!f.name.trim()} onClick={async()=>{setBusy(true);try{await onSave(f)}catch(e){setError(e.message)}finally{setBusy(false)}}} className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">{busy?"Guardando…":"Guardar empresa"}</button><button onClick={onCancel} className="rounded-lg border px-4 py-2 text-sm">Cancelar</button></div>
+  </div>;
 }
 
-export default function ProposalsTab({ profile, stats, benchmark, strongestFormat, isDemo, proposalPrefill, onPrefillConsumed, onCreateInvoiceFromProposal }) {
-  const [data, setData] = useState(null); // { proposals, defaultIntro }
-  const [view, setView] = useState("list");
-  const [current, setCurrent] = useState(null);
-  const [error, setError] = useState(null);
-  const [busy, setBusy] = useState(false);
+function ItemEditor({ item, hourly, onChange, onRemove }) { const set=(k,v)=>onChange({...item,[k]:v}); const total=(Number(item.quantity)||0)*(Number(item.unitPrice)||0)*(hourly?(Number(item.months)||1):1); return <div className="grid gap-2 rounded-xl border border-slate-200 p-3 sm:grid-cols-12">
+  <input className={`${input} sm:col-span-3`} value={item.name} onChange={e=>set("name",e.target.value)} placeholder={hourly?"Rol / perfil":"Servicio"}/><input className={`${input} sm:col-span-3`} value={item.description} onChange={e=>set("description",e.target.value)} placeholder="Descripción / entregables"/>
+  <input className={`${input} sm:col-span-1`} type="number" min="0" value={item.quantity} onChange={e=>set("quantity",e.target.value)} placeholder={hourly?"Horas":"Cant."}/><select className={`${input} sm:col-span-1`} value={item.unit} onChange={e=>set("unit",e.target.value)}><option value={hourly?"hora":"unidad"}>{hourly?"hora":"unidad"}</option><option value="mes">mes</option><option value="proyecto">proyecto</option></select>
+  <input className={`${input} sm:col-span-2`} type="number" min="0" value={item.unitPrice} onChange={e=>set("unitPrice",e.target.value)} placeholder="Valor unitario"/>{hourly&&<input className={`${input} sm:col-span-1`} type="number" min="1" value={item.months} onChange={e=>set("months",e.target.value)} title="Meses"/>}<button onClick={onRemove} className="text-quemada"><Trash2 size={15}/></button><div className="text-right text-xs font-bold text-slate-700 sm:col-span-12">Total: {money(total)}</div>
+  </div>; }
 
-  // Creador
-  const [client, setClient] = useState("");
-  const [intro, setIntro] = useState("");
-  const [packages, setPackages] = useState([EMPTY_PKG()]);
-
-  useEffect(() => {
-    if (isDemo) return;
-    getProposals()
-      .then((d) => {
-        setData(d);
-        setIntro((prev) => prev || d.defaultIntro);
-        if (proposalPrefill?.packages?.length) {
-          setPackages(proposalPrefill.packages.map((p) => ({ ...EMPTY_PKG(), ...p, price: String(p.price || "") })));
-          setView("create");
-        }
-      })
-      .catch((e) => setError(e.message));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isDemo]);
-
-  if (isDemo) {
-    return (
-      <div className="rounded-2xl border border-alerta/30 bg-alerta/10 p-5 text-sm text-slate-700">
-        Los módulos de la suite trabajan sobre tu cuenta real — <b>no están disponibles en modo demo</b>.
-      </div>
-    );
-  }
-  if (error) return <p className="text-sm text-quemada">⚠️ {error}</p>;
-  if (!data) return <div className="flex justify-center py-10"><Loader2 size={22} className="animate-spin text-slate-400" /></div>;
-
-  const shareUrl = (p) => appUrl(`/p/${p.id}/${p.shareToken}`);
-
-  const generate = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const proposal = await createProposal({
-        client,
-        intro,
-        packages: packages
-          .filter((p) => p.name.trim() && Number(p.price) > 0)
-          .map((p) => ({ ...p, price: Number(p.price), deliverables: p.deliverables.filter((d) => d.trim()) })),
-        metricsSnapshot: {
-          username: profile?.username,
-          followersCount: profile?.followersCount,
-          avgER: stats?.avgEngagementRate,
-          erBadge: benchmark?.erStatus === "excelente" ? "Excelente" : benchmark?.erStatus === "sano" ? "Saludable" : null,
-          avgReach: Math.round(stats?.meanReach || 0),
-          bestFormat: strongestFormat || null,
-        },
-      });
-      setData({ ...data, proposals: [proposal, ...data.proposals] });
-      setCurrent(proposal);
-      setView("detail");
-      setClient(""); setPackages([EMPTY_PKG()]); setIntro(data.defaultIntro);
-      onPrefillConsumed?.();
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const setStatus = async (p, status) => {
-    const updated = await updateProposal(p.id, { status });
-    setData({ ...data, proposals: data.proposals.map((x) => (x.id === p.id ? updated : x)) });
-    if (current?.id === p.id) setCurrent(updated);
-  };
-
-  const remove = async (id) => {
-    setData({ ...data, proposals: await deleteProposal(id) });
-    setView("list");
-    setCurrent(null);
-  };
-
-  // ---- Detalle ----
-  if (view === "detail" && current) {
-    return (
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <button onClick={() => setView("list")} className="flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-700">
-            <ArrowLeft size={13} /> Volver a propuestas
-          </button>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${STATUS_STYLE[current.status]}`}>{current.status}</span>
-            <button onClick={() => navigator.clipboard?.writeText(shareUrl(current))} className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50">
-              <Link2 size={13} /> Copiar link
-            </button>
-            <button onClick={() => window.open(`${shareUrl(current)}?print=1`, "_blank")} className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50">
-              <Printer size={13} /> Descargar PDF
-            </button>
-            {current.status !== "aceptada" && (
-              <select value={current.status} onChange={(e) => setStatus(current, e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs">
-                <option value="borrador">Borrador</option>
-                <option value="enviada">Enviada</option>
-                <option value="aceptada">Aceptada</option>
-                <option value="rechazada">Rechazada</option>
-              </select>
-            )}
-            {current.status === "aceptada" && onCreateInvoiceFromProposal && (
-              <button onClick={() => onCreateInvoiceFromProposal(current)} className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white hover:bg-accent-dark">
-                <Receipt size={13} /> Crear cuenta de cobro
-              </button>
-            )}
-            <button onClick={() => remove(current.id)} className="flex items-center gap-1 rounded-lg border border-quemada/30 px-3 py-1.5 text-xs font-semibold text-quemada hover:bg-quemada/10">
-              <Trash2 size={13} />
-            </button>
-          </div>
-        </div>
-        {current.status === "aceptada" && (
-          <p className="rounded-lg bg-sana/10 px-3 py-2 text-xs font-semibold text-sana">
-            ✓ El cliente aceptó esta propuesta{current.acceptedPackage ? ` (paquete "${current.acceptedPackage}")` : ""}
-            {current.acceptedAt ? ` el ${fmtDate(current.acceptedAt)}` : ""}.
-          </p>
-        )}
-        <div className="rounded-2xl bg-slate-100 p-3 sm:p-6">
-          <ProposalView proposal={current} />
-        </div>
-      </div>
-    );
-  }
-
-  // ---- Creador ----
-  if (view === "create") {
-    return (
-      <div className="space-y-4">
-        <button onClick={() => { setView("list"); onPrefillConsumed?.(); }} className="flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-700">
-          <ArrowLeft size={13} /> Volver a propuestas
-        </button>
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="text-base font-extrabold text-slate-900">Nueva propuesta</h2>
-          {proposalPrefill?.fromLabel && <p className="mt-1 text-xs text-accent-light">Paquetes precargados desde: {proposalPrefill.fromLabel}</p>}
-          <div className="mt-3 space-y-3">
-            <input value={client} onChange={(e) => setClient(e.target.value)} placeholder="Cliente / marca" className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm" />
-            <textarea value={intro} onChange={(e) => setIntro(e.target.value)} rows={3} className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm" />
-            <p className="text-[11px] text-slate-500">
-              La propuesta incluye automáticamente tus métricas reales (@{profile?.username}: {fmtNum(profile?.followersCount)} seguidores, ER {stats?.avgEngagementRate}%, alcance promedio {fmtNum(stats?.meanReach)}) en la sección "¿Por qué trabajar conmigo?".
-            </p>
-            <div className={`grid gap-3 ${packages.length > 1 ? "lg:grid-cols-" + Math.min(packages.length, 3) : ""}`}>
-              {packages.map((pkg, i) => (
-                <PackageEditor key={i} pkg={pkg} index={i} canRemove={packages.length > 1} onChange={(p) => setPackages(packages.map((x, j) => (j === i ? p : x)))} onRemove={() => setPackages(packages.filter((_, j) => j !== i))} />
-              ))}
-            </div>
-            {packages.length < 3 && (
-              <button onClick={() => setPackages([...packages, EMPTY_PKG()])} className="flex items-center gap-1 text-xs font-semibold text-accent-light hover:underline">
-                <Plus size={13} /> Agregar paquete ({packages.length}/3)
-              </button>
-            )}
-          </div>
-          {error && <p className="mt-2 text-sm text-quemada">⚠️ {error}</p>}
-          <button
-            onClick={generate}
-            disabled={busy || !client.trim() || !packages.some((p) => p.name.trim() && Number(p.price) > 0)}
-            className="mt-4 flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-white hover:bg-accent-dark disabled:opacity-40"
-          >
-            {busy ? <Loader2 size={15} className="animate-spin" /> : <FileSignature size={15} />}
-            {busy ? "Generando…" : "Generar propuesta"}
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  // ---- Lista ----
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-extrabold text-slate-900">Propuestas y cotizaciones</h2>
-          <p className="text-sm text-slate-600">Responde a las marcas con un documento profesional que incluye tus métricas reales.</p>
-        </div>
-        <button onClick={() => setView("create")} className="flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-sm font-semibold text-white hover:bg-accent-dark">
-          <Plus size={15} /> Nueva propuesta
-        </button>
-      </div>
-      {data.proposals.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 p-10 text-center">
-          <FileSignature size={28} className="mx-auto text-slate-300" />
-          <p className="mt-2 text-sm font-semibold text-slate-600">Todavía no tenés propuestas</p>
-          <p className="text-xs text-slate-500">¿Una marca preguntó precios? Respondé con un PDF profesional en vez de un WhatsApp desordenado.</p>
-        </div>
-      ) : (
-        <div className="space-y-2">
-          {data.proposals.map((p) => (
-            <button key={p.id} onClick={() => { setCurrent(p); setView("detail"); }} className="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-accent/40">
-              <div className="min-w-0">
-                <div className="truncate text-sm font-bold text-slate-900">{p.client}</div>
-                <div className="text-xs text-slate-500">
-                  {p.packages.length} paquete{p.packages.length !== 1 ? "s" : ""} · desde ${fmtNum(Math.min(...p.packages.map((x) => x.price)))} COP · {fmtDate(p.createdAt)}
-                </div>
-              </div>
-              <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${STATUS_STYLE[p.status]}`}>{p.status}</span>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
+export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsumed, onCreateInvoiceFromProposal }) {
+  const [data,setData]=useState(null),[view,setView]=useState("list"),[current,setCurrent]=useState(null),[companyEdit,setCompanyEdit]=useState(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
+  const fresh=()=>({ issuerCompanyId:"", title:"Propuesta comercial", language:"es", pricingType:"fixed", currency:"COP", validityDays:30, clientData:{name:"",taxId:"",contactName:"",email:"",address:"",city:""}, context:"", intro:"", terms:"", items:[EMPTY_ITEM()] });
+  const [form,setForm]=useState(fresh()); const set=(k,v)=>setForm(x=>({...x,[k]:v}));
+  useEffect(()=>{if(isDemo)return;getProposals().then(d=>{setData(d); if(d.companies?.length)setForm(x=>({...x,issuerCompanyId:d.companies[0].id,intro:d.companies[0].coverText,terms:d.companies[0].defaultTerms}));}).catch(e=>setError(e.message));},[isDemo]);
+  if(isDemo)return <div className="rounded-2xl border border-alerta/30 bg-alerta/10 p-5 text-sm">Las propuestas requieren tu cuenta real.</div>; if(error&&!data)return <p className="text-quemada">{error}</p>; if(!data)return <div className="flex justify-center py-10"><Loader2 className="animate-spin"/></div>;
+  const shareUrl=p=>appUrl(`/p/${p.id}/${p.shareToken}`); const issuer=data.companies?.find(x=>x.id===form.issuerCompanyId);
+  const saveCompany=async f=>{const saved=f.id?await updateProposalCompany(f.id,f):await createProposalCompany(f);const companies=f.id?data.companies.map(x=>x.id===saved.id?saved:x):[saved,...data.companies];setData({...data,companies});setCompanyEdit(null);setForm(x=>({...x,issuerCompanyId:saved.id,intro:saved.coverText,terms:saved.defaultTerms}));};
+  const startEdit=p=>{setCurrent(p);setForm({ ...fresh(), ...p, clientData:p.clientData||{...fresh().clientData,name:p.client}, items:p.items?.length?p.items:[EMPTY_ITEM()] });setView("edit");};
+  const submit=async()=>{setBusy(true);setError("");try{const payload={...form,items:form.items.filter(x=>x.name.trim()&&Number(x.unitPrice)>=0)};const p=current?.id?await updateProposal(current.id,payload):await createProposal(payload);setData({...data,proposals:current?.id?data.proposals.map(x=>x.id===p.id?p:x):[p,...data.proposals]});setCurrent(p);setView("detail");onPrefillConsumed?.();}catch(e){setError(e.message)}finally{setBusy(false)}};
+  if(companyEdit)return <CompanyForm initial={companyEdit===true?null:companyEdit} onSave={saveCompany} onCancel={()=>setCompanyEdit(null)}/>;
+  if(view==="detail"&&current)return <div className="space-y-4"><div className="flex flex-wrap items-center justify-between gap-2"><button onClick={()=>setView("list")} className="flex items-center gap-1 text-xs font-semibold text-slate-500"><ArrowLeft size={13}/> Volver</button><div className="flex flex-wrap gap-2"><button onClick={()=>startEdit(current)} className="flex items-center gap-1 rounded-lg border px-3 py-2 text-xs"><Pencil size={13}/> Editar</button><button onClick={()=>navigator.clipboard?.writeText(shareUrl(current))} className="flex items-center gap-1 rounded-lg border px-3 py-2 text-xs"><Link2 size={13}/> Copiar link</button><button onClick={()=>window.open(`${shareUrl(current)}?print=1`)} className="flex items-center gap-1 rounded-lg border px-3 py-2 text-xs"><Printer size={13}/> PDF</button><select value={current.status} onChange={async e=>{const p=await updateProposal(current.id,{status:e.target.value});setCurrent(p);setData({...data,proposals:data.proposals.map(x=>x.id===p.id?p:x)})}} className="rounded-lg border px-2 text-xs"><option value="borrador">Borrador</option><option value="enviada">Enviada</option><option value="aceptada">Aceptada</option><option value="rechazada">Rechazada</option></select>{current.status==="aceptada"&&onCreateInvoiceFromProposal&&<button onClick={()=>onCreateInvoiceFromProposal(current)} className="rounded-lg bg-accent px-3 text-xs text-white"><Receipt size={13}/></button>}</div></div><div className="rounded-2xl bg-slate-100 p-3 sm:p-6"><ProposalView proposal={current}/></div></div>;
+  if(view==="create"||view==="edit")return <div className="space-y-4"><button onClick={()=>{setView("list");setCurrent(null)}} className="flex items-center gap-1 text-xs text-slate-500"><ArrowLeft size={13}/> Volver</button><div className="rounded-2xl border bg-white p-5 shadow-sm"><h2 className="font-extrabold">{current?"Editar propuesta":"Nueva propuesta"}</h2>
+    <div className="mt-4 grid gap-3 sm:grid-cols-3"><select className={input} value={form.issuerCompanyId} onChange={e=>{const c=data.companies.find(x=>x.id===e.target.value);setForm(x=>({...x,issuerCompanyId:e.target.value,intro:c?.coverText||x.intro,terms:c?.defaultTerms||x.terms}))}}><option value="">Empresa que envía *</option>{data.companies.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select><input className={`${input} sm:col-span-2`} value={form.title} onChange={e=>set("title",e.target.value)} placeholder="Título de la propuesta"/></div>
+    <h3 className="mt-5 text-xs font-extrabold uppercase text-slate-500">Cliente</h3><div className="mt-2 grid gap-3 sm:grid-cols-3">{[["name","Empresa / cliente *"],["taxId","NIT"],["contactName","Contacto"],["email","Correo"],["address","Dirección"],["city","Ciudad"]].map(([k,p])=><input key={k} className={input} value={form.clientData[k]} onChange={e=>set("clientData",{...form.clientData,[k]:e.target.value})} placeholder={p}/>)}</div>
+    <div className="mt-5 rounded-xl border border-violet-200 bg-violet-50 p-4"><label className="text-xs font-bold text-violet-900">Contexto para que la IA redacte la apertura</label><textarea rows={3} className={`${input} mt-2 bg-white`} value={form.context} onChange={e=>set("context",e.target.value)} placeholder="Objetivo del cliente, problema, alcance, tono y cualquier dato que deba mencionar…"/><div className="mt-2 flex gap-2"><button disabled={busy||!form.context.trim()} onClick={async()=>{setBusy(true);try{set("intro",await writeProposalWithAi({context:form.context,language:form.language,companyName:issuer?.name,clientName:form.clientData.name,title:form.title}))}catch(e){setError(e.message)}finally{setBusy(false)}}} className="flex items-center gap-1 rounded-lg bg-violet-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-40"><Sparkles size={13}/> Redactar con IA</button><select value={form.language} onChange={e=>set("language",e.target.value)} className="rounded-lg border px-3 text-xs"><option value="es">Español</option><option value="en">English</option></select></div></div>
+    <label className="mt-4 block text-xs font-bold text-slate-600">Primera página / texto final editable</label><textarea rows={6} className={`${input} mt-1`} value={form.intro} onChange={e=>set("intro",e.target.value)}/><button disabled={busy||!form.intro.trim()} onClick={async()=>{setBusy(true);setError("");try{const t=await translateProposalToEnglish(form);setForm(x=>({...x,...t,language:"en",items:x.items.map((it,i)=>({...it,...(t.items?.[i]||{})}))}))}catch(e){setError(e.message)}finally{setBusy(false)}}} className="mt-2 flex items-center gap-1 rounded-lg border border-sky-300 px-3 py-2 text-xs font-bold text-sky-700 disabled:opacity-40"><Languages size={14}/> Traducir toda la propuesta al inglés</button>
+    <div className="mt-5 flex flex-wrap gap-2"><button onClick={()=>set("pricingType","fixed")} className={`rounded-lg px-3 py-2 text-xs font-bold ${form.pricingType==="fixed"?"bg-accent text-white":"border"}`}>Servicios cerrados</button><button onClick={()=>set("pricingType","hourly")} className={`rounded-lg px-3 py-2 text-xs font-bold ${form.pricingType==="hourly"?"bg-accent text-white":"border"}`}>Horas y meses</button><select value={form.currency} onChange={e=>set("currency",e.target.value)} className="rounded-lg border px-3 text-xs"><option>COP</option><option>USD</option><option>EUR</option></select></div>
+    <div className="mt-3 space-y-2">{form.items.map((it,i)=><ItemEditor key={i} item={it} hourly={form.pricingType==="hourly"} onChange={v=>set("items",form.items.map((x,j)=>j===i?v:x))} onRemove={()=>set("items",form.items.filter((_,j)=>j!==i))}/>)}</div><button onClick={()=>set("items",[...form.items,EMPTY_ITEM()])} className="mt-2 flex items-center gap-1 text-xs font-bold text-accent"><Plus size={13}/> Agregar servicio</button>
+    <div className="mt-5 grid gap-3 sm:grid-cols-4"><textarea rows={4} className={`${input} sm:col-span-3`} value={form.terms} onChange={e=>set("terms",e.target.value)} placeholder="Notas, alcance, exclusiones y condiciones"/><label className="text-xs font-semibold text-slate-600">Vigencia (días)<input type="number" className={`${input} mt-1`} value={form.validityDays} onChange={e=>set("validityDays",e.target.value)}/></label></div>
+    {error&&<p className="mt-2 text-sm text-quemada">{error}</p>}<button disabled={busy||!form.issuerCompanyId||!form.clientData.name.trim()||!form.items.some(x=>x.name.trim())} onClick={submit} className="mt-4 flex items-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-bold text-white disabled:opacity-40">{busy?<Loader2 size={15} className="animate-spin"/>:<FileSignature size={15}/>} {current?"Guardar cambios":"Generar propuesta"}</button>
+  </div></div>;
+  return <div className="space-y-5"><div className="flex flex-wrap justify-between gap-3"><div><h2 className="text-lg font-extrabold">Propuestas y cotizaciones</h2><p className="text-sm text-slate-600">Crea propuestas cerradas o por horas con la identidad de cada empresa.</p></div><div className="flex gap-2"><button onClick={()=>setCompanyEdit(true)} className="flex items-center gap-1 rounded-lg border px-3 py-2 text-sm"><Building2 size={15}/> Nueva empresa</button><button disabled={!data.companies.length} onClick={()=>{setCurrent(null);setForm(fresh());const c=data.companies[0];setForm(x=>({...x,issuerCompanyId:c?.id||"",intro:c?.coverText||data.defaultIntro,terms:c?.defaultTerms||""}));setView("create")}} className="flex items-center gap-1 rounded-lg bg-accent px-3 py-2 text-sm font-bold text-white disabled:opacity-40"><Plus size={15}/> Nueva propuesta</button></div></div>
+    <div><h3 className="mb-2 text-xs font-extrabold uppercase text-slate-500">Empresas emisoras</h3>{!data.companies.length?<div className="rounded-xl border-2 border-dashed p-5 text-center text-sm text-slate-500">Crea primero la empresa que enviará y firmará las propuestas.</div>:<div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{data.companies.map(c=><div key={c.id} className="flex items-center gap-3 rounded-xl border bg-white p-3">{c.logoDataUrl?<img src={c.logoDataUrl} className="h-10 w-10 object-contain"/>:<Building2 className="text-slate-400"/>}<div className="min-w-0 flex-1"><div className="truncate text-sm font-bold">{c.name}</div><div className="truncate text-xs text-slate-500">{c.email||c.legalName||"Sin datos de contacto"}</div></div><button onClick={()=>setCompanyEdit(c)}><Pencil size={14}/></button><button onClick={async()=>{if(confirm("¿Eliminar esta empresa emisora?"))setData({...data,companies:await deleteProposalCompany(c.id)})}} className="text-quemada"><Trash2 size={14}/></button></div>)}</div>}</div>
+    <div><h3 className="mb-2 text-xs font-extrabold uppercase text-slate-500">Propuestas</h3>{!data.proposals.length?<div className="rounded-xl border-2 border-dashed p-8 text-center text-sm text-slate-500">Todavía no hay propuestas.</div>:<div className="space-y-2">{data.proposals.map(p=><button key={p.id} onClick={()=>{setCurrent(p);setView("detail")}} className="flex w-full items-center justify-between rounded-xl border bg-white p-4 text-left"><div><div className="font-bold">{p.client}</div><div className="text-xs text-slate-500">{p.issuer?.name||p.branding?.agencyName||"Empresa"} · {p.pricingType==="hourly"?"Horas y meses":"Precio cerrado"} · {fmtDate(p.createdAt)}</div></div><span className={`rounded-full px-2 py-1 text-[10px] font-bold uppercase ${STATUS_STYLE[p.status]}`}>{p.status}</span></button>)}</div>}</div>
+  </div>;
 }
