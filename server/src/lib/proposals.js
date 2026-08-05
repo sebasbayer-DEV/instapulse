@@ -38,7 +38,8 @@ function sanitizeItem(x) {
     unitPrice: Math.max(0, Number(x.unitPrice) || 0), months: Math.min(60, Math.max(1, Number(x.months) || 1)),
     priceOptions: (Array.isArray(x.priceOptions) ? x.priceOptions : []).slice(0, 20).map((o) => ({
       label: String(o.label || "Opción").slice(0, 120), description: String(o.description || "").slice(0, 600),
-      priceCop: Math.max(0, Number(o.priceCop ?? o.price ?? 0) || 0),
+      quantity: Math.max(1, Number(o.quantity) || 1), unitPrice: Math.max(0, Number(o.unitPrice ?? o.priceCop ?? o.price ?? 0) || 0),
+      priceCop: Math.max(0, Number(o.priceCop ?? o.price ?? o.unitPrice ?? 0) || 0),
     })),
   };
 }

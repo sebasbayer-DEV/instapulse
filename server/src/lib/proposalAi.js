@@ -33,9 +33,26 @@ export async function importProposalReference({ fileDataUrl, fileName, mimeType 
   const client = new OpenAI({ apiKey });
   const response = await client.responses.create({
     model: "gpt-5-mini",
-    instructions: "Analyze the reference quotation and turn it into an editable commercial-proposal draft. Preserve the document's structure, service descriptions, pricing variants, units, quantities, monthly durations and terms. Monetary values must be numeric COP amounts when the source contains COP. Return valid JSON only with: title, intro, pricingType ('fixed' or 'hourly'), items (array: name, description, quantity, unit, unitPrice, months, priceOptions array of label, description, priceCop), terms. Do not invent missing prices.",
+    instructions: `Analyze the reference quotation and reproduce its commercial hierarchy faithfully as an editable draft.
+Do NOT flatten every table row into a top-level service. A document section such as "Contenido para TikTok e Instagram" is ONE item: its heading becomes item.name, its explanatory paragraph becomes item.description, and every row in the table below becomes an entry in item.priceOptions. Preserve section order and wording.
+Each priceOptions entry must contain label (the table's service/product name), description (any scope/inclusions from that row), priceCop, quantity and unitPrice. If quantity is absent, set quantity to 1. If the source only gives a price, use it as unitPrice and priceCop. Never return a known price as blank or zero.
+Only use separate top-level items for genuinely separate sections or for hourly project roles when the reference is an hours/months quotation. Preserve intro and terms as separate content.
+Return valid JSON only with: title, intro, pricingType ('fixed' or 'hourly'), items (array: name, description, quantity, unit, unitPrice, months, priceOptions array of label, description, quantity, unitPrice, priceCop), terms. Monetary values must be numeric COP amounts when the source contains COP. Do not invent missing prices.`,
     input: [{ role: "user", content: [{ type: "input_file", filename: String(fileName || "reference.pdf").slice(0,180), file_data: fileDataUrl }, { type: "input_text", text: `MIME type: ${mimeType || "unknown"}. Extract this quotation as an editable draft.` }] }],
   });
-  try { return JSON.parse(String(response.output_text || "").replace(/^```json\s*|\s*```$/g, "")); }
+  try {
+    const draft = JSON.parse(String(response.output_text || "").replace(/^```json\s*|\s*```$/g, ""));
+    draft.items = (draft.items || []).map((item) => {
+      const options = (item.priceOptions || []).map((o) => {
+        const quantity = Number(o.quantity) > 0 ? Number(o.quantity) : 1;
+        const unitPrice = Number(o.unitPrice ?? o.priceCop) || 0;
+        return { ...o, quantity, unitPrice, priceCop: Number(o.priceCop) || quantity * unitPrice };
+      });
+      const quantity = Number(item.quantity) > 0 ? Number(item.quantity) : 1;
+      const unitPrice = Number(item.unitPrice) || (options.length === 1 ? options[0].unitPrice : 0);
+      return { ...item, quantity, unitPrice, months: Number(item.months) > 0 ? Number(item.months) : 1, priceOptions: options };
+    });
+    return draft;
+  }
   catch { throw new Error("No se pudo convertir el documento en una estructura editable."); }
 }
