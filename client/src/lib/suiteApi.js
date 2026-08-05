@@ -174,6 +174,9 @@ export const writeProposalWithAi = async (payload) =>
   (await json(await apiFetch("/api/proposals/write", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }), "No se pudo generar el texto.")).text;
 export const translateProposalToEnglish = async (payload) =>
   (await json(await apiFetch("/api/proposals/translate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }), "No se pudo traducir la propuesta.")).translation;
+export const getProposalTrm = async () => json(await apiFetch("/api/proposals/trm"), "No se pudo consultar la TRM.");
+export const importProposalReference = async (payload) =>
+  (await json(await apiFetch("/api/proposals/import-reference", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }), "No se pudo importar la cotización.")).draft;
 
 // ---- Tarifas ----
 export const getRatesConfig = async () => (await json(await apiFetch("/api/rates/config"), "No se pudo cargar la configuración de tarifas.")).config;

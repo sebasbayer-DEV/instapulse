@@ -68,7 +68,7 @@ import { getCompanies as getBillingCompanies, createCompany as createBillingComp
 import { getDocuments, saveDocument, updateDocument, deleteDocument, readDocumentFile, MIME_EXT } from "./lib/billingDocs.js";
 import { getProposals, createProposal, updateProposal, acceptProposal, deleteProposal, DEFAULT_INTRO } from "./lib/proposals.js";
 import { getProposalCompanies, createProposalCompany, updateProposalCompany, deleteProposalCompany } from "./lib/proposalCompanies.js";
-import { writeProposalText, translateProposalContent } from "./lib/proposalAi.js";
+import { writeProposalText, translateProposalContent, importProposalReference } from "./lib/proposalAi.js";
 import { resolveShare } from "./lib/shareIndex.js";
 import * as rateFormula from "./config/rateFormula.js";
 
@@ -2331,6 +2331,18 @@ app.post("/api/proposals/write", requireIgAuth, async (req, res) => {
 });
 app.post("/api/proposals/translate", requireIgAuth, async (req, res) => {
   try { res.json({ ok: true, translation: await translateProposalContent(req.body || {}, OPENAI_API_KEY) }); }
+  catch (err) { sendError(res, { details: { status: 500, type: "propuestas_ia", message: err.message, hint: "" } }); }
+});
+app.get("/api/proposals/trm", requireIgAuth, async (_req, res) => {
+  try {
+    const r = await fetch("https://www.datos.gov.co/resource/mcec-87by.json?$select=valor,vigenciadesde&$order=vigenciadesde%20DESC&$limit=1", { signal: AbortSignal.timeout(12_000) });
+    if (!r.ok) throw new Error("La fuente oficial de TRM no respondió.");
+    const [row] = await r.json();
+    res.json({ ok: true, trm: Number(row?.valor), date: row?.vigenciadesde, source: "Superintendencia Financiera de Colombia" });
+  } catch (err) { sendError(res, { details: { status: 502, type: "trm", message: err.message, hint: "Puedes escribir la TRM manualmente." } }); }
+});
+app.post("/api/proposals/import-reference", requireIgAuth, async (req, res) => {
+  try { res.json({ ok: true, draft: await importProposalReference(req.body || {}, OPENAI_API_KEY) }); }
   catch (err) { sendError(res, { details: { status: 500, type: "propuestas_ia", message: err.message, hint: "" } }); }
 });
 app.post("/api/proposals", requireIgAuth, (req, res) => {

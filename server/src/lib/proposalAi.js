@@ -25,3 +25,17 @@ export async function translateProposalContent(payload, apiKey) {
   try { return JSON.parse(String(response.output_text || "").replace(/^```json\s*|\s*```$/g, "")); }
   catch { throw new Error("La IA no devolvió una traducción válida. Intenta nuevamente."); }
 }
+
+export async function importProposalReference({ fileDataUrl, fileName, mimeType }, apiKey) {
+  if (!apiKey) throw new Error("No hay OPENAI_API_KEY configurada.");
+  if (!/^data:.*;base64,/.test(fileDataUrl || "")) throw new Error("Archivo de referencia inválido.");
+  if (String(fileDataUrl).length > 14_000_000) throw new Error("El archivo debe pesar menos de 10 MB.");
+  const client = new OpenAI({ apiKey });
+  const response = await client.responses.create({
+    model: "gpt-5-mini",
+    instructions: "Analyze the reference quotation and turn it into an editable commercial-proposal draft. Preserve the document's structure, service descriptions, pricing variants, units, quantities, monthly durations and terms. Monetary values must be numeric COP amounts when the source contains COP. Return valid JSON only with: title, intro, pricingType ('fixed' or 'hourly'), items (array: name, description, quantity, unit, unitPrice, months, priceOptions array of label, description, priceCop), terms. Do not invent missing prices.",
+    input: [{ role: "user", content: [{ type: "input_file", filename: String(fileName || "reference.pdf").slice(0,180), file_data: fileDataUrl }, { type: "input_text", text: `MIME type: ${mimeType || "unknown"}. Extract this quotation as an editable draft.` }] }],
+  });
+  try { return JSON.parse(String(response.output_text || "").replace(/^```json\s*|\s*```$/g, "")); }
+  catch { throw new Error("No se pudo convertir el documento en una estructura editable."); }
+}

@@ -36,6 +36,10 @@ function sanitizeItem(x) {
     name: String(x.name || "Servicio").slice(0, 160), description: String(x.description || "").slice(0, 1000),
     quantity: Math.max(0, Number(x.quantity) || 0), unit: String(x.unit || "unidad").slice(0, 40),
     unitPrice: Math.max(0, Number(x.unitPrice) || 0), months: Math.min(60, Math.max(1, Number(x.months) || 1)),
+    priceOptions: (Array.isArray(x.priceOptions) ? x.priceOptions : []).slice(0, 20).map((o) => ({
+      label: String(o.label || "Opción").slice(0, 120), description: String(o.description || "").slice(0, 600),
+      priceCop: Math.max(0, Number(o.priceCop ?? o.price ?? 0) || 0),
+    })),
   };
 }
 
@@ -69,6 +73,10 @@ export function createProposal(igUserId, payload) {
     terms: String(payload.terms || issuer?.defaultTerms || "").slice(0,6000),
     validityDays: Math.min(365, Math.max(1, Number(payload.validityDays) || 30)),
     currency: ["COP","USD","EUR"].includes(payload.currency) ? payload.currency : "COP",
+    currencyDisplay: ["cop", "usd", "both"].includes(payload.currencyDisplay) ? payload.currencyDisplay : "cop",
+    primaryCurrency: payload.primaryCurrency === "USD" ? "USD" : "COP",
+    trm: Math.max(1, Number(payload.trm) || 1),
+    trmDate: String(payload.trmDate || "").slice(0, 40),
     packages: (Array.isArray(payload.packages) ? payload.packages : []).slice(0, 3).map(sanitizePackage),
     metricsSnapshot: payload.metricsSnapshot || null,
     status: "borrador", // borrador | enviada | aceptada | rechazada
@@ -103,6 +111,10 @@ export function updateProposal(igUserId, id, patch) {
   if (patch.pricingType === "fixed" || patch.pricingType === "hourly") p.pricingType = patch.pricingType;
   if (Array.isArray(patch.items)) p.items = patch.items.slice(0,40).map(sanitizeItem);
   if (typeof patch.terms === "string") p.terms = patch.terms.slice(0,6000);
+  if (["cop", "usd", "both"].includes(patch.currencyDisplay)) p.currencyDisplay = patch.currencyDisplay;
+  if (patch.primaryCurrency === "COP" || patch.primaryCurrency === "USD") p.primaryCurrency = patch.primaryCurrency;
+  if (Number(patch.trm) > 0) p.trm = Number(patch.trm);
+  if (typeof patch.trmDate === "string") p.trmDate = patch.trmDate.slice(0,40);
   if (patch.clientData) { p.clientData = { ...(p.clientData || {}), ...patch.clientData }; p.client = String(p.clientData.name || p.client).slice(0,160); }
 
   saveJson(igUserId, FILE, proposals);
