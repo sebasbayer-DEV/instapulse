@@ -52,8 +52,11 @@ export default function ProposalView({ proposal, onAccept }) {
   };
 
   return (
-    <DocShell branding={proposal.branding} hideWatermark={proposal.hideWatermark}>
-      <div className="flex min-h-[820px] flex-col"><DocHeader branding={proposal.branding} title={proposal.title || (en ? "Commercial proposal" : "Propuesta comercial")} subtitle={fmtDate(proposal.createdAt)} />
+    <DocShell branding={proposal.branding} hideWatermark={proposal.hideWatermark} fontFamily={proposal.issuer?.fontFamily}>
+      <div className="flex min-h-[820px] flex-col">
+      {/* Portada de la empresa emisora, si configuro una. */}
+      {proposal.issuer?.coverImageDataUrl && <img src={proposal.issuer.coverImageDataUrl} alt="" className="mb-6 h-36 w-full rounded-lg object-cover" />}
+      <DocHeader branding={proposal.branding} title={proposal.title || (en ? "Commercial proposal" : "Propuesta comercial")} subtitle={fmtDate(proposal.createdAt)} />
 
       <div className="mt-8">
         <div className="text-xs font-bold uppercase tracking-widest text-slate-500">{en ? "Prepared for" : "Preparada para"}</div>
@@ -150,6 +153,8 @@ export default function ProposalView({ proposal, onAccept }) {
         {/* Hitos de pago: van en el documento porque son parte de lo que el cliente acepta. */}
         {!!proposal.paymentPlan?.milestones?.length&&<div className="mt-5"><h3 className="text-xs font-extrabold uppercase tracking-wide" style={{color}}>{en?"Payment schedule":"Forma de pago"}</h3><table className="mt-2 w-full text-left text-[11px]"><tbody>{proposal.paymentPlan.milestones.map((m,i)=><tr key={i} className="border-t border-slate-200"><td className="p-1.5 text-slate-600">{m.label}</td><td className="p-1.5 text-right font-bold">{m.percent}%</td><td className="w-28 p-1.5 text-right font-bold">{cash(totals.total*(Number(m.percent)||0)/100)}</td></tr>)}</tbody></table></div>}
         <p className="mt-5 text-xs font-semibold text-slate-600">{en?`This proposal is valid for ${proposal.validityDays || 30} days.`:`Esta propuesta tiene una vigencia de ${proposal.validityDays || 30} días.`}{proposal.startDate?(en?` Estimated start: ${new Date(proposal.startDate).toLocaleDateString("en-US")}.`:` Inicio estimado: ${new Date(proposal.startDate).toLocaleDateString("es-CO")}.`):""}{proposal.durationMonths?(en?` Estimated duration: ${proposal.durationMonths} months.`:` Duración estimada: ${proposal.durationMonths} meses.`):""}</p></DocSection>
+      {/* Cierre de la empresa emisora, antes de la firma. */}
+      {proposal.issuer?.closingText && <p className="mt-8 whitespace-pre-line text-xs leading-relaxed text-slate-600">{proposal.issuer.closingText}</p>}
       {proposal.issuer && <div className="mt-10 border-t border-slate-200 pt-5"><div className="flex items-end justify-between gap-4"><div>{proposal.issuer.signatureDataUrl&&<img src={proposal.issuer.signatureDataUrl} alt="" className="mb-1 h-16 max-w-[190px] object-contain"/>}<div className="text-sm font-extrabold text-slate-900">{proposal.issuer.signerName || proposal.issuer.name}</div><div className="text-xs text-slate-500">{proposal.issuer.signerRole}</div></div><div className="text-right text-[10px] text-slate-500">{[proposal.issuer.legalName,proposal.issuer.taxId,proposal.issuer.email,proposal.issuer.phone,proposal.issuer.website].filter(Boolean).map((x,i)=><div key={i}>{x}</div>)}</div></div></div>}</div>}
     </DocShell>
   );
