@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Plus, Loader2, ArrowLeft, Printer, Link2, Trash2, Receipt, FileSignature, X, Building2, Pencil, Sparkles, Languages, Upload, Check, ChevronRight, ChevronDown, Search, Filter } from "lucide-react";
 import { getProposals, createProposal, updateProposal, deleteProposal, createProposalCompany, updateProposalCompany, deleteProposalCompany, writeProposalWithAi, translateProposalToEnglish, getProposalTrm, importProposalReference } from "../../lib/suiteApi.js";
 import ProposalView from "./ProposalView.jsx";
@@ -31,7 +31,7 @@ function CompanyForm({ initial, onSave, onCancel }) {
       <input className={input} value={f.taxId} onChange={e=>set("taxId",e.target.value)} placeholder="NIT / identificación fiscal"/><input className={input} value={f.email} onChange={e=>set("email",e.target.value)} placeholder="Correo"/>
     </div>
     {error&&<p className="mt-2 text-sm text-quemada">{error}</p>}
-    <div className="mt-4 flex gap-2"><button disabled={busy||!f.name.trim()} onClick={async()=>{setBusy(true);try{await onSave(f)}catch(e){setError(e.message)}finally{setBusy(false)}}} className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">{busy?"Guardando…":"Guardar empresa"}</button><button onClick={onCancel} className="rounded-lg border px-4 py-2 text-sm">Cancelar</button></div>
+    <div className="mt-4 flex gap-2"><button disabled={busy||!f.name.trim()} onClick={async()=>{setBusy(true);try{await onSave(f)}catch(e){setError(e.message)}finally{setBusy(false)}}} className="rounded-lg bg-carbon px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">{busy?"Guardando…":"Guardar empresa"}</button><button onClick={onCancel} className="rounded-lg border px-4 py-2 text-sm">Cancelar</button></div>
   </div>;
 }
 
@@ -41,23 +41,60 @@ function WizardStep({ step, current, onSelect }) {
   return <button
     onClick={() => onSelect(step.id)}
     className={`flex items-center gap-2 rounded-lg px-4 py-2.5 font-bold transition ${
-      isActive ? "ring-2 ring-accent ring-offset-2 bg-accent text-white" : isDone ? "bg-sana/20 text-sana" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+      isActive ? "bg-white text-ambar border-2 border-ambar" : isDone ? "bg-sana/20 text-sana" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
     }`}
   >
-    <span className={`text-lg font-bold ${isActive ? "text-white" : isActive ? "text-accent" : "text-slate-600"}`}>{step.id}</span>
+    <span className={`text-lg font-bold ${isActive ? "text-ambar" : ""}`}>{step.id}</span>
     <span className="text-sm">{step.label}</span>
   </button>;
 }
 
+function ServiceEditor({ item, onSave, onCancel, onAddTable }) {
+  const [f, setF] = useState(item || EMPTY_ITEM());
+  const set = (k, v) => setF(x => ({...x, [k]: v}));
+  const hasTable = f.priceOptions?.length > 0;
+
+  return <div className="rounded-lg border-2 border-ambar bg-gradient-to-br from-amber-50 to-white p-4 space-y-3">
+    <input className={input} value={f.name} onChange={e=>set("name",e.target.value)} placeholder="Nombre del servicio *" autoFocus/>
+    <textarea rows={2} className={input} value={f.description} onChange={e=>set("description",e.target.value)} placeholder="Descripción del servicio"/>
+    
+    {!hasTable && <button onClick={() => {set("priceOptions", [{label:"", description:"", quantity:1, unitPrice:""}]); onAddTable?.();}} className="flex items-center gap-1 text-sm font-bold text-ambar"><Plus size={14}/> Agregar tabla de precios</button>}
+    
+    {hasTable && <div className="bg-white border border-slate-200 rounded p-3 space-y-2">
+      <div className="text-xs font-bold text-slate-600 uppercase mb-2">Tabla de precios</div>
+      {(f.priceOptions || []).map((row, i) => (
+        <div key={i} className="flex gap-2 items-end">
+          <input className={input} value={row.label} onChange={e=>set("priceOptions", f.priceOptions.map((x,j)=>j===i?{...x,label:e.target.value}:x))} placeholder="Concepto" style={{flex:2}}/>
+          <input className={input} value={row.quantity||1} onChange={e=>set("priceOptions", f.priceOptions.map((x,j)=>j===i?{...x,quantity:Number(e.target.value)||1}:x))} type="number" placeholder="Cant" style={{flex:1}}/>
+          <input className={input} value={row.unitPrice||0} onChange={e=>set("priceOptions", f.priceOptions.map((x,j)=>j===i?{...x,unitPrice:Number(e.target.value)||0}:x))} type="number" placeholder="Valor" style={{flex:1}}/>
+          <button onClick={() => set("priceOptions", f.priceOptions.filter((_,j)=>j!==i))} className="text-quemada"><Trash2 size={16}/></button>
+        </div>
+      ))}
+      <button onClick={() => set("priceOptions", [...f.priceOptions, {label:"", description:"", quantity:1, unitPrice:""}])} className="text-xs font-bold text-ambar mt-2"><Plus size={12} className="inline mr-1"/> Agregar fila</button>
+    </div>}
+
+    <div className="flex gap-2"><button onClick={() => onSave(f)} disabled={!f.name.trim()} className="flex-1 rounded-lg bg-ambar px-3 py-2 text-sm font-bold text-white disabled:opacity-40">Guardar servicio</button><button onClick={onCancel} className="rounded-lg border px-3 py-2 text-sm">Cancelar</button></div>
+  </div>;
+}
+
 export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsumed, onCreateInvoiceFromProposal }) {
-  const [data,setData]=useState(null),[view,setView]=useState("list"),[current,setCurrent]=useState(null),[companyEdit,setCompanyEdit]=useState(null),[error,setError]=useState(""),[busy,setBusy]=useState(false),[step,setStep]=useState(1),[expandedItems,setExpandedItems]=useState(new Set());
+  const [data,setData]=useState(null),[view,setView]=useState("list"),[current,setCurrent]=useState(null),[companyEdit,setCompanyEdit]=useState(null),[error,setError]=useState(""),[busy,setBusy]=useState(false),[step,setStep]=useState(1),[expandedItems,setExpandedItems]=useState(new Set()),[creatingService,setCreatingService]=useState(false);
   const fresh=()=>({ issuerCompanyId:"", title:"Propuesta comercial", language:"es", pricingType:"fixed", currency:"COP", currencyDisplay:"both", primaryCurrency:"COP", trm:"", trmDate:"", validityDays:30, clientData:{name:"",taxId:"",contactName:"",email:"",address:"",city:""}, context:"", intro:"", terms:"", items:[EMPTY_ITEM()] });
   const [form,setForm]=useState(fresh()); const set=(k,v)=>setForm(x=>({...x,[k]:v}));
+  const step2Ref = useRef(null);
+  
   useEffect(()=>{if(isDemo)return;Promise.all([getProposals(),getProposalTrm().catch(()=>null)]).then(([d,rate])=>{setData(d);setForm(x=>({...x,trm:rate?.trm||"",trmDate:rate?.date||"",...(d.companies?.length?{issuerCompanyId:d.companies[0].id,intro:d.companies[0].coverText,terms:d.companies[0].defaultTerms}:{})}));}).catch(e=>setError(e.message));},[isDemo]);
 
   const saveCompany=async f=>{const saved=f.id?await updateProposalCompany(f.id,f):await createProposalCompany(f);const companies=f.id?data.companies.map(x=>x.id===saved.id?saved:x):[saved,...data.companies];setData({...data,companies});setCompanyEdit(null);setForm(x=>({...x,issuerCompanyId:saved.id,intro:saved.coverText,terms:saved.defaultTerms}));};
   const startEdit=p=>{setCurrent(p);setForm({ ...fresh(), ...p, clientData:p.clientData||{...fresh().clientData,name:p.client}, items:p.items?.length?p.items:[EMPTY_ITEM()] });setView("edit");setStep(1);};
   const submit=async()=>{setBusy(true);setError("");try{const payload={...form,items:form.items.filter(x=>x.name.trim()&&Number(x.unitPrice||0)>=0)};const p=current?.id?await updateProposal(current.id,payload):await createProposal(payload);setData({...data,proposals:current?.id?data.proposals.map(x=>x.id===p.id?p:x):[p,...data.proposals]});setCurrent(p);setView("detail");onPrefillConsumed?.();}catch(e){setError(e.message)}finally{setBusy(false)}};
+
+  const addService = (newService) => {
+    set("items", [...form.items, newService]);
+    setCreatingService(false);
+    setExpandedItems(new Set());
+    setTimeout(() => step2Ref.current?.scrollIntoView({ behavior: "smooth" }), 100);
+  };
 
   if(isDemo)return <div className="rounded-2xl border border-alerta/30 bg-alerta/10 p-5 text-sm">Las propuestas requieren tu cuenta real.</div>;
   if(error&&!data)return <p className="text-quemada">{error}</p>;
@@ -84,18 +121,19 @@ export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsume
             <select className={input} value={form.issuerCompanyId} onChange={e=>{const c=data.companies.find(x=>x.id===e.target.value);setForm(x=>({...x,issuerCompanyId:e.target.value,intro:c?.coverText||x.intro,terms:c?.defaultTerms||x.terms}))}}><option value="">Empresa que envía *</option>{data.companies.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select>
             <input className={input} value={form.title} onChange={e=>set("title",e.target.value)} placeholder="Título de la propuesta"/>
             <div className="grid gap-3 sm:grid-cols-2">{[["name","Empresa / cliente *"],["taxId","NIT"],["contactName","Contacto"],["email","Correo"],["address","Dirección"],["city","Ciudad"]].map(([k,p])=><input key={k} className={input} value={form.clientData[k]} onChange={e=>set("clientData",{...form.clientData,[k]:e.target.value})} placeholder={p}/>)}</div>
-            <button onClick={()=>setStep(2)} className="flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-bold text-white">Continuar <ChevronRight size={14}/></button>
+            <button onClick={()=>setStep(2)} className="flex items-center gap-2 rounded-lg bg-carbon px-4 py-2 text-sm font-bold text-white">Continuar <ChevronRight size={14}/></button>
           </div>}
 
-          {step===2&&<div className="space-y-4">
+          {step===2&&<div className="space-y-4" ref={step2Ref}>
             <h3 className="font-bold text-slate-900">Selecciona los servicios</h3>
-            <div className="flex gap-2"><div className="relative flex-1"><Search size={16} className="absolute left-3 top-3 text-slate-400"/><input type="text" className={`${input} pl-10`} placeholder="Buscar servicio..."/></div><button className="flex items-center gap-1 rounded-lg border px-3 py-2 text-sm text-slate-600"><Filter size={16}/> Todos los canales</button></div>
-            <button className="flex items-center gap-1 rounded-lg border-2 border-accent text-accent px-4 py-2 text-sm font-bold"><Plus size={16}/> Agregar servicio principal</button>
+            
+            {!creatingService ? <button onClick={() => setCreatingService(true)} className="flex items-center gap-1 rounded-lg border-2 border-ambar text-ambar px-4 py-2 text-sm font-bold hover:bg-amber-50 transition"><Plus size={16}/> Agregar servicio principal</button>
+            : <ServiceEditor item={null} onSave={addService} onCancel={() => setCreatingService(false)} onAddTable={() => {}}/>}
             
             <div className="space-y-2">{form.items.filter(x=>x.name).map((it,i)=>{const isExp=expandedItems.has(i);const qty=Number(it.quantity)||1;const price=Number(it.unitPrice)||0;return <div key={i} className="rounded-lg border border-slate-200">
               <button onClick={()=>{const s=new Set(expandedItems);if(s.has(i))s.delete(i);else s.add(i);setExpandedItems(s);}} className="w-full flex items-center justify-between p-3 hover:bg-slate-50 transition">
-                <div className="flex items-center gap-2 flex-1"><span className="text-xs font-bold bg-accent text-white px-2 py-1 rounded">{it.priceOptions?.length||qty}</span><div className="text-left"><div className="font-bold text-sm text-slate-900">{it.name}</div><div className="text-xs text-slate-500">{it.description}</div></div></div>
-                <div className="text-right"><div className="font-bold text-accent">{money(qty*price)}</div><ChevronDown size={16} className={`transition ${isExp?"rotate-180":""}`}/></div>
+                <div className="flex items-center gap-2 flex-1"><span className="text-xs font-bold bg-ambar text-white px-2 py-1 rounded">{it.priceOptions?.length||qty}</span><div className="text-left"><div className="font-bold text-sm text-slate-900">{it.name}</div><div className="text-xs text-slate-500">{it.description}</div></div></div>
+                <div className="text-right"><div className="font-bold text-ambar">{money(qty*price)}</div><ChevronDown size={16} className={`transition ${isExp?"rotate-180":""}`}/></div>
               </button>
               {isExp&&<div className="bg-slate-50 p-3 border-t space-y-2">
                 {it.priceOptions?.length>0?<div className="text-xs space-y-1">{it.priceOptions.map((p,j)=><div key={j} className="flex justify-between"><span>{p.label}</span><span className="font-bold">{money((Number(p.quantity)||1)*(Number(p.unitPrice)||0))}</span></div>)}</div>:<div className="text-xs text-slate-500">Sin detalles</div>}
@@ -103,7 +141,7 @@ export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsume
               </div>}
             </div>})}</div>
 
-            <button onClick={()=>setStep(3)} className="flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-bold text-white w-full justify-center">Continuar <ChevronRight size={14}/></button>
+            <button onClick={()=>setStep(3)} className="flex items-center gap-2 rounded-lg bg-carbon px-4 py-2 text-sm font-bold text-white w-full justify-center">Continuar <ChevronRight size={14}/></button>
           </div>}
 
           {step===3&&<div className="space-y-4">
@@ -111,7 +149,7 @@ export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsume
             <div><label className="text-xs font-bold text-slate-600">Apertura de la propuesta</label><textarea rows={4} className={`${input} mt-2`} value={form.intro} onChange={e=>set("intro",e.target.value)} placeholder="Texto inicial de la propuesta"/></div>
             <div><label className="text-xs font-bold text-slate-600">Términos y condiciones</label><textarea rows={4} className={`${input} mt-2`} value={form.terms} onChange={e=>set("terms",e.target.value)} placeholder="Vigencia, exclusiones, etc."/></div>
             <div className="grid grid-cols-2 gap-3"><div><label className="text-xs font-bold text-slate-600">Vigencia (días)</label><input type="number" className={`${input} mt-2`} value={form.validityDays} onChange={e=>set("validityDays",e.target.value)}/></div><div><label className="text-xs font-bold text-slate-600">TRM</label><input type="number" className={`${input} mt-2`} value={form.trm} onChange={e=>set("trm",e.target.value)}/></div></div>
-            <button onClick={()=>setStep(4)} className="flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-bold text-white w-full justify-center">Revisar <ChevronRight size={14}/></button>
+            <button onClick={()=>setStep(4)} className="flex items-center gap-2 rounded-lg bg-carbon px-4 py-2 text-sm font-bold text-white w-full justify-center">Revisar <ChevronRight size={14}/></button>
           </div>}
 
           {step===4&&<div className="space-y-4">
@@ -122,12 +160,12 @@ export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsume
               <div><span className="font-bold">Items:</span> {form.items.filter(x=>x.name).length}</div>
               <div><span className="font-bold">Total:</span> {money(totalItems)}</div>
             </div>
-            <button disabled={busy||!form.issuerCompanyId||!form.clientData.name.trim()||!form.items.some(x=>x.name.trim())} onClick={submit} className="flex items-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-bold text-white w-full justify-center disabled:opacity-40">{busy?<Loader2 size={15} className="animate-spin"/>:<FileSignature size={15}/>} {current?"Guardar cambios":"Generar propuesta"}</button>
+            <button disabled={busy||!form.issuerCompanyId||!form.clientData.name.trim()||!form.items.some(x=>x.name.trim())} onClick={submit} className="flex items-center gap-2 rounded-lg bg-ambar px-4 py-2.5 text-sm font-bold text-white w-full justify-center disabled:opacity-40">{busy?<Loader2 size={15} className="animate-spin"/>:<FileSignature size={15}/>} {current?"Guardar cambios":"Generar propuesta"}</button>
           </div>}
         </div>
 
         <div className="lg:col-span-1">
-          <div className="sticky top-0 rounded-2xl border border-slate-200 bg-gradient-to-br from-accent/5 to-white p-4 shadow-sm">
+          <div className="sticky top-0 rounded-2xl border border-slate-200 bg-gradient-to-br from-amber-50 to-white p-4 shadow-sm">
             <h3 className="text-xs font-bold uppercase text-slate-500 mb-4">Resumen de cotización</h3>
             {issuer?<div className="mb-4 p-3 rounded-lg bg-white border border-slate-200 flex items-start gap-2"><div className="text-lg">🏢</div><div><div className="font-bold text-sm text-slate-900">{issuer.name}</div><div className="text-xs text-slate-500">{issuer.taxId}</div></div></div>:<div className="mb-4 text-xs text-slate-400">Selecciona empresa</div>}
             
@@ -135,14 +173,13 @@ export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsume
               <div className="space-y-2 max-h-48 overflow-y-auto">
                 {form.items.filter(x=>x.name).map((it,i)=>{const qty=Number(it.quantity)||1;const price=Number(it.unitPrice)||0;const total=qty*price;return <div key={i} className="flex items-start justify-between py-2 border-b border-slate-200 last:border-0">
                   <div className="flex-1 pr-2"><div className="font-semibold text-slate-900">{it.name}</div>{it.description&&<div className="text-[10px] text-slate-500">{it.description}</div>}<div className="text-[10px] text-slate-400 mt-1">{qty} × {money(price)}</div></div>
-                  <div className="font-bold text-right whitespace-nowrap">{money(total)}</div>
+                  <div className="font-bold text-right whitespace-nowrap text-ambar">{money(total)}</div>
                 </div>;})}
               </div>
               <div className="border-t border-slate-200 pt-3 space-y-1">
                 <div className="flex justify-between font-bold"><span>Subtotal</span><span>{money(totalItems)}</span></div>
-                <div className="flex justify-between text-sm font-bold text-accent"><span>Total</span><span>{money(totalItems)}</span></div>
+                <div className="flex justify-between text-sm font-bold text-ambar"><span>Total</span><span>{money(totalItems)}</span></div>
               </div>
-              <button onClick={()=>setStep(3)} className="w-full mt-4 flex items-center justify-center gap-2 rounded-lg bg-accent text-white py-2 font-bold text-sm">Continuar a condiciones <ChevronRight size={14}/></button>
             </div>:<div className="text-center py-6 text-xs text-slate-400">Agrega servicios para ver el cálculo</div>}
           </div>
         </div>
@@ -151,7 +188,7 @@ export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsume
   </div>;
 
   return <div className="space-y-5">
-    <div className="flex flex-wrap justify-between gap-3"><div><h2 className="text-lg font-extrabold">Propuestas y cotizaciones</h2><p className="text-sm text-slate-600">Crea propuestas por pasos con la identidad de cada empresa.</p></div><div className="flex gap-2"><button onClick={()=>setCompanyEdit(true)} className="flex items-center gap-1 rounded-lg border px-3 py-2 text-sm"><Building2 size={15}/> Nueva empresa</button><button disabled={!data.companies.length} onClick={()=>{setCurrent(null);const c=data.companies[0];setForm({...fresh(),trm:form.trm,trmDate:form.trmDate,issuerCompanyId:c?.id||"",intro:c?.coverText||"",terms:c?.defaultTerms||""});setView("create");setStep(1)}} className="flex items-center gap-1 rounded-lg bg-accent px-3 py-2 text-sm font-bold text-white disabled:opacity-40"><Plus size={15}/> Nueva propuesta</button></div></div>
+    <div className="flex flex-wrap justify-between gap-3"><div><h2 className="text-lg font-extrabold">Propuestas y cotizaciones</h2><p className="text-sm text-slate-600">Crea propuestas por pasos con la identidad de cada empresa.</p></div><div className="flex gap-2"><button onClick={()=>setCompanyEdit(true)} className="flex items-center gap-1 rounded-lg border px-3 py-2 text-sm"><Building2 size={15}/> Nueva empresa</button><button disabled={!data.companies.length} onClick={()=>{setCurrent(null);const c=data.companies[0];setForm({...fresh(),trm:form.trm,trmDate:form.trmDate,issuerCompanyId:c?.id||"",intro:c?.coverText||"",terms:c?.defaultTerms||""});setView("create");setStep(1)}} className="flex items-center gap-1 rounded-lg bg-ambar px-3 py-2 text-sm font-bold text-white disabled:opacity-40"><Plus size={15}/> Nueva propuesta</button></div></div>
     <div><h3 className="mb-2 text-xs font-extrabold uppercase text-slate-500">Empresas emisoras</h3>{!data.companies.length?<div className="rounded-xl border-2 border-dashed p-5 text-center text-sm text-slate-500">Crea primero la empresa que enviará y firmará las propuestas.</div>:<div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{data.companies.map(c=><div key={c.id} className="flex items-center gap-3 rounded-xl border bg-white p-3">{c.logoDataUrl?<img src={c.logoDataUrl} className="h-10 w-10 object-contain"/>:<Building2 className="text-slate-400"/>}<div className="min-w-0 flex-1"><div className="truncate text-sm font-bold">{c.name}</div><div className="truncate text-xs text-slate-500">{c.email||c.legalName||"Sin datos de contacto"}</div></div><button onClick={()=>setCompanyEdit(c)}><Pencil size={14}/></button><button onClick={async()=>{if(confirm("¿Eliminar esta empresa emisora?"))setData({...data,companies:await deleteProposalCompany(c.id)})}} className="text-quemada"><Trash2 size={14}/></button></div>)}</div>}</div>
     <div><h3 className="mb-2 text-xs font-extrabold uppercase text-slate-500">Propuestas</h3>{!data.proposals.length?<div className="rounded-xl border-2 border-dashed p-8 text-center text-sm text-slate-500">Todavía no hay propuestas.</div>:<div className="space-y-2">{data.proposals.map(p=><button key={p.id} onClick={()=>{setCurrent(p);setView("detail")}} className="flex w-full items-center justify-between rounded-xl border bg-white p-4 text-left hover:bg-slate-50 transition"><div><div className="font-bold">{p.client}</div><div className="text-xs text-slate-500">{p.issuer?.name||p.branding?.agencyName||"Empresa"} · {p.pricingType==="hourly"?"Horas y meses":"Precio cerrado"} · {fmtDate(p.createdAt)}</div></div><span className={`rounded-full px-2 py-1 text-[10px] font-bold uppercase ${STATUS_STYLE[p.status]}`}>{p.status}</span></button>)}</div>}</div>
   </div>;
