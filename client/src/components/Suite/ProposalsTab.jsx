@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Plus, Loader2, ArrowLeft, Printer, Link2, Trash2, Receipt, FileSignature, X, Building2, Pencil, Sparkles, Languages, Upload, Check, ChevronRight, ChevronDown } from "lucide-react";
+import { Plus, Loader2, ArrowLeft, Printer, Link2, Trash2, Receipt, FileSignature, X, Building2, Pencil, Sparkles, Languages, Upload, Check, ChevronRight, ChevronDown, Search, Filter } from "lucide-react";
 import { getProposals, createProposal, updateProposal, deleteProposal, createProposalCompany, updateProposalCompany, deleteProposalCompany, writeProposalWithAi, translateProposalToEnglish, getProposalTrm, importProposalReference } from "../../lib/suiteApi.js";
 import ProposalView from "./ProposalView.jsx";
 import { appUrl } from "../../lib/basePath.js";
@@ -40,68 +40,24 @@ function WizardStep({ step, current, onSelect }) {
   const isDone = step.id < current;
   return <button
     onClick={() => onSelect(step.id)}
-    className={`flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-bold transition ${
-      isActive ? "ring-2 ring-accent bg-accent text-white" : isDone ? "bg-sana/20 text-sana" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+    className={`flex items-center gap-2 rounded-lg px-4 py-2.5 font-bold transition ${
+      isActive ? "ring-2 ring-accent ring-offset-2 bg-accent text-white" : isDone ? "bg-sana/20 text-sana" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
     }`}
   >
-    <span className="text-lg">{step.icon}</span>
-    <span>{step.id}. {step.label}</span>
+    <span className={`text-lg font-bold ${isActive ? "text-white" : isActive ? "text-accent" : "text-slate-600"}`}>{step.id}</span>
+    <span className="text-sm">{step.label}</span>
   </button>;
 }
 
-function ServiceRow({ item, index, onChange, onRemove, onToggleTable }) {
-  const hasTable = item.priceOptions?.length > 0;
-  const addRow = () => onChange({ ...item, priceOptions: [...(item.priceOptions||[]), { label:"", description:"", quantity:1, unitPrice:"" }] });
-  const itemTotal = (Number(item.quantity)||1) * (Number(item.unitPrice)||0);
-
-  return <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
-    <div className="bg-gradient-to-r from-slate-50 to-white p-4 border-b">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex-1">
-          <input className={`${input} font-bold`} value={item.name} onChange={e=>onChange({...item, name:e.target.value})} placeholder="Nombre del servicio"/>
-          <textarea rows={1} className={`${input} mt-2 resize-none`} value={item.description} onChange={e=>onChange({...item, description:e.target.value})} placeholder="Descripción breve"/>
-        </div>
-        <button onClick={onRemove} className="text-quemada mt-1"><Trash2 size={16}/></button>
-      </div>
-      {!hasTable && <div className="mt-3 grid grid-cols-3 gap-2">
-        <div><label className="text-xs font-semibold text-slate-600">Cantidad</label><input type="number" className={input} value={item.quantity||1} onChange={e=>onChange({...item, quantity:Number(e.target.value)||1})} min="1"/></div>
-        <div><label className="text-xs font-semibold text-slate-600">Valor unitario</label><input type="number" className={input} value={item.unitPrice||0} onChange={e=>onChange({...item, unitPrice:Number(e.target.value)||0})}/></div>
-        <div className="flex flex-col items-end justify-end"><span className="text-xs font-semibold text-slate-600">Subtotal</span><span className="text-lg font-bold text-accent">{money(itemTotal)}</span></div>
-      </div>}
-    </div>
-    {hasTable ? <div className="bg-slate-50 p-4 space-y-2">
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-bold uppercase text-slate-500">Tabla de precios</span>
-        <button onClick={() => addRow()} className="flex items-center gap-1 text-xs font-bold text-accent"><Plus size={14}/> Agregar</button>
-      </div>
-      <div className="space-y-2">
-        {(item.priceOptions||[]).map((row, i) => {
-          const rowTotal = (Number(row.quantity)||1) * (Number(row.unitPrice)||0);
-          return <div key={i} className="flex gap-2 items-end">
-            <input className={input} value={row.label} onChange={e=>onChange({...item, priceOptions:item.priceOptions.map((x,j)=>j===i?{...x,label:e.target.value}:x)})} placeholder="Servicio" style={{flex:2}}/>
-            <input className={input} value={row.description} onChange={e=>onChange({...item, priceOptions:item.priceOptions.map((x,j)=>j===i?{...x,description:e.target.value}:x)})} placeholder="Desc" style={{flex:2}}/>
-            <input type="number" className={input} value={row.quantity||1} onChange={e=>onChange({...item, priceOptions:item.priceOptions.map((x,j)=>j===i?{...x,quantity:Number(e.target.value)||1}:x)})} min="1" style={{flex:1}}/>
-            <input type="number" className={input} value={row.unitPrice||0} onChange={e=>onChange({...item, priceOptions:item.priceOptions.map((x,j)=>j===i?{...x,unitPrice:Number(e.target.value)||0}:x)})} style={{flex:1}}/>
-            <div className="text-right text-xs font-bold text-slate-600" style={{flex:1}}>{money(rowTotal)}</div>
-            <button onClick={() => onChange({...item, priceOptions:item.priceOptions.filter((_,j)=>j!==i)})} className="text-quemada"><X size={16}/></button>
-          </div>;
-        })}
-      </div>
-    </div> : <div className="bg-slate-50 p-3 text-center">
-      <button onClick={onToggleTable} className="text-xs font-bold text-slate-500 hover:text-accent transition"><Plus size={14} className="inline mr-1"/> Agregar tabla de precios</button>
-    </div>}
-  </div>;
-}
-
 export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsumed, onCreateInvoiceFromProposal }) {
-  const [data,setData]=useState(null),[view,setView]=useState("list"),[current,setCurrent]=useState(null),[companyEdit,setCompanyEdit]=useState(null),[error,setError]=useState(""),[busy,setBusy]=useState(false),[step,setStep]=useState(1);
+  const [data,setData]=useState(null),[view,setView]=useState("list"),[current,setCurrent]=useState(null),[companyEdit,setCompanyEdit]=useState(null),[error,setError]=useState(""),[busy,setBusy]=useState(false),[step,setStep]=useState(1),[expandedItems,setExpandedItems]=useState(new Set());
   const fresh=()=>({ issuerCompanyId:"", title:"Propuesta comercial", language:"es", pricingType:"fixed", currency:"COP", currencyDisplay:"both", primaryCurrency:"COP", trm:"", trmDate:"", validityDays:30, clientData:{name:"",taxId:"",contactName:"",email:"",address:"",city:""}, context:"", intro:"", terms:"", items:[EMPTY_ITEM()] });
   const [form,setForm]=useState(fresh()); const set=(k,v)=>setForm(x=>({...x,[k]:v}));
   useEffect(()=>{if(isDemo)return;Promise.all([getProposals(),getProposalTrm().catch(()=>null)]).then(([d,rate])=>{setData(d);setForm(x=>({...x,trm:rate?.trm||"",trmDate:rate?.date||"",...(d.companies?.length?{issuerCompanyId:d.companies[0].id,intro:d.companies[0].coverText,terms:d.companies[0].defaultTerms}:{})}));}).catch(e=>setError(e.message));},[isDemo]);
 
   const saveCompany=async f=>{const saved=f.id?await updateProposalCompany(f.id,f):await createProposalCompany(f);const companies=f.id?data.companies.map(x=>x.id===saved.id?saved:x):[saved,...data.companies];setData({...data,companies});setCompanyEdit(null);setForm(x=>({...x,issuerCompanyId:saved.id,intro:saved.coverText,terms:saved.defaultTerms}));};
   const startEdit=p=>{setCurrent(p);setForm({ ...fresh(), ...p, clientData:p.clientData||{...fresh().clientData,name:p.client}, items:p.items?.length?p.items:[EMPTY_ITEM()] });setView("edit");setStep(1);};
-  const submit=async()=>{setBusy(true);setError("");try{const payload={...form,items:form.items.filter(x=>x.name.trim()&&Number(x.unitPrice)>=0)};const p=current?.id?await updateProposal(current.id,payload):await createProposal(payload);setData({...data,proposals:current?.id?data.proposals.map(x=>x.id===p.id?p:x):[p,...data.proposals]});setCurrent(p);setView("detail");onPrefillConsumed?.();}catch(e){setError(e.message)}finally{setBusy(false)}};
+  const submit=async()=>{setBusy(true);setError("");try{const payload={...form,items:form.items.filter(x=>x.name.trim()&&Number(x.unitPrice||0)>=0)};const p=current?.id?await updateProposal(current.id,payload):await createProposal(payload);setData({...data,proposals:current?.id?data.proposals.map(x=>x.id===p.id?p:x):[p,...data.proposals]});setCurrent(p);setView("detail");onPrefillConsumed?.();}catch(e){setError(e.message)}finally{setBusy(false)}};
 
   if(isDemo)return <div className="rounded-2xl border border-alerta/30 bg-alerta/10 p-5 text-sm">Las propuestas requieren tu cuenta real.</div>;
   if(error&&!data)return <p className="text-quemada">{error}</p>;
@@ -109,23 +65,7 @@ export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsume
 
   const shareUrl=p=>appUrl(`/p/${p.id}/${p.shareToken}`);
   const issuer=data.companies?.find(x=>x.id===form.issuerCompanyId);
-  
-  const calcLineItems = () => {
-    const lines = [];
-    form.items.forEach((it, idx) => {
-      if (it.priceOptions?.length > 0) {
-        it.priceOptions.forEach(row => {
-          if (row.label) lines.push({ section: it.name, label: row.label, description: row.description, qty: row.quantity||1, price: row.unitPrice||0 });
-        });
-      } else if (it.name) {
-        lines.push({ section: it.name, label: it.name, description: it.description, qty: it.quantity||1, price: it.unitPrice||0 });
-      }
-    });
-    return lines;
-  };
-  
-  const lineItems = calcLineItems();
-  const totalItems = lineItems.reduce((sum, line) => sum + (line.qty * line.price), 0);
+  const totalItems = form.items.reduce((sum, it) => sum + ((Number(it.quantity)||1) * (Number(it.unitPrice)||0)), 0);
 
   if(companyEdit)return <CompanyForm initial={companyEdit===true?null:companyEdit} onSave={saveCompany} onCancel={()=>setCompanyEdit(null)}/>;
 
@@ -148,9 +88,21 @@ export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsume
           </div>}
 
           {step===2&&<div className="space-y-4">
-            <h3 className="font-bold text-slate-900">Servicios</h3>
-            <div className="space-y-3">{form.items.map((it,i)=><ServiceRow key={i} item={it} index={i} onChange={v=>set("items",form.items.map((x,j)=>j===i?v:x))} onRemove={()=>set("items",form.items.filter((_,j)=>j!==i))} onToggleTable={()=>set("items",form.items.map((x,j)=>j===i?{...x,priceOptions:[{label:"",description:"",quantity:1,unitPrice:""}]}:x))}/>)}</div>
-            <button onClick={()=>set("items",[...form.items,EMPTY_ITEM()])} className="flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-sm"><Plus size={14}/> Agregar servicio</button>
+            <h3 className="font-bold text-slate-900">Selecciona los servicios</h3>
+            <div className="flex gap-2"><div className="relative flex-1"><Search size={16} className="absolute left-3 top-3 text-slate-400"/><input type="text" className={`${input} pl-10`} placeholder="Buscar servicio..."/></div><button className="flex items-center gap-1 rounded-lg border px-3 py-2 text-sm text-slate-600"><Filter size={16}/> Todos los canales</button></div>
+            <button className="flex items-center gap-1 rounded-lg border-2 border-accent text-accent px-4 py-2 text-sm font-bold"><Plus size={16}/> Agregar servicio principal</button>
+            
+            <div className="space-y-2">{form.items.filter(x=>x.name).map((it,i)=>{const isExp=expandedItems.has(i);const qty=Number(it.quantity)||1;const price=Number(it.unitPrice)||0;return <div key={i} className="rounded-lg border border-slate-200">
+              <button onClick={()=>{const s=new Set(expandedItems);if(s.has(i))s.delete(i);else s.add(i);setExpandedItems(s);}} className="w-full flex items-center justify-between p-3 hover:bg-slate-50 transition">
+                <div className="flex items-center gap-2 flex-1"><span className="text-xs font-bold bg-accent text-white px-2 py-1 rounded">{it.priceOptions?.length||qty}</span><div className="text-left"><div className="font-bold text-sm text-slate-900">{it.name}</div><div className="text-xs text-slate-500">{it.description}</div></div></div>
+                <div className="text-right"><div className="font-bold text-accent">{money(qty*price)}</div><ChevronDown size={16} className={`transition ${isExp?"rotate-180":""}`}/></div>
+              </button>
+              {isExp&&<div className="bg-slate-50 p-3 border-t space-y-2">
+                {it.priceOptions?.length>0?<div className="text-xs space-y-1">{it.priceOptions.map((p,j)=><div key={j} className="flex justify-between"><span>{p.label}</span><span className="font-bold">{money((Number(p.quantity)||1)*(Number(p.unitPrice)||0))}</span></div>)}</div>:<div className="text-xs text-slate-500">Sin detalles</div>}
+                <div className="flex gap-2 pt-2"><input type="number" className={input} value={it.quantity||1} onChange={e=>set("items",form.items.map((x,j)=>j===i?{...x,quantity:Number(e.target.value)||1}:x))} placeholder="Cantidad" style={{flex:1}}/><input type="number" className={input} value={it.unitPrice||0} onChange={e=>set("items",form.items.map((x,j)=>j===i?{...x,unitPrice:Number(e.target.value)||0}:x))} placeholder="Valor" style={{flex:1}}/><button onClick={()=>set("items",form.items.filter((_,j)=>j!==i))} className="text-quemada"><Trash2 size={16}/></button></div>
+              </div>}
+            </div>})}</div>
+
             <button onClick={()=>setStep(3)} className="flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-bold text-white w-full justify-center">Continuar <ChevronRight size={14}/></button>
           </div>}
 
@@ -167,7 +119,7 @@ export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsume
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 space-y-2 text-sm">
               <div><span className="font-bold">Cliente:</span> {form.clientData.name}</div>
               <div><span className="font-bold">Empresa:</span> {issuer?.name}</div>
-              <div><span className="font-bold">Items:</span> {lineItems.length}</div>
+              <div><span className="font-bold">Items:</span> {form.items.filter(x=>x.name).length}</div>
               <div><span className="font-bold">Total:</span> {money(totalItems)}</div>
             </div>
             <button disabled={busy||!form.issuerCompanyId||!form.clientData.name.trim()||!form.items.some(x=>x.name.trim())} onClick={submit} className="flex items-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-bold text-white w-full justify-center disabled:opacity-40">{busy?<Loader2 size={15} className="animate-spin"/>:<FileSignature size={15}/>} {current?"Guardar cambios":"Generar propuesta"}</button>
@@ -176,27 +128,22 @@ export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsume
 
         <div className="lg:col-span-1">
           <div className="sticky top-0 rounded-2xl border border-slate-200 bg-gradient-to-br from-accent/5 to-white p-4 shadow-sm">
-            <h3 className="text-xs font-bold uppercase text-slate-500 mb-4">Cuenta de cobro</h3>
-            {issuer?<div className="mb-4 p-3 rounded-lg bg-white border border-slate-200"><div className="font-bold text-sm text-slate-900">{issuer.name}</div><div className="text-xs text-slate-500">{issuer.taxId}</div></div>:<div className="mb-4 text-xs text-slate-400">Selecciona empresa</div>}
+            <h3 className="text-xs font-bold uppercase text-slate-500 mb-4">Resumen de cotización</h3>
+            {issuer?<div className="mb-4 p-3 rounded-lg bg-white border border-slate-200 flex items-start gap-2"><div className="text-lg">🏢</div><div><div className="font-bold text-sm text-slate-900">{issuer.name}</div><div className="text-xs text-slate-500">{issuer.taxId}</div></div></div>:<div className="mb-4 text-xs text-slate-400">Selecciona empresa</div>}
             
-            {lineItems.length > 0 ? <div className="space-y-2 text-xs border-t border-slate-200 pt-3">
-              <div className="space-y-1 max-h-64 overflow-y-auto">
-                {lineItems.map((line, i) => (
-                  <div key={i} className="flex justify-between py-1 text-slate-700">
-                    <div className="flex-1 pr-2">
-                      <div className="font-semibold text-slate-900">{line.label}</div>
-                      {line.description && <div className="text-[10px] text-slate-500">{line.description}</div>}
-                      <div className="text-[10px] text-slate-400">{line.qty} × {money(line.price)}</div>
-                    </div>
-                    <div className="font-bold text-right whitespace-nowrap">{money(line.qty * line.price)}</div>
-                  </div>
-                ))}
+            {form.items.filter(x=>x.name).length>0?<div className="space-y-3 text-xs border-t border-slate-200 pt-3">
+              <div className="space-y-2 max-h-48 overflow-y-auto">
+                {form.items.filter(x=>x.name).map((it,i)=>{const qty=Number(it.quantity)||1;const price=Number(it.unitPrice)||0;const total=qty*price;return <div key={i} className="flex items-start justify-between py-2 border-b border-slate-200 last:border-0">
+                  <div className="flex-1 pr-2"><div className="font-semibold text-slate-900">{it.name}</div>{it.description&&<div className="text-[10px] text-slate-500">{it.description}</div>}<div className="text-[10px] text-slate-400 mt-1">{qty} × {money(price)}</div></div>
+                  <div className="font-bold text-right whitespace-nowrap">{money(total)}</div>
+                </div>;})}
               </div>
               <div className="border-t border-slate-200 pt-3 space-y-1">
-                <div className="flex justify-between text-sm font-bold"><span>Subtotal</span><span>{money(totalItems)}</span></div>
-                <div className="flex justify-between text-lg font-bold text-accent"><span>Total</span><span>{money(totalItems)}</span></div>
+                <div className="flex justify-between font-bold"><span>Subtotal</span><span>{money(totalItems)}</span></div>
+                <div className="flex justify-between text-sm font-bold text-accent"><span>Total</span><span>{money(totalItems)}</span></div>
               </div>
-            </div> : <div className="text-center py-6 text-xs text-slate-400">Agrega servicios para ver el cálculo</div>}
+              <button onClick={()=>setStep(3)} className="w-full mt-4 flex items-center justify-center gap-2 rounded-lg bg-accent text-white py-2 font-bold text-sm">Continuar a condiciones <ChevronRight size={14}/></button>
+            </div>:<div className="text-center py-6 text-xs text-slate-400">Agrega servicios para ver el cálculo</div>}
           </div>
         </div>
       </div>
