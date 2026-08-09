@@ -126,6 +126,8 @@ function MoneyInput({ value, onChange, placeholder="0" }) {
 function ServiceBlock({ item, index, count, hourly, open, onToggle, onChange, onRemove, onMove, onDuplicate, drag, dragEnabled }) {
   const [armed,setArmed]=useState(false);
   const [editing,setEditing]=useState(false);
+  // Un bloque que ya tiene precio abre mostrandolo; uno nuevo, no.
+  const [showPrice,setShowPrice]=useState(Number(item.unitPrice)>0);
   const set=(k,v)=>onChange({...item,[k]:v});
   const rows=item.priceOptions||[];
   const hasTable=rows.length>0;
@@ -212,16 +214,20 @@ function ServiceBlock({ item, index, count, hourly, open, onToggle, onChange, on
           <button onClick={onDuplicate} className="ml-auto flex items-center gap-1 text-[11px] font-bold text-slate-500 hover:text-slate-800"><Copy size={13}/> Duplicar bloque</button>
         </div>
       </div> : <div>
-        <div className="grid gap-3 sm:grid-cols-5">
+        {/* Los campos de precio no ocupan espacio hasta que se piden: un bloque
+            recien creado solo muestra los botones. */}
+        {showPrice&&<div className="mb-3 flex flex-wrap items-end gap-3">
           <label className={label}>Cantidad<div className="mt-1"><QtyStepper value={item.quantity} onChange={v=>set("quantity",v)} min={0}/></div></label>
-          <label className={label}>Valor unitario<div className="mt-1"><MoneyInput value={item.unitPrice} onChange={v=>set("unitPrice",v)}/></div></label>
+          <label className={label}>Valor unitario<div className="mt-1 w-36"><MoneyInput value={item.unitPrice} onChange={v=>set("unitPrice",v)}/></div></label>
           {hourly&&<label className={label}>Meses<div className="mt-1"><QtyStepper value={item.months} onChange={v=>set("months",v)}/></div></label>}
-          <label className="text-[11px] text-slate-400">Costo interno<div className="mt-1"><MoneyInput value={item.cost} onChange={v=>set("cost",v)}/></div></label>
-          <div className="self-end pb-1.5 text-right text-sm font-extrabold text-slate-900">{money(total)}</div>
-        </div>
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          <button onClick={()=>set("priceOptions",[EMPTY_ROW()])} className="flex items-center gap-1 rounded-lg border-2 border-ambar px-3 py-2 text-xs font-extrabold text-ambar-dark hover:bg-ambar/10"><Plus size={14}/> Agregar ítem</button>
-          <span className="text-[11px] text-slate-400">Convierte este bloque en una lista de entregables con su propio precio.</span>
+          <label className="text-[11px] text-slate-400">Costo interno<div className="mt-1 w-32"><MoneyInput value={item.cost} onChange={v=>set("cost",v)}/></div></label>
+          <span className="pb-2 text-sm font-extrabold text-slate-900">{money(total)}</span>
+          <button onClick={()=>{setShowPrice(false);set("unitPrice","");}} title="Quitar el valor de este bloque" className="pb-2 text-[11px] font-semibold text-slate-400 hover:text-quemada">Quitar</button>
+        </div>}
+        <div className="flex flex-wrap items-center gap-2">
+          {!showPrice&&<button onClick={()=>setShowPrice(true)} className="flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-[11px] font-bold text-slate-600 hover:bg-slate-50"><Plus size={13}/> Agregar valor</button>}
+          <button onClick={()=>set("priceOptions",[EMPTY_ROW()])} className="flex items-center gap-1 rounded-lg border border-ambar px-2.5 py-1.5 text-[11px] font-bold text-ambar-dark hover:bg-ambar/10"><Plus size={13}/> Agregar ítem</button>
+          <span className="text-[11px] text-slate-400">{showPrice?"O convierte el bloque en una lista de entregables.":"Un valor único para todo el bloque, o una lista de entregables."}</span>
           <button onClick={onDuplicate} className="ml-auto flex items-center gap-1 text-[11px] font-bold text-slate-500 hover:text-slate-800"><Copy size={13}/> Duplicar bloque</button>
         </div>
       </div>}
