@@ -28,9 +28,27 @@ export function itemTotal(item, pricingType) {
 export function proposalTotals(proposal) {
   const items = proposal?.items || [];
   const subtotal = items.reduce((sum, x) => sum + itemTotal(x, proposal?.pricingType), 0);
-  const discount = Math.min(subtotal, Math.max(0, Number(proposal?.discount) || 0));
+  const discountPercent = Math.min(100, Math.max(0, Number(proposal?.discountPercent) || 0));
+  const discount = subtotal * (discountPercent / 100);
   const taxRate = Math.max(0, Number(proposal?.taxRate) || 0);
   const taxable = subtotal - discount;
-  const tax = taxable * (taxRate / 100);
-  return { subtotal, discount, taxRate, tax, total: taxable + tax };
+  // "Los valores incluyen impuestos": el IVA ya esta dentro del precio, asi que
+  // se muestra desglosado pero no se vuelve a sumar.
+  const included = !!proposal?.pricesIncludeTax;
+  const tax = included ? taxable - taxable / (1 + taxRate / 100) : taxable * (taxRate / 100);
+  return { subtotal, discountPercent, discount, taxRate, tax, total: included ? taxable : taxable + tax };
+}
+
+/**
+ * Margen bruto sobre el total, a partir del costo interno que se carga en cada
+ * bloque. Devuelve null si no hay ningun costo cargado: sin costos el margen
+ * no se puede saber, y un numero inventado seria peor que no mostrar nada.
+ */
+export function proposalMargin(proposal) {
+  const items = proposal?.items || [];
+  const cost = items.reduce((sum, x) => sum + (Number(x.cost) || 0), 0);
+  if (cost <= 0) return null;
+  const { total } = proposalTotals(proposal);
+  if (total <= 0) return null;
+  return { cost, profit: total - cost, percent: Math.round(((total - cost) / total) * 100) };
 }

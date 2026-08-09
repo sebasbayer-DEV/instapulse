@@ -36,11 +36,36 @@ function sanitizeItem(x) {
     name: String(x.name || "Servicio").slice(0, 160), description: String(x.description || "").slice(0, 1000),
     quantity: Math.max(0, Number(x.quantity) || 0), unit: String(x.unit || "unidad").slice(0, 40),
     unitPrice: Math.max(0, Number(x.unitPrice) || 0), months: Math.min(60, Math.max(1, Number(x.months) || 1)),
+    // Costo interno del bloque: nunca sale en el documento, solo alimenta el
+    // margen que se muestra en el editor.
+    cost: Math.max(0, Number(x.cost) || 0),
     priceOptions: (Array.isArray(x.priceOptions) ? x.priceOptions : []).slice(0, 20).map((o) => ({
       label: String(o.label || "Opción").slice(0, 120), description: String(o.description || "").slice(0, 600),
       quantity: Math.max(1, Number(o.quantity) || 1), unitPrice: Math.max(0, Number(o.unitPrice ?? o.priceCop ?? o.price ?? 0) || 0),
       priceCop: Math.max(0, Number(o.priceCop ?? o.price ?? o.unitPrice ?? 0) || 0),
     })),
+  };
+}
+
+const PAYMENT_MODES = ["anticipado", "mitades", "mensual", "personalizado"];
+
+/** Hitos de pago: se normalizan a 1-6 filas con etiqueta y porcentaje. */
+function sanitizePaymentPlan(p) {
+  const mode = PAYMENT_MODES.includes(p?.mode) ? p.mode : "mitades";
+  const milestones = (Array.isArray(p?.milestones) ? p.milestones : []).slice(0, 6).map((m) => ({
+    label: String(m.label || "Hito").slice(0, 120),
+    percent: Math.min(100, Math.max(0, Number(m.percent) || 0)),
+  }));
+  return { mode, milestones };
+}
+
+/** Cómo se entrega el documento final (nombre, formato, extras). */
+function sanitizeDelivery(d) {
+  return {
+    docName: String(d?.docName || "").slice(0, 180),
+    format: d?.format === "docx" ? "docx" : "pdf",
+    attachBreakdown: !!d?.attachBreakdown,
+    includeCover: !!d?.includeCover,
   };
 }
 
@@ -73,10 +98,18 @@ export function createProposal(igUserId, payload) {
     items: (Array.isArray(payload.items) ? payload.items : []).slice(0, 40).map(sanitizeItem),
     terms: String(payload.terms || issuer?.defaultTerms || "").slice(0,6000),
     validityDays: Math.min(365, Math.max(1, Number(payload.validityDays) || 30)),
-    // Descuento en valor absoluto e impuesto en % — el documento los resta/suma
-    // sobre el subtotal de las secciones (ver proposalTotals en lib/money.js).
-    discount: Math.max(0, Number(payload.discount) || 0),
+    // Descuento e impuesto, ambos en % — el documento los resta/suma sobre el
+    // subtotal de las secciones (ver proposalTotals en lib/money.js).
+    discountPercent: Math.min(100, Math.max(0, Number(payload.discountPercent) || 0)),
     taxRate: Math.min(100, Math.max(0, Number(payload.taxRate) || 0)),
+    pricesIncludeTax: !!payload.pricesIncludeTax,
+    // Condiciones comerciales del paso 3.
+    docType: String(payload.docType || "Propuesta comercial").slice(0, 80),
+    startDate: String(payload.startDate || "").slice(0, 40),
+    durationMonths: Math.min(120, Math.max(0, Number(payload.durationMonths) || 0)),
+    paymentPlan: sanitizePaymentPlan(payload.paymentPlan),
+    internalNotes: String(payload.internalNotes || "").slice(0, 4000),
+    delivery: sanitizeDelivery(payload.delivery),
     currency: ["COP","USD","EUR"].includes(payload.currency) ? payload.currency : "COP",
     currencyDisplay: ["cop", "usd", "both"].includes(payload.currencyDisplay) ? payload.currencyDisplay : "cop",
     primaryCurrency: payload.primaryCurrency === "USD" ? "USD" : "COP",
@@ -117,8 +150,15 @@ export function updateProposal(igUserId, id, patch) {
   if (Array.isArray(patch.items)) p.items = patch.items.slice(0,40).map(sanitizeItem);
   if (typeof patch.terms === "string") p.terms = patch.terms.slice(0,6000);
   if (Number(patch.validityDays) > 0) p.validityDays = Math.min(365, Math.max(1, Number(patch.validityDays)));
-  if (patch.discount !== undefined) p.discount = Math.max(0, Number(patch.discount) || 0);
+  if (patch.discountPercent !== undefined) p.discountPercent = Math.min(100, Math.max(0, Number(patch.discountPercent) || 0));
   if (patch.taxRate !== undefined) p.taxRate = Math.min(100, Math.max(0, Number(patch.taxRate) || 0));
+  if (patch.pricesIncludeTax !== undefined) p.pricesIncludeTax = !!patch.pricesIncludeTax;
+  if (typeof patch.docType === "string") p.docType = patch.docType.slice(0, 80);
+  if (typeof patch.startDate === "string") p.startDate = patch.startDate.slice(0, 40);
+  if (patch.durationMonths !== undefined) p.durationMonths = Math.min(120, Math.max(0, Number(patch.durationMonths) || 0));
+  if (patch.paymentPlan) p.paymentPlan = sanitizePaymentPlan(patch.paymentPlan);
+  if (typeof patch.internalNotes === "string") p.internalNotes = patch.internalNotes.slice(0, 4000);
+  if (patch.delivery) p.delivery = sanitizeDelivery(patch.delivery);
   if (["cop", "usd", "both"].includes(patch.currencyDisplay)) p.currencyDisplay = patch.currencyDisplay;
   if (patch.primaryCurrency === "COP" || patch.primaryCurrency === "USD") p.primaryCurrency = patch.primaryCurrency;
   if (Number(patch.trm) > 0) p.trm = Number(patch.trm);
