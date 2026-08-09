@@ -6,13 +6,13 @@
 // que el documento no diga.
 import { useEffect, useRef, useState } from "react";
 import { Plus, Loader2, ArrowLeft, Printer, Link2, Trash2, Receipt, FileSignature, X, Building2, Pencil, Sparkles, Languages, Upload, ChevronRight, ChevronDown, ChevronUp, GripVertical, Eye, Check, AlertCircle, Search, Info, Calendar, CreditCard, Percent, ShieldCheck, Copy, FileText, MessageSquare, TrendingUp, Layers, DollarSign } from "lucide-react";
-import { getProposals, createProposal, updateProposal, deleteProposal, createProposalCompany, updateProposalCompany, deleteProposalCompany, writeProposalWithAi, translateProposalToEnglish, getProposalTrm, importProposalReference } from "../../lib/suiteApi.js";
+import { getProposals, createProposal, updateProposal, deleteProposal, duplicateProposal, createProposalCompany, updateProposalCompany, deleteProposalCompany, writeProposalWithAi, translateProposalToEnglish, getProposalTrm, importProposalReference } from "../../lib/suiteApi.js";
 import ProposalView from "./ProposalView.jsx";
+import ProposalsHome from "./ProposalsHome.jsx";
+import { PROPOSAL_STATUS, STATUS_ORDER } from "./proposalStatus.js";
 import { appUrl } from "../../lib/basePath.js";
 import { itemTotal, proposalTotals, proposalMargin } from "../../lib/money.js";
 
-const fmtDate = (iso) => iso ? new Date(iso).toLocaleDateString("es-CO", { day:"2-digit", month:"short", year:"numeric" }) : "-";
-const STATUS_STYLE = { borrador:"bg-slate-100 text-slate-600", enviada:"bg-sky-500/15 text-sky-600", aceptada:"bg-sana/15 text-sana", rechazada:"bg-quemada/15 text-quemada" };
 const input = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm";
 const label = "text-[11px] font-bold text-slate-600";
 const EMPTY_COMPANY = { name:"", legalName:"", taxId:"", address:"", city:"", phone:"", email:"", website:"", signerName:"", signerRole:"", color:"#202124", secondaryColor:"#64748b", logoDataUrl:null, signatureDataUrl:null, coverText:"Hola,\n\nGracias por la oportunidad de presentar esta propuesta. Hemos preparado una solución alineada con sus objetivos, con un alcance claro, entregables medibles y condiciones transparentes.\n\nEsperamos poder acompañarlos en este proyecto.", defaultTerms:"Vigencia de la cotización: 30 días. Los valores no incluyen impuestos ni costos de terceros, salvo que se indique expresamente." };
@@ -329,6 +329,11 @@ export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsume
   const [search,setSearch]=useState("");
   const [preview,setPreview]=useState(false);
   const [showNotes,setShowNotes]=useState(false);
+  const [toast,setToast]=useState("");
+  const toastRef=useRef(null);
+  // Aviso breve para acciones que no cambian de pantalla (copiar link, duplicar,
+  // archivar): sin esto el usuario no sabe si pasó algo.
+  const flash=msg=>{ clearTimeout(toastRef.current); setToast(msg); toastRef.current=setTimeout(()=>setToast(""),3500); };
 
   const fresh=()=>({ issuerCompanyId:"", title:"Propuesta comercial", docType:"Propuesta comercial", language:"es", pricingType:"fixed", currency:"COP", currencyDisplay:"cop", primaryCurrency:"COP", trm:"", trmDate:"", validityDays:30, startDate:"", durationMonths:3, discountPercent:0, taxRate:19, pricesIncludeTax:false, paymentPlan:{ mode:"mitades", milestones:PAYMENT_MODES[1].milestones }, internalNotes:"", delivery:{ docName:"", format:"pdf", attachBreakdown:false, includeCover:false }, clientData:{name:"",taxId:"",contactName:"",email:"",address:"",city:""}, context:"", intro:"", terms:"", items:withUids([]) });
   const [form,setForm]=useState(fresh());
@@ -430,8 +435,10 @@ export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsume
 
   const resetEditor=()=>{ autosaveRef.current.last=""; setSavedAt(null); setOpenUid(null); setSearch(""); setPreview(false); };
 
-  const startCreate=()=>{
-    const c=data.companies[0];
+  // La cotizacion nace dentro de una empresa: si se pidio desde la carpeta de
+  // una, esa queda elegida y su portada y condiciones vienen cargadas.
+  const startCreate=(companyId)=>{
+    const c=data.companies.find(x=>x.id===companyId)||data.companies[0];
     setCurrent(null);resetEditor();
     setForm({...fresh(),trm:form.trm,trmDate:form.trmDate,issuerCompanyId:c?.id||"",intro:c?.coverText||"",terms:c?.defaultTerms||""});
     setView("create");setStep(1);
@@ -509,7 +516,7 @@ export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsume
         <button onClick={()=>navigator.clipboard?.writeText(shareUrl(current))} className="flex items-center gap-1 rounded-lg border px-3 py-2 text-xs"><Link2 size={13}/> Copiar link</button>
         <button onClick={()=>window.open(`${shareUrl(current)}?print=1`)} className="flex items-center gap-1 rounded-lg border px-3 py-2 text-xs"><Printer size={13}/> PDF</button>
         <select value={current.status} onChange={async e=>{const p=await updateProposal(current.id,{status:e.target.value});setCurrent(p);setData({...data,proposals:data.proposals.map(x=>x.id===p.id?p:x)})}} className="rounded-lg border px-2 text-xs">
-          <option value="borrador">Borrador</option><option value="enviada">Enviada</option><option value="aceptada">Aceptada</option><option value="rechazada">Rechazada</option>
+          {STATUS_ORDER.map(s=><option key={s} value={s}>{PROPOSAL_STATUS[s].label}</option>)}
         </select>
         {current.status==="aceptada"&&onCreateInvoiceFromProposal&&<button onClick={()=>onCreateInvoiceFromProposal(current)} title="Crear cuenta de cobro" className="flex items-center gap-1 rounded-lg bg-accent px-3 py-2 text-xs font-bold text-white"><Receipt size={13}/> Cobrar</button>}
       </div>
@@ -960,41 +967,46 @@ export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsume
     </div>;
   }
 
-  // ---------- Lista ----------
-  return <div className="space-y-5">
-    <div className="flex flex-wrap justify-between gap-3">
-      <div><h2 className="text-lg font-extrabold">Propuestas y cotizaciones</h2><p className="text-sm text-slate-600">Crea propuestas cerradas o por horas con la identidad de cada empresa.</p></div>
-      <div className="flex gap-2">
-        <button onClick={()=>setCompanyEdit(true)} className="flex items-center gap-1 rounded-lg border px-3 py-2 text-sm"><Building2 size={15}/> Nueva empresa</button>
-        <button disabled={!data.companies.length} onClick={startCreate} className="flex items-center gap-1 rounded-lg bg-ambar px-3 py-2 text-sm font-extrabold text-white transition hover:brightness-95 disabled:opacity-40"><Plus size={15}/> Nueva propuesta</button>
-      </div>
-    </div>
-
-    <div>
-      <h3 className="mb-2 text-xs font-extrabold uppercase text-slate-500">Empresas emisoras</h3>
-      {!data.companies.length
-        ? <div className="rounded-xl border-2 border-dashed p-5 text-center text-sm text-slate-500">Crea primero la empresa que enviará y firmará las propuestas.</div>
-        : <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{data.companies.map(c=><div key={c.id} className="flex items-center gap-3 rounded-xl border bg-white p-3">
-            {c.logoDataUrl?<img src={c.logoDataUrl} alt="" className="h-10 w-10 object-contain"/>:<Building2 className="text-slate-400"/>}
-            <div className="min-w-0 flex-1"><div className="truncate text-sm font-bold">{c.name}</div><div className="truncate text-xs text-slate-500">{c.email||c.legalName||"Sin datos de contacto"}</div></div>
-            <button onClick={()=>setCompanyEdit(c)} title="Editar"><Pencil size={14}/></button>
-            <button onClick={async()=>{if(confirm("¿Eliminar esta empresa emisora?"))setData({...data,companies:await deleteProposalCompany(c.id)})}} title="Eliminar" className="text-quemada"><Trash2 size={14}/></button>
-          </div>)}</div>}
-    </div>
-
-    <div>
-      <h3 className="mb-2 text-xs font-extrabold uppercase text-slate-500">Propuestas</h3>
-      {!data.proposals.length
-        ? <div className="rounded-xl border-2 border-dashed p-8 text-center text-sm text-slate-500">Todavía no hay propuestas.</div>
-        : <div className="space-y-2">{data.proposals.map(p=><div key={p.id} className="flex items-center gap-2 rounded-xl border bg-white p-4 transition hover:bg-slate-50">
-            <button onClick={()=>{setCurrent(p);setView("detail")}} className="min-w-0 flex-1 text-left">
-              <div className="truncate font-bold">{p.client}</div>
-              <div className="truncate text-xs text-slate-500">{p.issuer?.name||p.branding?.agencyName||"Empresa"} · {p.pricingType==="hourly"?"Horas y meses":"Precio cerrado"} · {fmtDate(p.createdAt)}</div>
-            </button>
-            <span className="shrink-0 text-sm font-extrabold text-slate-900">{money(proposalTotals(p).total)}</span>
-            <span className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-bold uppercase ${STATUS_STYLE[p.status]}`}>{p.status}</span>
-            <button onClick={async()=>{if(confirm(`¿Eliminar la propuesta de ${p.client}?`))setData({...data,proposals:await deleteProposal(p.id)})}} title="Eliminar propuesta" className="shrink-0 rounded p-1 text-slate-400 hover:text-quemada"><Trash2 size={15}/></button>
-          </div>)}</div>}
-    </div>
-  </div>;
+  // ---------- Pantalla principal: empresas con sus cotizaciones adentro ----------
+  return <>
+    {toast&&<div className="fixed bottom-6 left-1/2 z-[120] -translate-x-1/2 rounded-xl bg-carbon px-4 py-2.5 text-sm font-semibold text-white shadow-lg">{toast}</div>}
+    <ProposalsHome
+      companies={data.companies}
+      proposals={data.proposals}
+      actions={{
+        onNewCompany:()=>setCompanyEdit(true),
+        onEditCompany:c=>setCompanyEdit(c),
+        onOpenCompany:c=>setCompanyEdit(c),
+        onDeleteCompany:async c=>{
+          const suyas=data.proposals.filter(p=>p.issuerCompanyId===c.id).length;
+          const aviso=suyas?`"${c.name}" tiene ${suyas} ${suyas===1?"cotización":"cotizaciones"}. Si la eliminas, esas cotizaciones quedan sin empresa emisora.\n\n¿Eliminar de todos modos?`:`¿Eliminar la empresa "${c.name}"?`;
+          if(confirm(aviso))setData({...data,companies:await deleteProposalCompany(c.id)});
+        },
+        onNewProposal:c=>startCreate(c?.id),
+        onOpenProposal:p=>{setCurrent(p);setView("detail")},
+        onEditProposal:startEdit,
+        onDuplicate:async p=>{
+          try{ setData({...data,proposals:await duplicateProposal(p.id)}); flash(`Copia de "${p.title||"la cotización"}" creada como borrador.`); }
+          catch(e){ setError(e.message) }
+        },
+        onShareLink:async p=>{
+          try{ await navigator.clipboard?.writeText(shareUrl(p)); flash("Link copiado. Cualquiera con el link puede ver la cotización."); }
+          catch{ flash("No se pudo copiar. El link es: "+shareUrl(p)) }
+        },
+        onSendPdf:p=>{ window.open(`${shareUrl(p)}?print=1`); flash("Se abrió el documento para guardar o imprimir el PDF."); },
+        onPrint:p=>window.open(`${shareUrl(p)}?print=1`),
+        onArchive:async p=>{
+          const upd=await updateProposal(p.id,{archived:!p.archived});
+          setData({...data,proposals:data.proposals.map(x=>x.id===upd.id?upd:x)});
+          flash(upd.archived?"Cotización archivada.":"Cotización desarchivada.");
+        },
+        onDelete:async p=>{
+          if(confirm(`¿Eliminar la cotización "${p.title||p.client}"?\n\nEsta acción no se puede deshacer y el link público deja de funcionar.`)){
+            setData({...data,proposals:await deleteProposal(p.id)});
+            flash("Cotización eliminada.");
+          }
+        },
+      }}
+    />
+  </>;
 }

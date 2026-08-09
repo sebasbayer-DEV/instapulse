@@ -66,7 +66,7 @@ import {
 import { getCompanies, createCompany, updateCompany, deleteCompany } from "./lib/companies.js";
 import { getCompanies as getBillingCompanies, createCompany as createBillingCompany, updateCompany as updateBillingCompany, deleteCompany as deleteBillingCompany, getCompanyById as getBillingCompanyById } from "./lib/billingCompanies.js";
 import { getDocuments, saveDocument, updateDocument, deleteDocument, readDocumentFile, MIME_EXT } from "./lib/billingDocs.js";
-import { getProposals, createProposal, updateProposal, acceptProposal, deleteProposal, DEFAULT_INTRO } from "./lib/proposals.js";
+import { getProposals, createProposal, updateProposal, acceptProposal, deleteProposal, duplicateProposal, markProposalViewed, publicProposal, DEFAULT_INTRO } from "./lib/proposals.js";
 import { getProposalCompanies, createProposalCompany, updateProposalCompany, deleteProposalCompany } from "./lib/proposalCompanies.js";
 import { writeProposalText, translateProposalContent, importProposalReference } from "./lib/proposalAi.js";
 import { resolveShare } from "./lib/shareIndex.js";
@@ -2355,6 +2355,11 @@ app.patch("/api/proposals/:id", requireIgAuth, (req, res) => {
   if (!proposal) return sendError(res, { details: { status: 404, type: "propuestas", message: "Propuesta no encontrada.", hint: "" } });
   res.json({ ok: true, proposal });
 });
+app.post("/api/proposals/:id/duplicate", requireIgAuth, (req, res) => {
+  const proposal = duplicateProposal(req.ig.igUserId, req.params.id);
+  if (!proposal) return sendError(res, { details: { status: 404, type: "propuestas", message: "Propuesta no encontrada.", hint: "" } });
+  res.json({ ok: true, proposal, proposals: getProposals(req.ig.igUserId) });
+});
 app.delete("/api/proposals/:id", requireIgAuth, (req, res) => {
   res.json({ ok: true, proposals: deleteProposal(req.ig.igUserId, req.params.id) });
 });
@@ -2391,6 +2396,13 @@ app.get("/api/share/:token", (req, res) => {
   const found = loadSharedDoc(req.params.token);
   if (!found?.doc) {
     return sendError(res, { details: { status: 404, type: "share", message: "Este enlace no existe o fue eliminado.", hint: "" } });
+  }
+  // Al abrirse el link queda registrada la primera apertura y la cotizacion
+  // pasa a "vista"; ademas se recorta lo que el cliente no debe ver (notas
+  // internas y costos), que hasta ahora viajaban enteras en la respuesta.
+  if (found.type === "proposal") {
+    markProposalViewed(found.entry.igUserId, found.entry.id);
+    return res.json({ ok: true, type: found.type, doc: publicProposal(found.doc) });
   }
   res.json({ ok: true, type: found.type, doc: found.doc });
 });

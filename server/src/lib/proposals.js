@@ -47,6 +47,14 @@ function sanitizeItem(x) {
   };
 }
 
+/**
+ * Estados de una cotizacion. "aceptada" conserva ese nombre interno aunque la
+ * interfaz la llame "Aprobada": es el valor que ya escribieron las propuestas
+ * existentes y el que graba la aceptacion desde el link publico. Renombrarlo
+ * romperia ambos sin ganar nada.
+ */
+export const PROPOSAL_STATUSES = ["borrador", "revision", "enviada", "vista", "aceptada", "rechazada", "vencida"];
+
 const PAYMENT_MODES = ["anticipado", "mitades", "mensual", "personalizado"];
 
 /** Hitos de pago: se normalizan a 1-6 filas con etiqueta y porcentaje. */
@@ -117,15 +125,19 @@ export function createProposal(igUserId, payload) {
     trmDate: String(payload.trmDate || "").slice(0, 40),
     packages: (Array.isArray(payload.packages) ? payload.packages : []).slice(0, 3).map(sanitizePackage),
     metricsSnapshot: payload.metricsSnapshot || null,
-    status: "borrador", // borrador | enviada | aceptada | rechazada
+    status: "borrador", // ver PROPOSAL_STATUSES
+    archived: false,
     acceptedPackage: null, // nombre del paquete elegido al aceptar
     acceptedAt: null,
+    sentAt: null,
+    viewedAt: null,
     issuerCompanyId: issuer?.id || null,
     issuer: issuer ? { ...issuer } : null,
     branding: issuer ? { color: issuer.color, agencyName: issuer.name, logoDataUrl: issuer.logoDataUrl } : { color: branding.color, agencyName: branding.agencyName, logoDataUrl: branding.logoDataUrl },
     hideWatermark: !!branding.hideWatermark,
     shareToken,
     createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
   };
 
   proposals.unshift(proposal);
@@ -140,7 +152,8 @@ export function updateProposal(igUserId, id, patch) {
   if (i === -1) return null;
   const p = proposals[i];
 
-  if (["borrador", "enviada", "aceptada", "rechazada"].includes(patch.status)) p.status = patch.status;
+  if (PROPOSAL_STATUSES.includes(patch.status)) p.status = patch.status;
+  if (patch.archived !== undefined) p.archived = !!patch.archived;
   if (typeof patch.client === "string") p.client = patch.client.slice(0, 160);
   if (typeof patch.intro === "string") p.intro = patch.intro.slice(0, 1500);
   if (Array.isArray(patch.packages)) p.packages = patch.packages.slice(0, 3).map(sanitizePackage);
@@ -164,9 +177,68 @@ export function updateProposal(igUserId, id, patch) {
   if (Number(patch.trm) > 0) p.trm = Number(patch.trm);
   if (typeof patch.trmDate === "string") p.trmDate = patch.trmDate.slice(0,40);
   if (patch.clientData) { p.clientData = { ...(p.clientData || {}), ...patch.clientData }; p.client = String(p.clientData.name || p.client).slice(0,160); }
+  // Cambiar de empresa emisora despues de crear la cotizacion: la identidad
+  // viaja embebida en la propuesta, asi que hay que reescribir issuer y branding.
+  if (typeof patch.issuerCompanyId === "string" && patch.issuerCompanyId !== p.issuerCompanyId) {
+    const issuer = getProposalCompanies(igUserId).find((x) => x.id === patch.issuerCompanyId);
+    if (issuer) {
+      p.issuerCompanyId = issuer.id;
+      p.issuer = { ...issuer };
+      p.branding = { color: issuer.color, agencyName: issuer.name, logoDataUrl: issuer.logoDataUrl };
+    }
+  }
 
+  p.updatedAt = new Date().toISOString();
   saveJson(igUserId, FILE, proposals);
   return p;
+}
+
+/**
+ * Copia independiente de una cotizacion. Conserva empresa emisora, servicios,
+ * condiciones e identidad; estrena token propio y vuelve a borrador. El
+ * original no se toca: la copia se arma sobre un objeto nuevo, nunca sobre la
+ * referencia guardada.
+ */
+export function duplicateProposal(igUserId, id) {
+  const proposals = getProposals(igUserId);
+  const source = proposals.find((p) => p.id === id);
+  if (!source) return null;
+
+  const shareToken = newShareToken();
+  const now = new Date().toISOString();
+  const copy = {
+    ...structuredClone(source),
+    id: randomUUID(),
+    title: `${source.title || "Propuesta"} (copia)`.slice(0, 180),
+    status: "borrador",
+    archived: false,
+    acceptedPackage: null,
+    acceptedAt: null,
+    sentAt: null,
+    viewedAt: null,
+    shareToken,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  proposals.unshift(copy);
+  saveJson(igUserId, FILE, proposals);
+  registerShare(shareToken, { type: "proposal", igUserId, id: copy.id });
+  return copy;
+}
+
+/**
+ * Version de la propuesta que puede ver el cliente por el link publico. Sin
+ * esto se filtraban las notas internas y el costo de cada bloque —- justamente
+ * lo que no debe ver quien recibe la cotizacion.
+ */
+export function publicProposal(p) {
+  if (!p) return p;
+  const { internalNotes, ...rest } = p;
+  return {
+    ...rest,
+    items: (p.items || []).map(({ cost, ...item }) => item),
+  };
 }
 
 /** Aceptacion desde el link publico: cambia estado y registra el paquete elegido. */
@@ -179,6 +251,21 @@ export function acceptProposal(igUserId, id, packageName) {
   p.status = "aceptada";
   p.acceptedPackage = packageName && p.packages.some((x) => x.name === packageName) ? packageName : p.packages[0]?.name || null;
   p.acceptedAt = new Date().toISOString();
+  p.updatedAt = p.acceptedAt;
+  saveJson(igUserId, FILE, proposals);
+  return p;
+}
+
+/** El cliente abrio el link: se registra la primera vez y pasa a "vista". */
+export function markProposalViewed(igUserId, id) {
+  const proposals = getProposals(igUserId);
+  const p = proposals.find((x) => x.id === id);
+  if (!p) return null;
+  if (p.viewedAt) return p; // solo interesa la primera apertura
+  p.viewedAt = new Date().toISOString();
+  // Una cotizacion ya cerrada no vuelve atras por que la abran de nuevo.
+  if (p.status === "enviada") p.status = "vista";
+  p.updatedAt = p.viewedAt;
   saveJson(igUserId, FILE, proposals);
   return p;
 }
