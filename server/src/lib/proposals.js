@@ -134,6 +134,14 @@ export function createProposal(igUserId, payload) {
     acceptedAt: null,
     sentAt: null,
     viewedAt: null,
+    // Vigencia del link publico. La expiracion por defecto sale de la empresa.
+    link: {
+      enabled: issuer?.sendConfig?.allowLink !== false,
+      expiresAt: Number(issuer?.sendConfig?.defaultExpiryDays) > 0
+        ? new Date(Date.now() + Number(issuer.sendConfig.defaultExpiryDays) * 86400000).toISOString()
+        : null,
+    },
+    history: [],
     issuerCompanyId: issuer?.id || null,
     issuer: issuer ? { ...issuer } : null,
     branding: issuer ? { color: issuer.color, agencyName: issuer.name, logoDataUrl: issuer.logoDataUrl } : { color: branding.color, agencyName: branding.agencyName, logoDataUrl: branding.logoDataUrl },
@@ -145,7 +153,7 @@ export function createProposal(igUserId, payload) {
 
   proposals.unshift(proposal);
   saveJson(igUserId, FILE, proposals);
-  registerShare(shareToken, { type: "proposal", igUserId, id: proposal.id });
+  registerShare(shareToken, { type: "proposal", igUserId, id: proposal.id, expiresAt: proposal.link.expiresAt, revoked: !proposal.link.enabled });
   return proposal;
 }
 
@@ -220,13 +228,14 @@ export function duplicateProposal(igUserId, id) {
     sentAt: null,
     viewedAt: null,
     shareToken,
+    history: [],
     createdAt: now,
     updatedAt: now,
   };
 
   proposals.unshift(copy);
   saveJson(igUserId, FILE, proposals);
-  registerShare(shareToken, { type: "proposal", igUserId, id: copy.id });
+  registerShare(shareToken, { type: "proposal", igUserId, id: copy.id, expiresAt: copy.link?.expiresAt || null, revoked: copy.link?.enabled === false });
   return copy;
 }
 
@@ -259,6 +268,55 @@ export function acceptProposal(igUserId, id, packageName) {
   return p;
 }
 
+/** Queda registrado el envio y la cotizacion pasa a "enviada". */
+export function markProposalSent(igUserId, id, to) {
+  const proposals = getProposals(igUserId);
+  const p = proposals.find((x) => x.id === id);
+  if (!p) return null;
+  p.sentAt = new Date().toISOString();
+  p.updatedAt = p.sentAt;
+  // Una propuesta ya aprobada o rechazada no vuelve a "enviada" por reenviarla.
+  if (["borrador", "revision", "enviada", "vista"].includes(p.status)) p.status = "enviada";
+  p.history = [...(p.history || []), { at: p.sentAt, type: "enviada", detail: String(to || "").slice(0, 300) }].slice(-50);
+  saveJson(igUserId, FILE, proposals);
+  return p;
+}
+
+/** Deja constancia de una accion sobre la cotizacion (link, apertura, envio). */
+export function addProposalEvent(igUserId, id, type, detail = "") {
+  const proposals = getProposals(igUserId);
+  const p = proposals.find((x) => x.id === id);
+  if (!p) return null;
+  p.history = [...(p.history || []), { at: new Date().toISOString(), type, detail: String(detail).slice(0, 300) }].slice(-50);
+  saveJson(igUserId, FILE, proposals);
+  return p;
+}
+
+/**
+ * Enciende, apaga o renueva el link publico. Rotar el token invalida el
+ * anterior: quien lo tenga deja de entrar, que es el punto de revocarlo.
+ */
+export function setProposalLink(igUserId, id, { enabled, expiresAt, rotate } = {}) {
+  const proposals = getProposals(igUserId);
+  const p = proposals.find((x) => x.id === id);
+  if (!p) return null;
+
+  if (rotate) {
+    if (p.shareToken) removeShare(p.shareToken);
+    p.shareToken = newShareToken();
+  }
+  const link = { ...(p.link || { enabled: true, expiresAt: null }) };
+  if (enabled !== undefined) link.enabled = !!enabled;
+  if (expiresAt !== undefined) link.expiresAt = expiresAt || null;
+  p.link = link;
+
+  registerShare(p.shareToken, { type: "proposal", igUserId, id: p.id, expiresAt: link.expiresAt, revoked: !link.enabled });
+  p.updatedAt = new Date().toISOString();
+  p.history = [...(p.history || []), { at: p.updatedAt, type: rotate ? "link_rotado" : link.enabled ? "link_activado" : "link_desactivado", detail: link.expiresAt ? `expira ${link.expiresAt}` : "" }].slice(-50);
+  saveJson(igUserId, FILE, proposals);
+  return p;
+}
+
 /** El cliente abrio el link: se registra la primera vez y pasa a "vista". */
 export function markProposalViewed(igUserId, id) {
   const proposals = getProposals(igUserId);
@@ -266,9 +324,12 @@ export function markProposalViewed(igUserId, id) {
   if (!p) return null;
   if (p.viewedAt) return p; // solo interesa la primera apertura
   p.viewedAt = new Date().toISOString();
-  // Una cotizacion ya cerrada no vuelve atras por que la abran de nuevo.
-  if (p.status === "enviada") p.status = "vista";
+  // Vale para cualquier cotizacion todavia abierta, no solo las enviadas desde
+  // aca: el link tambien se comparte a mano, y si el cliente ya la abrio, se
+  // abrio. Una cotizacion cerrada (aprobada, rechazada, vencida) no vuelve atras.
+  if (["borrador", "revision", "enviada"].includes(p.status)) p.status = "vista";
   p.updatedAt = p.viewedAt;
+  p.history = [...(p.history || []), { at: p.viewedAt, type: "vista", detail: "el cliente abrió el enlace" }].slice(-50);
   saveJson(igUserId, FILE, proposals);
   return p;
 }

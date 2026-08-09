@@ -66,7 +66,7 @@ import {
 import { getCompanies, createCompany, updateCompany, deleteCompany } from "./lib/companies.js";
 import { getCompanies as getBillingCompanies, createCompany as createBillingCompany, updateCompany as updateBillingCompany, deleteCompany as deleteBillingCompany, getCompanyById as getBillingCompanyById } from "./lib/billingCompanies.js";
 import { getDocuments, saveDocument, updateDocument, deleteDocument, readDocumentFile, MIME_EXT } from "./lib/billingDocs.js";
-import { getProposals, createProposal, updateProposal, acceptProposal, deleteProposal, duplicateProposal, markProposalViewed, publicProposal, DEFAULT_INTRO } from "./lib/proposals.js";
+import { getProposals, createProposal, updateProposal, acceptProposal, deleteProposal, duplicateProposal, markProposalViewed, markProposalSent, setProposalLink, publicProposal, DEFAULT_INTRO } from "./lib/proposals.js";
 import { getProposalCompanies, createProposalCompany, updateProposalCompany, deleteProposalCompany } from "./lib/proposalCompanies.js";
 import { getProposalServices, createProposalService, updateProposalService, duplicateProposalService, deleteProposalService, deleteServicesOfCompany } from "./lib/proposalServices.js";
 import { writeProposalText, translateProposalContent, importProposalReference } from "./lib/proposalAi.js";
@@ -2382,6 +2382,32 @@ app.patch("/api/proposals/:id", requireIgAuth, (req, res) => {
   if (!proposal) return sendError(res, { details: { status: 404, type: "propuestas", message: "Propuesta no encontrada.", hint: "" } });
   res.json({ ok: true, proposal });
 });
+// Vigencia del link publico: encender, apagar, poner fecha o rotar el token.
+app.post("/api/proposals/:id/link", requireIgAuth, (req, res) => {
+  const proposal = setProposalLink(req.ig.igUserId, req.params.id, req.body || {});
+  if (!proposal) return sendError(res, { details: { status: 404, type: "propuestas", message: "Propuesta no encontrada.", hint: "" } });
+  res.json({ ok: true, proposal });
+});
+
+// Envio por correo. Igual que en cobros, el PDF se genera en el navegador (que
+// es donde vive el render) y el server solo lo adjunta.
+app.post("/api/proposals/:id/send", requireIgAuth, async (req, res) => {
+  try {
+    const { to, cc, subject, message, pdfBase64, fileName, includeLink, requestReadReceipt } = req.body || {};
+    if (!to) return sendError(res, { details: { status: 400, type: "propuestas", message: "Falta el destinatario.", hint: "" } });
+
+    const attachments = pdfBase64 ? [{ filename: fileName || "propuesta.pdf", contentBase64: pdfBase64 }] : [];
+    await sendMail(req.ig.igUserId, { to, cc, subject, text: message, attachments, requestReadReceipt: !!requestReadReceipt });
+
+    const proposal = markProposalSent(req.ig.igUserId, req.params.id, [to, cc].filter(Boolean).join(", "));
+    if (!proposal) return sendError(res, { details: { status: 404, type: "propuestas", message: "Propuesta no encontrada.", hint: "" } });
+    console.log(`\n[/api/proposals] "${proposal.title}" enviada por correo a ${to}${includeLink ? " (con enlace)" : ""}.`);
+    res.json({ ok: true, proposal });
+  } catch (err) {
+    sendError(res, { details: { status: 500, type: "propuestas", message: err.message, hint: "Revisá la configuración de correo en Cobros." } });
+  }
+});
+
 app.post("/api/proposals/:id/duplicate", requireIgAuth, (req, res) => {
   const proposal = duplicateProposal(req.ig.igUserId, req.params.id);
   if (!proposal) return sendError(res, { details: { status: 404, type: "propuestas", message: "Propuesta no encontrada.", hint: "" } });

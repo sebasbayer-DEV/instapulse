@@ -74,14 +74,15 @@ function requireConfig(igUserId) {
  * Manda un correo. `to` acepta una o varias direcciones separadas por coma.
  * attachments: [{ filename, contentBase64 }].
  */
-export async function sendMail(igUserId, { to, subject, text, attachments = [] }) {
+export async function sendMail(igUserId, { to, cc, replyTo, subject, text, attachments = [], requestReadReceipt = false }) {
   const cfg = requireConfig(igUserId);
 
-  const recipients = String(to || "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  const invalid = recipients.filter((r) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(r));
+  const split = (v) => String(v || "").split(",").map((s) => s.trim()).filter(Boolean);
+  const isEmail = (r) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(r);
+
+  const recipients = split(to);
+  const copies = split(cc);
+  const invalid = [...recipients, ...copies].filter((r) => !isEmail(r));
   if (!recipients.length || invalid.length) {
     const err = new Error(
       invalid.length ? `Este correo no es válido: ${invalid.join(", ")}.` : "Falta el correo del destinatario."
@@ -90,6 +91,7 @@ export async function sendMail(igUserId, { to, subject, text, attachments = [] }
     throw err;
   }
   const dest = recipients.join(", ");
+  const destCc = copies.join(", ");
 
   const parsed = attachments.map((a) => ({
     filename: String(a.filename || "adjunto.pdf").slice(0, 200),
@@ -108,6 +110,7 @@ export async function sendMail(igUserId, { to, subject, text, attachments = [] }
     try {
       return await sendViaZohoApi(cfg, {
         to: dest,
+        cc: destCc || undefined,
         subject: String(subject || "").slice(0, 300),
         text: String(text || ""),
         attachments: parsed,
@@ -124,9 +127,14 @@ export async function sendMail(igUserId, { to, subject, text, attachments = [] }
   const mail = {
     from: cfg.fromName ? `"${cfg.fromName}" <${cfg.from}>` : cfg.from,
     to: dest,
+    ...(destCc ? { cc: destCc } : {}),
+    ...(replyTo && isEmail(replyTo) ? { replyTo } : {}),
     subject: String(subject || "").slice(0, 300),
     text: String(text || ""),
     attachments: parsed,
+    // Acuse de lectura: es una PETICION al cliente de correo del destinatario.
+    // Muchos no la responden nunca, por eso la interfaz lo advierte.
+    ...(requestReadReceipt ? { headers: { "Disposition-Notification-To": cfg.from, "Return-Receipt-To": cfg.from } } : {}),
   };
   try {
     const info = await transportFor(cfg).sendMail(mail);

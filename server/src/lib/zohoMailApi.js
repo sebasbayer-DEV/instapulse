@@ -126,7 +126,7 @@ async function uploadAttachment(accountId, token, { filename, content }) {
  * Manda un correo por la API de Zoho. attachments: [{ filename, content: Buffer }].
  * Devuelve { messageId, accepted } con la misma forma que el camino SMTP.
  */
-export async function sendViaZohoApi(cfg, { to, subject, text, attachments = [] }) {
+export async function sendViaZohoApi(cfg, { to, cc, subject, text, attachments = [] }) {
   const token = await getAccessToken(cfg);
   const accountId = await getAccountId(cfg, token);
 
@@ -148,6 +148,7 @@ export async function sendViaZohoApi(cfg, { to, subject, text, attachments = [] 
     body: JSON.stringify({
       fromAddress: cfg.from,
       toAddress: to,
+      ...(cc ? { ccAddress: cc } : {}),
       subject,
       content: text,
       mailFormat: "plaintext",

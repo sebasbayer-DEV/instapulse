@@ -166,6 +166,10 @@ export const deleteProposal = async (id) =>
   (await json(await apiFetch(`/api/proposals/${id}`, { method: "DELETE" }), "No se pudo eliminar.")).proposals;
 export const duplicateProposal = async (id) =>
   (await json(await apiFetch(`/api/proposals/${id}/duplicate`, { method: "POST" }), "No se pudo duplicar la cotización.")).proposals;
+export const setProposalLink = async (id, patch) =>
+  (await json(await apiFetch(`/api/proposals/${id}/link`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) }), "No se pudo actualizar el enlace.")).proposal;
+export const sendProposalEmail = async (id, payload) =>
+  (await json(await apiFetch(`/api/proposals/${id}/send`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }), "No se pudo enviar la propuesta.")).proposal;
 export const createProposalCompany = async (payload) =>
   (await json(await apiFetch("/api/proposal-companies", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }), "No se pudo crear la empresa.")).company;
 export const updateProposalCompany = async (id, patch) =>

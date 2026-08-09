@@ -12,6 +12,10 @@ import ProposalsHome from "./ProposalsHome.jsx";
 import CompanyEditor from "./CompanyEditor.jsx";
 import CompanyDetail from "./CompanyDetail.jsx";
 import CatalogPicker from "./CatalogPicker.jsx";
+import ShareLinkModal from "./ShareLinkModal.jsx";
+import SendProposalModal from "./SendProposalModal.jsx";
+import { setProposalLink, sendProposalEmail, getEmailConfig } from "../../lib/suiteApi.js";
+import { buildInvoicePdfBase64 } from "../../lib/billingPdf.js";
 import { PROPOSAL_STATUS, STATUS_ORDER } from "./proposalStatus.js";
 import { appUrl } from "../../lib/basePath.js";
 import { itemTotal, proposalTotals, proposalMargin } from "../../lib/money.js";
@@ -326,7 +330,11 @@ export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsume
   const [aiBusy,setAiBusy]=useState(false);
   const [companyId,setCompanyId]=useState(null);
   const [picker,setPicker]=useState(false);
+  const [linkFor,setLinkFor]=useState(null);
+  const [sendFor,setSendFor]=useState(null);
+  const [emailConfig,setEmailConfig]=useState(null);
   const toastRef=useRef(null);
+  const hiddenDocRef=useRef(null);
   // Aviso breve para acciones que no cambian de pantalla (copiar link, duplicar,
   // archivar): sin esto el usuario no sabe si pasó algo.
   const flash=msg=>{ clearTimeout(toastRef.current); setToast(msg); toastRef.current=setTimeout(()=>setToast(""),3500); };
@@ -359,8 +367,8 @@ export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsume
 
   useEffect(()=>{
     if(isDemo)return;
-    Promise.all([getProposals(),getProposalTrm().catch(()=>null),getProposalServices().catch(()=>[])])
-      .then(([d,rate,svcs])=>{setData(d);setServices(svcs||[]);setForm(x=>({...x,trm:rate?.trm||"",trmDate:rate?.date||"",...(d.companies?.length?{issuerCompanyId:d.companies[0].id,intro:d.companies[0].coverText,terms:d.companies[0].defaultTerms}:{})}));})
+    Promise.all([getProposals(),getProposalTrm().catch(()=>null),getProposalServices().catch(()=>[]),getEmailConfig().catch(()=>null)])
+      .then(([d,rate,svcs,mail])=>{setData(d);setServices(svcs||[]);setEmailConfig(mail);setForm(x=>({...x,trm:rate?.trm||"",trmDate:rate?.date||"",...(d.companies?.length?{issuerCompanyId:d.companies[0].id,intro:d.companies[0].coverText,terms:d.companies[0].defaultTerms}:{})}));})
       .catch(e=>setError(e.message));
   },[isDemo]);
 
@@ -1005,11 +1013,8 @@ export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsume
       try{ const proposals=await duplicateProposal(p.id); setData(d=>({...d,proposals})); flash(`Copia de "${p.title||"la cotización"}" creada como borrador.`); }
       catch(e){ setError(e.message) }
     },
-    onShareLink:async p=>{
-      try{ await navigator.clipboard?.writeText(shareUrl(p)); flash("Link copiado. Cualquiera con el link puede ver la cotización."); }
-      catch{ flash("No se pudo copiar. El link es: "+shareUrl(p)) }
-    },
-    onSendPdf:p=>{ window.open(`${shareUrl(p)}?print=1`); flash("Se abrió el documento para guardar o imprimir el PDF."); },
+    onShareLink:p=>setLinkFor(p),
+    onSendPdf:p=>setSendFor(p),
     onPrint:p=>window.open(`${shareUrl(p)}?print=1`),
     onArchive:async p=>{
       const upd=await updateProposal(p.id,{archived:!p.archived});
@@ -1034,7 +1039,39 @@ export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsume
     onSeeAllSuggestions:()=>{},
   };
 
-  const toastEl=toast&&<div className="fixed bottom-6 left-1/2 z-[120] -translate-x-1/2 rounded-xl bg-carbon px-4 py-2.5 text-sm font-semibold text-white shadow-lg">{toast}</div>;
+  const patchProposal=p=>setData(d=>({...d,proposals:d.proposals.map(x=>x.id===p.id?p:x)}));
+
+  const applyLink=async patch=>{
+    const p=await setProposalLink(linkFor.id,patch);
+    patchProposal(p);setLinkFor(p);
+    flash(patch.rotate?"Enlace nuevo generado. El anterior dejó de funcionar.":p.link?.enabled?"Enlace actualizado.":"Enlace desactivado.");
+  };
+
+  const sendProposal=async payload=>{
+    // El PDF se arma capturando el documento ya renderizado (fuera de pantalla).
+    let pdfBase64=null;
+    if(payload.attachPdf){
+      await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+      pdfBase64=(await buildInvoicePdfBase64({ element:hiddenDocRef.current, documents:[] })).base64;
+    }
+    const p=await sendProposalEmail(sendFor.id,{...payload,pdfBase64,fileName:`${(sendFor.title||"propuesta").replace(/[^\w\s-]/g,"").trim()||"propuesta"}.pdf`});
+    patchProposal(p);setSendFor(null);
+    flash(`Propuesta enviada a ${payload.to}.`);
+  };
+
+  const sendCompany=sendFor&&data.companies.find(c=>c.id===sendFor.issuerCompanyId);
+
+  const toastEl=<>
+    {toast&&<div className="fixed bottom-6 left-1/2 z-[120] -translate-x-1/2 rounded-xl bg-carbon px-4 py-2.5 text-sm font-semibold text-white shadow-lg">{toast}</div>}
+    {linkFor&&<ShareLinkModal proposal={linkFor} url={shareUrl(linkFor)} onApply={applyLink} onClose={()=>setLinkFor(null)}/>}
+    {sendFor&&<SendProposalModal
+      proposal={sendFor} company={sendCompany} url={shareUrl(sendFor)} emailConfig={emailConfig}
+      onSend={sendProposal} onClose={()=>setSendFor(null)}
+      onGoConfig={()=>{setSendFor(null);flash("La configuración de correo está en el módulo Cobros.")}}
+    />}
+    {/* Render fuera de pantalla para poder capturar el PDF del documento. */}
+    {sendFor&&<div className="pointer-events-none fixed -left-[9999px] top-0" aria-hidden><div ref={hiddenDocRef}><ProposalView proposal={sendFor}/></div></div>}
+  </>;
 
   // ---------- Detalle de una empresa ----------
   const openCompany=data.companies.find(c=>c.id===companyId);

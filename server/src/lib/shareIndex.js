@@ -31,17 +31,42 @@ export function newShareToken() {
 }
 
 /** Registra un documento compartible. type: "report" | "proposal" | "invoice". */
-export function registerShare(token, { type, igUserId, id }) {
+export function registerShare(token, { type, igUserId, id, expiresAt = null, revoked = false }) {
   const idx = loadIndex();
-  idx[token] = { type, igUserId, id };
+  idx[token] = { type, igUserId, id, expiresAt, revoked };
   saveIndex(idx);
 }
 
-/** Devuelve { type, igUserId, id } o null si el token no existe. */
-export function resolveShare(token) {
-  if (!token || typeof token !== "string" || token.length > 64) return null;
+/**
+ * Actualiza la vigencia de un link ya registrado: sirve para apagarlo o
+ * cambiarle la fecha de expiracion sin rotar el token ni borrar el documento.
+ */
+export function updateShare(token, patch = {}) {
   const idx = loadIndex();
-  return idx[token] || null;
+  if (!idx[token]) return null;
+  if (patch.expiresAt !== undefined) idx[token].expiresAt = patch.expiresAt;
+  if (patch.revoked !== undefined) idx[token].revoked = !!patch.revoked;
+  saveIndex(idx);
+  return idx[token];
+}
+
+/** Estado del link tal como esta guardado, sin juzgar si sigue vigente. */
+export function getShare(token) {
+  if (!token || typeof token !== "string" || token.length > 64) return null;
+  return loadIndex()[token] || null;
+}
+
+/**
+ * Devuelve { type, igUserId, id } solo si el link sigue sirviendo. Un token
+ * apagado o vencido responde null: para quien tiene el enlace es igual que si
+ * no existiera, que es justo lo que se espera al revocarlo.
+ */
+export function resolveShare(token) {
+  const entry = getShare(token);
+  if (!entry) return null;
+  if (entry.revoked) return null;
+  if (entry.expiresAt && Date.parse(entry.expiresAt) <= Date.now()) return null;
+  return entry;
 }
 
 export function removeShare(token) {
