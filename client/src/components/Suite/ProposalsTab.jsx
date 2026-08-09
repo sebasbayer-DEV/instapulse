@@ -125,6 +125,7 @@ function MoneyInput({ value, onChange, placeholder="0" }) {
 /** Bloque de servicios: cabecera plegable + tabla de items incluidos. */
 function ServiceBlock({ item, index, count, hourly, open, onToggle, onChange, onRemove, onMove, onDuplicate, drag, dragEnabled }) {
   const [armed,setArmed]=useState(false);
+  const [editing,setEditing]=useState(false);
   const set=(k,v)=>onChange({...item,[k]:v});
   const rows=item.priceOptions||[];
   const hasTable=rows.length>0;
@@ -143,16 +144,32 @@ function ServiceBlock({ item, index, count, hourly, open, onToggle, onChange, on
     <div className="flex items-center gap-3 p-3.5">
       {dragEnabled&&<span onMouseDown={()=>setArmed(true)} onMouseUp={()=>setArmed(false)} onMouseLeave={()=>setArmed(false)} title="Arrastra para cambiar el orden" className="cursor-grab text-slate-300 hover:text-slate-500 active:cursor-grabbing"><GripVertical size={16}/></span>}
       <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-extrabold ${open?"bg-ambar text-white":"bg-slate-100 text-slate-500"}`}>{index+1}</span>
-      {/* El titulo es el campo: se ve como texto y al tocarlo ya estas escribiendo.
-          Sin lapiz, sin modo edicion, sin saltar a otro lado de la tarjeta. */}
-      <input
-        value={item.name}
-        onChange={e=>set("name",e.target.value)}
-        onFocus={()=>{ if(!open) onToggle(); }}
-        autoFocus={!String(item.name||"").trim()}
-        placeholder="Bloque sin título"
-        className="min-w-0 flex-1 truncate rounded-lg border border-transparent bg-transparent px-2 py-1 font-bold text-slate-900 outline-none transition placeholder:font-semibold placeholder:text-slate-400 hover:border-slate-200 hover:bg-slate-50 focus:border-ambar focus:bg-white"
-      />
+      {/* Titulo y descripcion son los campos mismos: se ven como texto y al
+          tocarlos ya estas escribiendo. La descripcion se despliega mientras
+          hay foco aca y al salir vuelve a ser una linea chica bajo el titulo. */}
+      <div
+        className="min-w-0 flex-1"
+        onFocus={()=>{ setEditing(true); if(!open) onToggle(); }}
+        onBlur={e=>{ if(!e.currentTarget.contains(e.relatedTarget)) setEditing(false); }}
+      >
+        <input
+          value={item.name}
+          onChange={e=>set("name",e.target.value)}
+          autoFocus={!String(item.name||"").trim()}
+          placeholder="Bloque sin título"
+          className="w-full truncate rounded-lg border border-transparent bg-transparent px-2 py-1 font-bold text-slate-900 outline-none transition placeholder:font-semibold placeholder:text-slate-400 hover:bg-slate-50 focus:bg-white"
+        />
+        {editing
+          ? <input
+              value={item.description||""}
+              onChange={e=>set("description",e.target.value)}
+              placeholder="Descripción (opcional)"
+              className="mt-0.5 w-full rounded-lg border border-transparent bg-transparent px-2 py-0.5 text-xs text-slate-600 outline-none transition placeholder:text-slate-400 hover:bg-slate-50 focus:bg-white"
+            />
+          : item.description
+            ? <p className="truncate px-2 text-xs text-slate-500">{item.description}</p>
+            : null}
+      </div>
       <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${hasTable||total>0?"bg-ambar/15 text-ambar-dark":"bg-slate-100 text-slate-500"}`}>{chip}</span>
       <span className="shrink-0 text-sm font-extrabold text-slate-900">{money(total)} <span className="text-[10px] font-bold text-slate-400">COP</span></span>
       <div className="flex shrink-0 items-center">
@@ -164,18 +181,11 @@ function ServiceBlock({ item, index, count, hourly, open, onToggle, onChange, on
     </div>
 
     {open&&<div className="px-3.5 pb-4">
-      <div className="flex flex-wrap items-start gap-3">
-        <label className="min-w-[240px] flex-1 text-[11px] font-bold text-slate-600">Descripción
-          <textarea rows={2} value={item.description||""} onChange={e=>set("description",e.target.value)} placeholder="Qué incluye este bloque" className="mt-1 w-full resize-y rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-ambar"/>
-        </label>
-        <label className="w-[170px] text-[11px] font-bold text-slate-600">Costo interno
-          <div className="mt-1"><MoneyInput value={item.cost} onChange={v=>set("cost",v)}/></div>
-          <span className="mt-0.5 block font-semibold text-slate-400">No sale en el documento</span>
-        </label>
-      </div>
-
-      {hasTable ? <div className="mt-4">
-        <div className="mb-1.5 text-[11px] font-bold text-slate-600">Ítems incluidos</div>
+      {hasTable ? <div>
+        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[11px] font-bold text-slate-600">Ítems incluidos</span>
+          <label className="flex items-center gap-1.5 text-[11px] text-slate-400">Costo interno<span className="w-28"><MoneyInput value={item.cost} onChange={v=>set("cost",v)}/></span></label>
+        </div>
         <div className="hidden grid-cols-12 gap-2 px-2 pb-1 text-[10px] font-bold uppercase tracking-wide text-slate-400 sm:grid">
           <span className="col-span-5">Servicio</span><span className="col-span-2 text-center">Cantidad</span><span className="col-span-2 text-center">Valor unitario</span><span className="col-span-3 text-right">Total</span>
         </div>
@@ -201,11 +211,12 @@ function ServiceBlock({ item, index, count, hourly, open, onToggle, onChange, on
           <span className="text-[11px] text-slate-400">Añade entregables, productos o actividades a este servicio principal.</span>
           <button onClick={onDuplicate} className="ml-auto flex items-center gap-1 text-[11px] font-bold text-slate-500 hover:text-slate-800"><Copy size={13}/> Duplicar bloque</button>
         </div>
-      </div> : <div className="mt-4">
-        <div className="grid gap-3 sm:grid-cols-4">
+      </div> : <div>
+        <div className="grid gap-3 sm:grid-cols-5">
           <label className={label}>Cantidad<div className="mt-1"><QtyStepper value={item.quantity} onChange={v=>set("quantity",v)} min={0}/></div></label>
           <label className={label}>Valor unitario<div className="mt-1"><MoneyInput value={item.unitPrice} onChange={v=>set("unitPrice",v)}/></div></label>
           {hourly&&<label className={label}>Meses<div className="mt-1"><QtyStepper value={item.months} onChange={v=>set("months",v)}/></div></label>}
+          <label className="text-[11px] text-slate-400">Costo interno<div className="mt-1"><MoneyInput value={item.cost} onChange={v=>set("cost",v)}/></div></label>
           <div className="self-end pb-1.5 text-right text-sm font-extrabold text-slate-900">{money(total)}</div>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-3">
