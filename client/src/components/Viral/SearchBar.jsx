@@ -54,7 +54,7 @@ function Toggle({ active, onClick, children, title }) {
   );
 }
 
-export default function SearchBar({ params, onChange, onSearch, onRefresh, loading, usage, saldo, maxTerms = 5 }) {
+export default function SearchBar({ params, onChange, onSearch, onRefresh, loading, usage, saldo, maxTerms = 5, onImportScripts, importingScripts, hasScripts, scriptCount }) {
   const [showFilters, setShowFilters] = useState(false);
   const [showAddTermsModal, setShowAddTermsModal] = useState(false);
   const [showIdeas, setShowIdeas] = useState(false);
@@ -318,6 +318,24 @@ export default function SearchBar({ params, onChange, onSearch, onRefresh, loadi
             <b>Buscar</b> trae {modes.normal}, repartidos entre términos, plataformas e idiomas activos. Menos idiomas,
             menos términos o una sola red = muestra más profunda en cada uno.
           </p>
+
+          {onImportScripts && (
+            <div className="border-t border-slate-100 pt-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-600">
+                  Guiones {hasScripts ? `(${scriptCount} cargados)` : ""}
+                </span>
+                <button
+                  onClick={onImportScripts}
+                  disabled={importingScripts}
+                  className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-40"
+                >
+                  {importingScripts ? <Loader2 size={11} className="animate-spin" /> : <Sparkles size={11} />}
+                  {importingScripts ? "Cargando…" : "Recargar desde publicaciones"}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

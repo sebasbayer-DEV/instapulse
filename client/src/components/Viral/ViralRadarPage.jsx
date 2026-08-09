@@ -296,40 +296,6 @@ export default function ViralRadarPage({ isDemo, timing }) {
           </div>
         </div>
       )}
-      {config && !config.estilo.hasExamples && (
-        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-alerta/30 bg-alerta/10 px-4 py-2.5 text-xs text-slate-700">
-          <span className="min-w-[240px] flex-1">
-            <b>Todavía no tengo tus guiones cargados</b>, así que los que genero suenan genéricos. Puedo sacarlos de las
-            transcripciones de tus propias publicaciones, ordenadas por engagement — son tus palabras exactas.
-          </span>
-          <button
-            onClick={importarGuiones}
-            disabled={importando}
-            className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-2 font-bold text-white transition hover:bg-accent-dark disabled:opacity-50"
-          >
-            {importando ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
-            {importando ? "Cargando…" : "Cargar mis guiones"}
-          </button>
-        </div>
-      )}
-      {config?.estilo?.hasExamples && (
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-2 text-[11px] text-slate-500">
-          <span>
-            Guiones de referencia: <b className="text-slate-700">{config.estilo.scriptCount}</b> · {config.estilo.file}
-          </span>
-          <button
-            onClick={importarGuiones}
-            disabled={importando}
-            className="ml-auto flex items-center gap-1.5 rounded-lg border border-slate-200 px-2 py-1 font-bold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
-          >
-            {importando ? <Loader2 size={11} className="animate-spin" /> : <Sparkles size={11} />}
-            Recargar desde mis publicaciones
-          </button>
-        </div>
-      )}
-      {importMsg && (
-        <div className="rounded-xl border border-sana/40 bg-sana/10 px-4 py-2 text-xs text-emerald-800">{importMsg}</div>
-      )}
       {error && (
         <div className="rounded-2xl border border-quemada/40 bg-quemada/10 p-4 text-sm text-slate-700">{error}</div>
       )}
@@ -344,6 +310,10 @@ export default function ViralRadarPage({ isDemo, timing }) {
           usage={config?.usage}
           saldo={config?.saldo}
           maxTerms={config?.maxTerms || 5}
+          onImportScripts={importarGuiones}
+          importingScripts={importando}
+          hasScripts={config?.estilo?.hasExamples}
+          scriptCount={config?.estilo?.scriptCount}
         />
       )}
 
