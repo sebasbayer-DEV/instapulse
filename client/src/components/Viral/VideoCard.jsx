@@ -1,4 +1,5 @@
 // Tarjeta de un video viral en la grilla del radar.
+import { useState } from "react";
 import { Play, Zap, TrendingUp, Users, Copy, ExternalLink, Layers } from "lucide-react";
 import { thumbUrl, fmtViews, LANG_FLAG, LANG_NAME } from "../../lib/viralApi.js";
 
@@ -18,9 +19,8 @@ const PLATFORM_CHIP = {
 
 export default function VideoCard({ item, onOpen, onAdapt, adapting }) {
   const thumb = thumbUrl(item.thumbnailUrl);
-  // Ya visto en una búsqueda anterior: se apaga para que el ojo salte
-  // directo a lo nuevo, pero no se esconde (el filtro de arriba hace eso).
   const apagado = item.yaVisto && !item.yaAdaptado;
+  const [imgLoaded, setImgLoaded] = useState(false);
 
   return (
     <article
@@ -29,19 +29,19 @@ export default function VideoCard({ item, onOpen, onAdapt, adapting }) {
       } ${apagado ? "opacity-60 hover:opacity-100" : ""}`}
     >
       {/* Miniatura */}
-      <button onClick={onOpen} className="relative block aspect-[9/12] w-full overflow-hidden bg-slate-100 text-left">
-        {/* El placeholder va DEBAJO de la imagen, siempre presente: si la
-            portada no carga (url firmada vencida del CDN), al ocultarse la
-            <img> queda esto y no un rectángulo gris vacío. */}
-        <div className="absolute inset-0 flex items-center justify-center text-slate-300">
-          <Play size={28} />
+      <button onClick={onOpen} className="relative block aspect-[9/12] w-full overflow-hidden bg-gradient-to-br from-slate-200 to-slate-300 text-left">
+        {/* Placeholder: siempre visible como fondo. Si la imagen carga, se ve arriba */}
+        <div className="absolute inset-0 flex flex-col items-center justify-center">
+          <Play size={32} className="mb-2 text-slate-400" />
+          <span className="text-[11px] text-slate-500">{item.platform === "tiktok" ? "TikTok" : "Reels"}</span>
         </div>
         {thumb && (
           <img
             src={thumb}
             alt=""
             loading="lazy"
-            className="relative h-full w-full object-cover transition group-hover:scale-[1.03]"
+            className={`relative h-full w-full object-cover transition group-hover:scale-[1.03] ${imgLoaded ? "opacity-100" : "opacity-0"}`}
+            onLoad={() => setImgLoaded(true)}
             onError={(e) => {
               e.currentTarget.style.display = "none";
             }}

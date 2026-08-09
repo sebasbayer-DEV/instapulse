@@ -2,7 +2,7 @@
 // programacion y resultado real vs estimado. Reemplaza la lista dentro del tab
 // Planificador (con boton de volver), inspirada en el mockup de referencia.
 import { useEffect, useState } from "react";
-import { ArrowLeft, Copy, Check, Sparkles, Loader2, Link2, ExternalLink, Trash2, Files } from "lucide-react";
+import { ArrowLeft, Copy, Check, Sparkles, Loader2, Link2, ExternalLink, Trash2, Files, Edit3 } from "lucide-react";
 import { FORMATOS, formatStyle, fmtFecha, weekLabel } from "../../lib/plannerHelpers.js";
 import HoraSugerida from "../HoraSugerida.jsx";
 import ReferenceVideo from "./ReferenceVideo.jsx";
@@ -316,14 +316,23 @@ export default function PlannerDetail({ item, posts, onBack, onPatch, onDelete, 
             )}
           </div>
         </div>
-        <button
-          onClick={completeWithAI}
-          disabled={completing || missingFields().length === 0}
-          className="no-print flex shrink-0 items-center gap-1.5 rounded-lg border border-accent/40 bg-accent/10 px-3 py-1.5 text-xs font-semibold text-accent-light transition hover:bg-accent/20 disabled:opacity-40"
-        >
-          {completing ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
-          {completing ? "La IA está escribiendo…" : missingFields().length ? `Completar con IA (${missingFields().join(", ")})` : "Pieza completa"}
-        </button>
+        <div className="no-print flex flex-wrap gap-2 shrink-0">
+          <button
+            onClick={() => window.open("https://www.canva.com", "_blank")}
+            title="Abrir Canva para editar el video"
+            className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+          >
+            <Edit3 size={13} /> Canva
+          </button>
+          <button
+            onClick={completeWithAI}
+            disabled={completing || missingFields().length === 0}
+            className="flex items-center gap-1.5 rounded-lg border border-accent/40 bg-accent/10 px-3 py-1.5 text-xs font-semibold text-accent-light transition hover:bg-accent/20 disabled:opacity-40"
+          >
+            {completing ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
+            {completing ? "La IA está escribiendo…" : missingFields().length ? `Completar con IA (${missingFields().join(", ")})` : "Pieza completa"}
+          </button>
+        </div>
       </div>
 
       {msg && <p className="text-xs text-slate-600">{msg}</p>}

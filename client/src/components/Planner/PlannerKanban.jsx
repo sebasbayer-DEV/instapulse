@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { formatStyle, fmtFecha } from "../../lib/plannerHelpers.js";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
 
 const FORMAT_ICON = { Reel: "🎬", Carrusel: "🖼️", Foto: "📷" };
 const ESTADOS = ["planeado", "grabado", "editado", "publicado", "descartado"];
@@ -19,7 +19,7 @@ const ESTADO_COLORS = {
   descartado: "bg-slate-50 border-slate-200",
 };
 
-export default function PlannerKanban({ plan, onSelect, onChangeEstado }) {
+export default function PlannerKanban({ plan, onSelect, onChangeEstado, onAdd }) {
   const [draggedItem, setDraggedItem] = useState(null);
   const [dragSource, setDragSource] = useState(null);
 
@@ -61,13 +61,22 @@ export default function PlannerKanban({ plan, onSelect, onChangeEstado }) {
               onDrop={(e) => handleDrop(e, estado)}
             >
               {/* Encabezado */}
-              <div className="border-b p-3 bg-white/50">
-                <h3 className="font-bold text-sm text-slate-900">
-                  {ESTADO_LABELS[estado]}
-                </h3>
-                <p className="text-xs text-slate-500 mt-1">
-                  {items.length} pieza{items.length === 1 ? "" : "s"}
-                </p>
+              <div className="border-b p-3 bg-white/50 flex items-center justify-between">
+                <div>
+                  <h3 className="font-bold text-sm text-slate-900">
+                    {ESTADO_LABELS[estado]}
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-1">
+                    {items.length} pieza{items.length === 1 ? "" : "s"}
+                  </p>
+                </div>
+                <button
+                  onClick={() => onAdd?.({ estado })}
+                  title="Crear nueva pieza en este estado"
+                  className="flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 hover:border-accent"
+                >
+                  <Plus size={14} /> Añadir
+                </button>
               </div>
 
               {/* Tarjetas */}

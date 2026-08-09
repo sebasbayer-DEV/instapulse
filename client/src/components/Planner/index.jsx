@@ -231,10 +231,13 @@ export default function Planner({ demo, posts, timing }) {
           plan={plan}
           onSelect={(itemId) => setSelectedId(itemId)}
           onChangeEstado={(item, nuevoEstado) => cycle({ ...item, estado: nuevoEstado })}
+          onAdd={(opts) => {
+            setView("lista");
+          }}
         />
       )}
       {view === "calendario" && (
-        <PlannerCalendar plan={plan} onSelect={(item) => setSelectedId(item.id)} onDayClick={quickAddOnDay} />
+        <PlannerCalendar plan={plan} onSelect={(item) => setSelectedId(item.id)} onDayClick={quickAddOnDay} onUpdateItem={patch} />
       )}
     </div>
   );

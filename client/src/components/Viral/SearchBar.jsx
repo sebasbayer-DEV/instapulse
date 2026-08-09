@@ -19,11 +19,13 @@ import {
   Wallet,
   Sparkles,
   ChevronDown,
+  Plus,
 } from "lucide-react";
 import { quoteSearch, LANG_FLAG, LANG_NAME, LANG_WARN } from "../../lib/viralApi.js";
 import TermsInput from "./TermsInput.jsx";
 import Suggestions from "./Suggestions.jsx";
 import HashtagCatalog from "./HashtagCatalog.jsx";
+import AddTermsModal from "./AddTermsModal.jsx";
 
 // Orden por rendimiento medido: inglés muy por encima del resto, después
 // los mercados donde TikTok es enorme. Hindi va último y avisado.
@@ -54,11 +56,9 @@ function Toggle({ active, onClick, children, title }) {
 
 export default function SearchBar({ params, onChange, onSearch, onRefresh, loading, usage, saldo, maxTerms = 5 }) {
   const [showFilters, setShowFilters] = useState(false);
-  // Las propuestas de término (recomendados + catálogo) son mucho contenido:
-  // sirven cuando no sabés qué buscar, y estorban el resto del tiempo. Por eso
-  // arrancan plegadas detrás de una sola línea.
+  const [showAddTermsModal, setShowAddTermsModal] = useState(false);
   const [showIdeas, setShowIdeas] = useState(false);
-  const [quotes, setQuotes] = useState({}); // modo -> cotización
+  const [quotes, setQuotes] = useState({});
   const [quoting, setQuoting] = useState(false);
 
   const modes = usage?.modes || { normal: 100, economico: 20 };
@@ -127,7 +127,58 @@ export default function SearchBar({ params, onChange, onSearch, onRefresh, loadi
   const costo = (modo) => (quotes[modo] ? `USD ${quotes[modo].usd.toFixed(2)}` : "…");
 
   return (
-    <form onSubmit={submit} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+    <form onSubmit={submit} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      {/* Crédito disponible: DATO PRINCIPAL */}
+      {saldo && (
+        <div className="grid grid-cols-3 gap-3">
+          <div className={`rounded-lg border px-4 py-4 ${sinCredito ? "border-quemada/40 bg-quemada/10" : "border-slate-200 bg-gradient-to-br from-sana/10 to-slate-50"}`}>
+            <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Crédito disponible</div>
+            <div className="mt-2 text-2xl font-extrabold text-slate-900">USD {saldo.disponibleUsd.toFixed(2)}</div>
+            {!sinCredito && (
+              <>
+                <div className="mt-2 h-1.5 rounded-full bg-slate-200">
+                  <div
+                    className="h-full rounded-full bg-sana"
+                    style={{
+                      width: `${Math.min((saldo.disponibleUsd / saldo.topeUsd) * 100, 100)}%`,
+                    }}
+                  />
+                </div>
+                <div className="mt-1 text-xs text-slate-500">de USD {saldo.topeUsd.toFixed(0)}</div>
+              </>
+            )}
+            {sinCredito && (
+              <a
+                href="https://console.apify.com/settings/billing"
+                target="_blank"
+                rel="noreferrer"
+                className="mt-2 inline-block rounded-lg bg-quemada px-2.5 py-1 text-xs font-bold text-white hover:bg-quemada/80"
+              >
+                Recargar
+              </a>
+            )}
+          </div>
+
+          <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-4">
+            <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Costo por búsqueda</div>
+            <div className="mt-2 text-2xl font-extrabold text-slate-900">{costo("normal").split(" ")[1]}</div>
+            <div className="mt-1 text-xs text-slate-500">modo normal ({modes.normal} resultados)</div>
+          </div>
+
+          <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-4">
+            <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Uso de hoy</div>
+            {usage ? (
+              <>
+                <div className="mt-2 text-2xl font-extrabold text-slate-900">{usage.searches} búsquedas</div>
+                <div className="mt-1 text-xs text-slate-500">USD {usage.usd.toFixed(2)} gastados</div>
+              </>
+            ) : (
+              <div className="mt-2 text-xs text-slate-500">Sin límite</div>
+            )}
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-col gap-3 lg:flex-row">
         <TermsInput
           terms={terms}
@@ -172,36 +223,31 @@ export default function SearchBar({ params, onChange, onSearch, onRefresh, loadi
         </div>
       </div>
 
-      {/* Qué buscar: primero lo que sale del rendimiento de la cuenta,
-          después el catálogo curado por categoría. Plegado por defecto. */}
-      <div className="mt-3">
-        <button
-          type="button"
-          onClick={() => setShowIdeas((s) => !s)}
-          className={`flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs font-bold transition ${
-            showIdeas ? "border-accent/40 bg-accent/5 text-accent" : "border-slate-200 text-slate-600 hover:bg-slate-50"
-          }`}
-        >
-          <ChevronDown size={14} className={`shrink-0 transition ${showIdeas ? "" : "-rotate-90"}`} />
-          <Sparkles size={13} className="shrink-0 text-accent" />
-          ¿No sabés qué buscar?
-          <span className="hidden font-normal text-slate-400 sm:inline">
-            Términos recomendados para tu cuenta y catálogo de hashtags medidos
-          </span>
+      {/* Botón para abrir el modal de añadir términos */}
+      {!showIdeas && (
+        <div className="mt-3 flex gap-2">
+          <button
+            type="button"
+            onClick={() => setShowAddTermsModal(true)}
+            className="flex items-center gap-1.5 rounded-xl border border-accent/50 bg-accent/10 px-4 py-2.5 text-sm font-semibold text-accent transition hover:bg-accent/20"
+          >
+            <Plus size={16} /> Añadir términos
+          </button>
           {terms.length > 0 && (
-            <span className="ml-auto shrink-0 rounded-full bg-accent px-2 py-0.5 text-[10px] font-bold text-white">
+            <span className="flex items-center rounded-full bg-accent px-3 py-2.5 text-sm font-bold text-white">
               {terms.length} elegido{terms.length > 1 ? "s" : ""}
             </span>
           )}
-        </button>
+        </div>
+      )}
 
-        {showIdeas && (
-          <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
-            <Suggestions terms={terms} onToggleTerm={toggleTerm} maxTerms={maxTerms} />
-            <HashtagCatalog terms={terms} onToggleTerm={toggleTerm} maxTerms={maxTerms} />
-          </div>
-        )}
-      </div>
+      {/* Mantener la vista anterior como fallback (para compatibilidad) */}
+      {showIdeas && (
+        <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
+          <Suggestions terms={terms} onToggleTerm={toggleTerm} maxTerms={maxTerms} />
+          <HashtagCatalog terms={terms} onToggleTerm={toggleTerm} maxTerms={maxTerms} />
+        </div>
+      )}
 
       {showFilters && (
         <div className="mt-4 space-y-3 border-t border-slate-100 pt-4">
@@ -304,35 +350,6 @@ export default function SearchBar({ params, onChange, onSearch, onRefresh, loadi
         </div>
       )}
 
-      {/* Crédito real del proveedor: lo primero que hay que ver antes de gastar */}
-      {saldo && (
-        <div
-          className={`mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-3 py-2 text-xs ${
-            sinCredito ? "bg-quemada/10 text-quemada" : "bg-slate-50 text-slate-600"
-          }`}
-        >
-          <Wallet size={13} className={sinCredito ? "" : "text-sana"} />
-          <span>
-            Crédito en Apify: <b>USD {saldo.disponibleUsd.toFixed(2)}</b> de {saldo.topeUsd.toFixed(0)} disponibles
-          </span>
-          {sinCredito ? (
-            <a
-              href="https://console.apify.com/settings/billing"
-              target="_blank"
-              rel="noreferrer"
-              className="font-bold underline"
-            >
-              Recargar
-            </a>
-          ) : (
-            quotes.normal && (
-              <span className="text-slate-400">
-                alcanza para ~{Math.floor(saldo.disponibleUsd / Math.max(quotes.normal.usd, 0.001))} búsquedas completas
-              </span>
-            )
-          )}
-        </div>
-      )}
 
       {/* Desglose del gasto + presupuesto del día */}
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-slate-100 pt-3 text-xs">
@@ -384,6 +401,25 @@ export default function SearchBar({ params, onChange, onSearch, onRefresh, loadi
           </button>
         )}
       </div>
+
+      {/* Modal de añadir términos */}
+      {showAddTermsModal && (
+        <AddTermsModal
+          suggestions={[]}
+          catalog={{
+            "Mis hashtags": terms,
+            "Narrativa": ["storytelling", "historias personales", "viajes"],
+            "IA y tecnología": ["inteligencia artificial", "machine learning", "programación"],
+            "Mentalidad": ["productividad", "desarrollo personal", "hábitos"],
+            "Negocios": ["emprendimiento", "marketing", "ventas"],
+            "LATAM": ["culturalismo", "música latina", "arte"],
+          }}
+          selectedTerms={terms}
+          maxTerms={maxTerms}
+          onToggleTerm={toggleTerm}
+          onClose={() => setShowAddTermsModal(false)}
+        />
+      )}
     </form>
   );
 }
