@@ -317,26 +317,6 @@ export default function ViralRadarPage({ isDemo, timing }) {
         />
       )}
 
-      {view !== "ideas" && (
-        <SavedSearches
-          searches={searches}
-          activeId={searchId}
-          busyId={abriendo}
-          onOpen={abrirGuardada}
-          onDelete={borrarGuardada}
-          onClearAll={borrarTodas}
-        />
-      )}
-
-      {result?.warnings?.length > 0 && view !== "ideas" && (
-        <div className="space-y-1">
-          {result.warnings.map((w, i) => (
-            <div key={i} className="rounded-lg border border-alerta/30 bg-alerta/10 px-3 py-1.5 text-xs text-slate-600">
-              {w}
-            </div>
-          ))}
-        </div>
-      )}
 
       {/* --- RADAR --- */}
       {view === "radar" && (
