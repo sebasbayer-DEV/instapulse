@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { CheckCircle2, Users, TrendingUp, Radar, Sparkles } from "lucide-react";
 import DocShell, { DocHeader, DocSection } from "./DocShell.jsx";
-import { fmtNum, fmtCOP } from "../../lib/money.js";
+import { fmtNum, fmtCOP, itemTotal, proposalTotals } from "../../lib/money.js";
 
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString("es-CO", { day: "2-digit", month: "short", year: "numeric" }) : "-");
 
@@ -36,9 +36,9 @@ export default function ProposalView({ proposal, onAccept }) {
   const format = (n, currency) => new Intl.NumberFormat(en ? "en-US" : "es-CO", { style: "currency", currency, maximumFractionDigits: currency === "COP" ? 0 : 2 }).format(Number(n) || 0);
   const cash = (cop) => { const copText=format(cop,"COP"), usdText=format(Number(cop)/trm,"USD"); if(display==="cop")return copText;if(display==="usd")return usdText;return primary==="USD"?`${usdText} · ${copText}`:`${copText} · ${usdText}`; };
   const items = proposal.items || [];
-  const itemTotal = (x) => Number(x.quantity || 0) * Number(x.unitPrice || 0) * (proposal.pricingType === "hourly" ? Number(x.months || 1) : 1);
-  const total = items.reduce((sum, x) => sum + itemTotal(x), 0);
-  const hasPriceTables = items.some((x) => x.priceOptions?.length);
+  // Subtotal/descuento/IVA/total salen de proposalTotals para que el documento
+  // y el panel de resumen del editor digan siempre el mismo numero.
+  const totals = proposalTotals(proposal);
 
   const accept = async (pkgName) => {
     if (!onAccept || accepted) return;
@@ -66,12 +66,19 @@ export default function ProposalView({ proposal, onAccept }) {
 
       {items.length > 0 && <DocSection color={color} title={proposal.pricingType === "hourly" ? (en ? "Team, hours and monthly budget" : "Equipo, horas y presupuesto mensual") : (en ? "Scope and investment" : "Alcance e inversión")}>
         <div className="space-y-4">{items.map((x,i)=>{
-          if(!x.priceOptions?.length) return <div key={i} className="rounded-xl border border-slate-200 p-3"><h3 className="text-sm font-extrabold" style={{color}}>{x.name}</h3>{x.description&&<p className="mt-1 text-xs text-slate-600"><RichText value={x.description}/></p>}</div>;
+          // Seccion sin tabla: texto y, si tiene precio propio, el valor a la
+          // derecha. Sin precio (0) se comporta como antes: solo texto.
+          if(!x.priceOptions?.length){const solo=itemTotal(x,proposal.pricingType);return <div key={i} className="flex items-start justify-between gap-3 rounded-xl border border-slate-200 p-3"><div className="min-w-0"><h3 className="text-sm font-extrabold" style={{color}}>{x.name}</h3>{x.description&&<p className="mt-1 text-xs text-slate-600"><RichText value={x.description}/></p>}</div>{solo>0&&<div className="shrink-0 text-right text-sm font-extrabold" style={{color}}>{cash(solo)}</div>}</div>;}
           const showDescription=x.priceOptions.some(o=>String(o.description||"").trim());
           const showUnitPrice=x.priceOptions.some(o=>(Number(o.quantity)||1)!==1);
           return <div key={i} className="overflow-hidden rounded-xl border border-slate-200"><div className="p-3"><h3 className="text-sm font-extrabold" style={{color}}>{x.name}</h3>{x.description&&<p className="mt-1 text-xs leading-relaxed text-slate-600"><RichText value={x.description}/></p>}</div><table className="w-full table-fixed text-left text-[11px]"><thead style={{background:color}} className="text-white"><tr><th className="w-auto p-2">{en?"Service":"Servicio"}</th>{showDescription&&<th className="w-[38%] p-2">{en?"Description":"Descripción"}</th>}<th className="w-12 p-2 text-right">{en?"Qty":"Cant."}</th>{showUnitPrice&&<th className="w-28 p-2 text-right">{en?"Unit price":"V. unitario"}</th>}<th className="w-28 p-2 text-right">{showUnitPrice?"Total":(en?"Price":"Precio")}</th></tr></thead><tbody>{x.priceOptions.map((o,j)=>{const qty=Number(o.quantity)||1;const unit=Number(o.unitPrice??o.priceCop)||0;return <tr key={j} className="break-inside-avoid border-t border-slate-200"><td className="break-words p-2 font-bold">{o.label}</td>{showDescription&&<td className="break-words p-2 text-slate-600">{o.description?<RichText value={o.description}/>:""}</td>}<td className="p-2 text-right">{qty}</td>{showUnitPrice&&<td className="p-2 text-right">{cash(unit)}</td>}<td className="p-2 text-right font-bold">{cash(qty*unit)}</td></tr>})}</tbody></table></div>;
         })}</div>
-        {!hasPriceTables&&<div className="mt-3 rounded-xl bg-slate-50 p-3 text-right text-sm font-extrabold" style={{color}}>{en?"TOTAL INVESTMENT":"INVERSIÓN TOTAL"}: {cash(total)}</div>}
+        <div className="mt-4 ml-auto max-w-xs rounded-xl bg-slate-50 p-3 text-xs">
+          <div className="flex justify-between py-0.5"><span className="text-slate-600">Subtotal</span><span className="font-semibold">{cash(totals.subtotal)}</span></div>
+          {totals.discount > 0 && <div className="flex justify-between py-0.5"><span className="text-slate-600">{en ? "Discount" : "Descuento"}</span><span className="font-semibold">− {cash(totals.discount)}</span></div>}
+          {totals.taxRate > 0 && <div className="flex justify-between py-0.5"><span className="text-slate-600">{en ? "Tax" : "IVA"} ({totals.taxRate}%)</span><span className="font-semibold">{cash(totals.tax)}</span></div>}
+          <div className="mt-1.5 flex justify-between border-t border-slate-200 pt-1.5 text-sm font-extrabold" style={{ color }}><span>{en ? "TOTAL" : "TOTAL"}</span><span>{cash(totals.total)}</span></div>
+        </div>
         {proposal.pricingType === "hourly" && <div className="mt-3 grid gap-2 sm:grid-cols-3">{Array.from({length:Math.max(...items.map(x=>Number(x.months)||1))},(_,i)=>i+1).map(month=><div key={month} className="rounded-lg border p-2 text-xs"><span className="text-slate-500">{en?`Month ${month}`:`Mes ${month}`}</span><b className="float-right">{cash(items.filter(x=>Number(x.months)>=month).reduce((s,x)=>s+Number(x.quantity)*Number(x.unitPrice),0))}</b></div>)}</div>}
       </DocSection>}
       {display==="both"&&<p className="mt-3 text-[10px] text-slate-500">{en?"Reference exchange rate":"TRM de referencia"}: 1 USD = {format(trm,"COP")} · {proposal.trmDate?new Date(proposal.trmDate).toLocaleDateString(en?"en-US":"es-CO"):""}</p>}

@@ -73,6 +73,10 @@ export function createProposal(igUserId, payload) {
     items: (Array.isArray(payload.items) ? payload.items : []).slice(0, 40).map(sanitizeItem),
     terms: String(payload.terms || issuer?.defaultTerms || "").slice(0,6000),
     validityDays: Math.min(365, Math.max(1, Number(payload.validityDays) || 30)),
+    // Descuento en valor absoluto e impuesto en % — el documento los resta/suma
+    // sobre el subtotal de las secciones (ver proposalTotals en lib/money.js).
+    discount: Math.max(0, Number(payload.discount) || 0),
+    taxRate: Math.min(100, Math.max(0, Number(payload.taxRate) || 0)),
     currency: ["COP","USD","EUR"].includes(payload.currency) ? payload.currency : "COP",
     currencyDisplay: ["cop", "usd", "both"].includes(payload.currencyDisplay) ? payload.currencyDisplay : "cop",
     primaryCurrency: payload.primaryCurrency === "USD" ? "USD" : "COP",
@@ -112,6 +116,9 @@ export function updateProposal(igUserId, id, patch) {
   if (patch.pricingType === "fixed" || patch.pricingType === "hourly") p.pricingType = patch.pricingType;
   if (Array.isArray(patch.items)) p.items = patch.items.slice(0,40).map(sanitizeItem);
   if (typeof patch.terms === "string") p.terms = patch.terms.slice(0,6000);
+  if (Number(patch.validityDays) > 0) p.validityDays = Math.min(365, Math.max(1, Number(patch.validityDays)));
+  if (patch.discount !== undefined) p.discount = Math.max(0, Number(patch.discount) || 0);
+  if (patch.taxRate !== undefined) p.taxRate = Math.min(100, Math.max(0, Number(patch.taxRate) || 0));
   if (["cop", "usd", "both"].includes(patch.currencyDisplay)) p.currencyDisplay = patch.currencyDisplay;
   if (patch.primaryCurrency === "COP" || patch.primaryCurrency === "USD") p.primaryCurrency = patch.primaryCurrency;
   if (Number(patch.trm) > 0) p.trm = Number(patch.trm);
