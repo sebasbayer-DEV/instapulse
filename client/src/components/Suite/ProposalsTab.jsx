@@ -125,11 +125,7 @@ function MoneyInput({ value, onChange, placeholder="0" }) {
 /** Bloque de servicios: cabecera plegable + tabla de items incluidos. */
 function ServiceBlock({ item, index, count, hourly, open, onToggle, onChange, onRemove, onMove, onDuplicate, drag, dragEnabled }) {
   const [armed,setArmed]=useState(false);
-  const [editDesc,setEditDesc]=useState(false);
   const set=(k,v)=>onChange({...item,[k]:v});
-  // Un bloque sin titulo se abre listo para escribir: pedir un clic extra en el
-  // lapiz para nombrar algo que todavia no tiene nombre no tiene sentido.
-  useEffect(()=>{ if(open) setEditDesc(!String(item.name||"").trim()); },[open]);
   const rows=item.priceOptions||[];
   const hasTable=rows.length>0;
   const total=itemTotal(item,hourly?"hourly":"fixed");
@@ -147,10 +143,17 @@ function ServiceBlock({ item, index, count, hourly, open, onToggle, onChange, on
     <div className="flex items-center gap-3 p-3.5">
       {dragEnabled&&<span onMouseDown={()=>setArmed(true)} onMouseUp={()=>setArmed(false)} onMouseLeave={()=>setArmed(false)} title="Arrastra para cambiar el orden" className="cursor-grab text-slate-300 hover:text-slate-500 active:cursor-grabbing"><GripVertical size={16}/></span>}
       <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-extrabold ${open?"bg-ambar text-white":"bg-slate-100 text-slate-500"}`}>{index+1}</span>
-      <button onClick={onToggle} className="flex min-w-0 flex-1 items-center gap-2 text-left">
-        <span className="truncate font-bold text-slate-900">{item.name||<span className="font-semibold text-slate-400">Bloque sin título</span>}</span>
-        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${hasTable||total>0?"bg-ambar/15 text-ambar-dark":"bg-slate-100 text-slate-500"}`}>{chip}</span>
-      </button>
+      {/* El titulo es el campo: se ve como texto y al tocarlo ya estas escribiendo.
+          Sin lapiz, sin modo edicion, sin saltar a otro lado de la tarjeta. */}
+      <input
+        value={item.name}
+        onChange={e=>set("name",e.target.value)}
+        onFocus={()=>{ if(!open) onToggle(); }}
+        autoFocus={!String(item.name||"").trim()}
+        placeholder="Bloque sin título"
+        className="min-w-0 flex-1 truncate rounded-lg border border-transparent bg-transparent px-2 py-1 font-bold text-slate-900 outline-none transition placeholder:font-semibold placeholder:text-slate-400 hover:border-slate-200 hover:bg-slate-50 focus:border-ambar focus:bg-white"
+      />
+      <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${hasTable||total>0?"bg-ambar/15 text-ambar-dark":"bg-slate-100 text-slate-500"}`}>{chip}</span>
       <span className="shrink-0 text-sm font-extrabold text-slate-900">{money(total)} <span className="text-[10px] font-bold text-slate-400">COP</span></span>
       <div className="flex shrink-0 items-center">
         <button onClick={()=>onMove(index-1)} disabled={index===0} title="Subir" className="rounded p-1 text-slate-400 hover:bg-slate-100 disabled:opacity-25"><ChevronUp size={15}/></button>
@@ -161,18 +164,14 @@ function ServiceBlock({ item, index, count, hourly, open, onToggle, onChange, on
     </div>
 
     {open&&<div className="px-3.5 pb-4">
-      <div className="rounded-xl bg-ambar/[0.07] p-3.5">
-        <div className="flex items-start justify-between gap-3">
-          <span className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600"><FileText size={13}/> Descripción del servicio principal</span>
-          <button onClick={()=>setEditDesc(v=>!v)} className="flex shrink-0 items-center gap-1 text-[11px] font-bold text-ambar-dark hover:underline"><Pencil size={12}/> {editDesc?"Listo":"Editar descripción"}</button>
-        </div>
-        {editDesc
-          ? <div className="mt-2 space-y-2">
-              <input className={`${input} font-bold`} value={item.name} onChange={e=>set("name",e.target.value)} placeholder="Nombre del bloque (ej. Consultoría para TikTok e Instagram)" autoFocus={!String(item.name||"").trim()}/>
-              <RichField value={item.description} onChange={v=>set("description",v)} placeholder="Qué incluye este bloque"/>
-              <label className={label}>Costo interno (opcional, no sale en el documento)<div className="mt-1 max-w-[200px]"><MoneyInput value={item.cost} onChange={v=>set("cost",v)}/></div></label>
-            </div>
-          : <p className="mt-1.5 text-sm leading-relaxed text-slate-700">{item.description?item.description.replace(/\*\*/g,""):<span className="text-slate-400">Sin descripción. Toca “Editar descripción” para agregarla.</span>}</p>}
+      <div className="flex flex-wrap items-start gap-3">
+        <label className="min-w-[240px] flex-1 text-[11px] font-bold text-slate-600">Descripción
+          <textarea rows={2} value={item.description||""} onChange={e=>set("description",e.target.value)} placeholder="Qué incluye este bloque" className="mt-1 w-full resize-y rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-ambar"/>
+        </label>
+        <label className="w-[170px] text-[11px] font-bold text-slate-600">Costo interno
+          <div className="mt-1"><MoneyInput value={item.cost} onChange={v=>set("cost",v)}/></div>
+          <span className="mt-0.5 block font-semibold text-slate-400">No sale en el documento</span>
+        </label>
       </div>
 
       {hasTable ? <div className="mt-4">
@@ -894,7 +893,7 @@ export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsume
                 {margin
                   ? <><div className="mt-1 text-2xl font-extrabold text-sana">{margin.percent}%</div>
                       <div className="text-[11px] text-slate-500">Margen bruto sobre el total · costo {money(margin.cost)}</div></>
-                  : <p className="mt-1 text-[11px] leading-relaxed text-slate-500">Carga el <b>costo interno</b> de cada bloque (dentro de “Editar descripción”) y aquí aparece tu margen real.</p>}
+                  : <p className="mt-1 text-[11px] leading-relaxed text-slate-500">Abre un bloque y carga su <b>costo interno</b>; aquí aparece tu margen real.</p>}
               </div>}
 
               {step===4&&<div className="border-t border-slate-200 pt-3">
