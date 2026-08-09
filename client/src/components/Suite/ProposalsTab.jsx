@@ -131,6 +131,12 @@ function ServiceBlock({ item, index, count, hourly, open, onToggle, onChange, on
   const set=(k,v)=>onChange({...item,[k]:v});
   const rows=item.priceOptions||[];
   const hasTable=rows.length>0;
+  // Por horas siempre hay total (horas x valor hora). Por servicios solo cuando
+  // alguna fila lleva mas de una unidad.
+  const showTotal=hourly||rows.some(o=>(Number(o.quantity)||1)>1);
+  const COLS=showTotal
+    ? { name:"sm:col-span-5", a:"sm:col-span-2", b:"sm:col-span-2", total:"sm:col-span-2", trash:"sm:col-span-1" }
+    : { name:"sm:col-span-6", a:"sm:col-span-2", b:"sm:col-span-3", total:"", trash:"sm:col-span-1" };
   const total=itemTotal(item,hourly?"hourly":"fixed");
   const setRow=(i,patch)=>set("priceOptions",rows.map((x,j)=>j===i?{...x,...patch}:x));
   const chip=hasTable?plural(rows.length,"ítem","ítems"):(total>0?"1 ítem":"Sin seleccionar");
@@ -188,25 +194,38 @@ function ServiceBlock({ item, index, count, hourly, open, onToggle, onChange, on
           <span className="text-[11px] font-bold text-slate-600">Ítems incluidos</span>
           <label className="flex items-center gap-1.5 text-[11px] text-slate-400">Costo interno<span className="w-28"><MoneyInput value={item.cost} onChange={v=>set("cost",v)}/></span></label>
         </div>
+        {/* Por horas manda el valor hora; por servicios, la cantidad. La columna
+            de total solo aparece cuando multiplica algo: con cantidad 1 repetiria
+            el valor unitario al lado. Las clases van literales porque Tailwind
+            no ve los nombres de clase armados en tiempo de ejecucion. */}
         <div className="hidden grid-cols-12 gap-2 px-2 pb-1 text-[10px] font-bold uppercase tracking-wide text-slate-400 sm:grid">
-          <span className="col-span-5">Servicio</span><span className="col-span-2 text-center">Cantidad</span><span className="col-span-2 text-center">Valor unitario</span><span className="col-span-3 text-right">Total</span>
+          <span className={COLS.name}>Servicio</span>
+          <span className={`${COLS.a} text-center`}>{hourly?"Valor hora":"Cantidad"}</span>
+          <span className={`${COLS.b} text-center`}>{hourly?"Cantidad de horas":"Valor unitario"}</span>
+          {showTotal&&<span className={`${COLS.total} text-right`}>Valor total</span>}
+          <span className={COLS.trash}/>
         </div>
         <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
-          {rows.map((o,i)=>{const qty=Number(o.quantity)||1;const unit=Number(o.unitPrice??o.priceCop)||0;return <div key={i} className="grid items-center gap-2 p-2.5 sm:grid-cols-12">
-            <div className="flex items-start gap-2 sm:col-span-5">
-              <GripVertical size={14} className="mt-2.5 shrink-0 text-slate-300"/>
-              <div className="min-w-0 flex-1 space-y-1">
-                <input className={`${input} py-1.5 font-semibold`} value={o.label} onChange={e=>setRow(i,{label:e.target.value})} placeholder="Nombre del ítem"/>
-                <input className={`${input} py-1.5 text-xs`} value={o.description||""} onChange={e=>setRow(i,{description:e.target.value})} placeholder="Descripción (opcional)"/>
+          {rows.map((o,i)=>{
+            const qty=Number(o.quantity)||1;
+            const unit=Number(o.unitPrice??o.priceCop)||0;
+            const qtyField=<QtyStepper value={o.quantity} onChange={v=>setRow(i,{quantity:v,priceCop:(Number(v)||1)*unit})}/>;
+            const priceField=<MoneyInput value={o.unitPrice??o.priceCop} onChange={v=>setRow(i,{unitPrice:v,priceCop:qty*(Number(v)||0)})}/>;
+            return <div key={i} className="grid items-center gap-2 p-2.5 sm:grid-cols-12">
+              <div className={`flex items-start gap-2 ${COLS.name}`}>
+                <GripVertical size={14} className="mt-2.5 shrink-0 text-slate-300"/>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <input className={`${input} py-1.5 font-semibold`} value={o.label} onChange={e=>setRow(i,{label:e.target.value})} placeholder="Nombre del ítem"/>
+                  <input className={`${input} py-1.5 text-xs`} value={o.description||""} onChange={e=>setRow(i,{description:e.target.value})} placeholder="Descripción (opcional)"/>
+                </div>
               </div>
-            </div>
-            <div className="flex justify-center sm:col-span-2"><QtyStepper value={o.quantity} onChange={v=>setRow(i,{quantity:v,priceCop:(Number(v)||1)*unit})}/></div>
-            <div className="sm:col-span-2"><MoneyInput value={o.unitPrice??o.priceCop} onChange={v=>setRow(i,{unitPrice:v,priceCop:qty*(Number(v)||0)})}/></div>
-            <div className="flex items-center justify-end gap-2 sm:col-span-3">
-              <span className="text-sm font-extrabold text-slate-900">{money(qty*unit)} <span className="text-[10px] font-bold text-slate-400">COP</span></span>
-              <button onClick={()=>set("priceOptions",rows.filter((_,j)=>j!==i))} title="Eliminar ítem" className="text-slate-300 hover:text-quemada"><Trash2 size={15}/></button>
-            </div>
-          </div>})}
+              <div className={`flex justify-center ${COLS.a}`}>{hourly?priceField:qtyField}</div>
+              <div className={`flex justify-center ${COLS.b}`}>{hourly?qtyField:priceField}</div>
+              {showTotal&&<div className={`text-right text-sm font-extrabold text-slate-900 ${COLS.total}`}>{money(qty*unit)} <span className="text-[10px] font-bold text-slate-400">COP</span></div>}
+              <div className={`flex justify-end ${COLS.trash}`}>
+                <button onClick={()=>set("priceOptions",rows.filter((_,j)=>j!==i))} title="Eliminar ítem" className="text-slate-300 hover:text-quemada"><Trash2 size={15}/></button>
+              </div>
+            </div>})}
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <button onClick={()=>set("priceOptions",[...rows,EMPTY_ROW()])} className="flex items-center gap-1 rounded-lg border-2 border-ambar px-3 py-2 text-xs font-extrabold text-ambar-dark hover:bg-ambar/10"><Plus size={14}/> Agregar ítem</button>
@@ -217,11 +236,16 @@ function ServiceBlock({ item, index, count, hourly, open, onToggle, onChange, on
         {/* Los campos de precio no ocupan espacio hasta que se piden: un bloque
             recien creado solo muestra los botones. */}
         {showPrice&&<div className="mb-3 flex flex-wrap items-end gap-3">
-          <label className={label}>Cantidad<div className="mt-1"><QtyStepper value={item.quantity} onChange={v=>set("quantity",v)} min={0}/></div></label>
-          <label className={label}>Valor unitario<div className="mt-1 w-36"><MoneyInput value={item.unitPrice} onChange={v=>set("unitPrice",v)}/></div></label>
-          {hourly&&<label className={label}>Meses<div className="mt-1"><QtyStepper value={item.months} onChange={v=>set("months",v)}/></div></label>}
+          {hourly ? <>
+            <label className={label}>Valor hora<div className="mt-1 w-36"><MoneyInput value={item.unitPrice} onChange={v=>set("unitPrice",v)}/></div></label>
+            <label className={label}>Cantidad de horas<div className="mt-1"><QtyStepper value={item.quantity} onChange={v=>set("quantity",v)} min={0}/></div></label>
+            <label className={label}>Meses<div className="mt-1"><QtyStepper value={item.months} onChange={v=>set("months",v)}/></div></label>
+          </> : <>
+            <label className={label}>Cantidad<div className="mt-1"><QtyStepper value={item.quantity} onChange={v=>set("quantity",v)} min={0}/></div></label>
+            <label className={label}>Valor unitario<div className="mt-1 w-36"><MoneyInput value={item.unitPrice} onChange={v=>set("unitPrice",v)}/></div></label>
+          </>}
           <label className="text-[11px] text-slate-400">Costo interno<div className="mt-1 w-32"><MoneyInput value={item.cost} onChange={v=>set("cost",v)}/></div></label>
-          <span className="pb-2 text-sm font-extrabold text-slate-900">{money(total)}</span>
+          {(hourly||(Number(item.quantity)||1)>1)&&<label className={label}>Valor total<div className="mt-1 pb-2 text-sm font-extrabold text-slate-900">{money(total)}</div></label>}
           <button onClick={()=>{setShowPrice(false);set("unitPrice","");}} title="Quitar el valor de este bloque" className="pb-2 text-[11px] font-semibold text-slate-400 hover:text-quemada">Quitar</button>
         </div>}
         <div className="flex flex-wrap items-center gap-2">
