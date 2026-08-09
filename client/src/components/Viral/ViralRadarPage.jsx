@@ -50,50 +50,25 @@ function DemoNotice() {
   );
 }
 
-// El embudo es lo que justifica el gasto: cuántos videos se trajeron, cuántos
-// sobrevivieron a cada filtro. Sin esto, "23 resultados" no dice nada.
+// El embudo resumido: solo mostrar ícono con tooltip
 function Funnel({ funnel, cost, cached, mode }) {
   const d = funnel.descartes || {};
-  const items = [
-    ["Traídos del proveedor", funnel.traidos],
-    [`Bajo ${((funnel.piso || 500000) / 1000).toFixed(0)}k de vistas`, -d.pocasVistas],
-    ["Fuera del rango de fechas", -d.fueraDeFecha],
-    ["Cuentas de +5M sin ratio excepcional", -d.cuentaGigante],
-    ["Duplicados unificados", -funnel.duplicadosUnificados],
-    ["Finales", funnel.finales],
-  ].filter(([, n]) => n);
+  const info = [
+    `Traídos: ${funnel.traidos}`,
+    funnel.bajoUmbral > 0 ? `${funnel.bajoUmbral} bajo 1M` : null,
+    `Bajo ${((funnel.piso || 500000) / 1000).toFixed(0)}k: -${d.pocasVistas}`,
+    `Finales: ${funnel.finales}`,
+  ].filter(Boolean).join(" · ");
 
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs">
-      <Filter size={13} className="text-slate-400" />
-      {mode === "economico" && (
-        <span className="rounded-full bg-sana/15 px-2 py-0.5 font-bold text-emerald-700">Modo prueba</span>
-      )}
-      {funnel.bajoUmbral > 0 && (
-        <span
-          title="Pasaron el piso pero no llegan al millón. Salen marcados en la tarjeta."
-          className="rounded-full bg-alerta/20 px-2 py-0.5 font-bold text-amber-800"
-        >
-          {funnel.bajoUmbral} bajo 1M
-        </span>
-      )}
-      {items.map(([label, n], i) => (
-        <span key={label} className={i === items.length - 1 ? "font-bold text-slate-900" : "text-slate-500"}>
-          {label}: <b className={n < 0 ? "text-quemada" : ""}>{n < 0 ? n : n.toLocaleString("es-CO")}</b>
-        </span>
-      ))}
-      <span className="ml-auto flex items-center gap-1.5 text-slate-500">
-        {cached ? (
-          <>
-            <DatabaseZap size={13} className="text-sana" /> Desde caché — costo USD 0,00
-          </>
-        ) : (
-          <>
-            Costo real ~USD {(cost?.realUsd ?? 0).toFixed(2)}
-            {funnel.perfilesConsultados > 0 && ` (incl. ${funnel.perfilesConsultados} perfiles)`}
-          </>
-        )}
-      </span>
+    <div className="flex items-center gap-2">
+      <button
+        title={info}
+        className="flex items-center gap-1.5 rounded-full bg-slate-100 p-2 text-slate-600 transition hover:bg-slate-200 hover:text-slate-900"
+      >
+        <Filter size={13} />
+      </button>
+      <span className="text-xs text-slate-500">{funnel.finales} resultados</span>
     </div>
   );
 }
