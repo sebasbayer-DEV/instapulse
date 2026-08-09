@@ -193,6 +193,14 @@ export const duplicateProposalService = async (id) =>
   (await json(await apiFetch(`/api/proposal-services/${id}/duplicate`, { method: "POST" }), "No se pudo duplicar el servicio.")).services;
 export const deleteProposalService = async (id) =>
   (await json(await apiFetch(`/api/proposal-services/${id}`, { method: "DELETE" }), "No se pudo eliminar el servicio.")).services;
+
+// ---- Sugerencias de IA sobre las cotizaciones de una empresa ----
+export const getProposalSuggestions = async (companyId) =>
+  (await json(await apiFetch(`/api/proposal-suggestions${companyId ? `?companyId=${encodeURIComponent(companyId)}` : ""}`), "No se pudieron cargar las sugerencias.")).suggestions;
+export const analyzeProposalSuggestions = async (companyId) =>
+  json(await apiFetch("/api/proposal-suggestions/analyze", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ companyId }) }), "No se pudo analizar con IA.");
+export const setSuggestionStatus = async (id, status) =>
+  (await json(await apiFetch(`/api/proposal-suggestions/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }) }), "No se pudo actualizar la sugerencia.")).suggestions;
 export const importProposalReference = async (payload) =>
   (await json(await apiFetch("/api/proposals/import-reference", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }), "No se pudo importar la cotización.")).draft;
 

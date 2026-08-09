@@ -26,6 +26,63 @@ export async function translateProposalContent(payload, apiKey) {
   catch { throw new Error("La IA no devolvió una traducción válida. Intenta nuevamente."); }
 }
 
+/**
+ * Detecta servicios que se repiten en las cotizaciones anteriores de UNA
+ * empresa para proponerlos como catalogo reutilizable.
+ *
+ * Solo propone: nada se guarda sin que el usuario lo revise. Por eso el modelo
+ * debe devolver de donde sacó cada cosa (cotizaciones de origen) y qué tan
+ * seguro está, para que esa revisión pueda hacerse con criterio.
+ */
+export async function suggestMainServices({ proposals = [], existingServices = [], categories = [] }, apiKey) {
+  // Primero lo que el usuario puede resolver: si no hay nada que analizar, ese
+  // es el problema, no la configuracion del servidor.
+  if (!proposals.length) throw new Error("Esta empresa todavía no tiene cotizaciones para analizar.");
+  if (!apiKey) throw new Error("No hay OPENAI_API_KEY configurada.");
+
+  const client = new OpenAI({ apiKey });
+  const corpus = proposals.slice(0, 60).map((p) => ({
+    id: p.id,
+    title: p.title,
+    blocks: (p.items || []).map((b) => ({
+      name: b.name,
+      description: String(b.description || "").slice(0, 400),
+      unitPrice: Number(b.unitPrice) || 0,
+      quantity: Number(b.quantity) || 1,
+      items: (b.priceOptions || []).map((o) => ({ label: o.label, description: String(o.description || "").slice(0, 200), quantity: Number(o.quantity) || 1, unitPrice: Number(o.unitPrice ?? o.priceCop) || 0 })),
+    })),
+  }));
+
+  const response = await client.responses.create({
+    model: "gpt-5-mini",
+    instructions: `You analyse a freelancer/agency's past quotations and propose a reusable catalogue of MAIN SERVICES.
+
+Group blocks that are the same offering even when the wording differs ("Consultoría TikTok", "Consultoria para TikTok e IG" -> one service). Only propose a service that appears in at least two quotations, OR one that appears once but is clearly a self-contained recurring offering.
+
+For every proposal you must:
+- suggestedName: the clearest, most professional wording found across the variants.
+- suggestedDescription: one or two sentences describing what it includes. Base it on what the quotations actually say; never invent scope.
+- suggestedCategory: exactly one of ${JSON.stringify(categories)}.
+- estimatedPrice: the MEDIAN base price seen across occurrences, as a number. Use 0 if prices vary too much to be meaningful.
+- variablePrice: true when prices differ wildly between quotations.
+- detectedItems: the line items that usually come with it (name, description, defaultQuantity, unitPrice). Use the most frequent values, not an average of everything.
+- sourceProposalIds: the ids of the quotations where you found it. Never leave empty.
+- confidence: 0-100. High only when the wording and the items are consistent across occurrences.
+- duplicateOf: if it clearly matches one of the existing catalogue services, its name. Otherwise null.
+
+Do not propose services that already exist in the catalogue unless the detected version has meaningfully different items; in that case set duplicateOf.
+Return valid JSON only: { "suggestions": [ ... ] }. No markdown. At most 12 suggestions, ordered by confidence descending.`,
+    input: JSON.stringify({ existingServices: existingServices.map((s) => ({ name: s.name, category: s.category, items: (s.items || []).map((i) => i.name) })), quotations: corpus }),
+  });
+
+  try {
+    const parsed = JSON.parse(String(response.output_text || "").replace(/^```json\s*|\s*```$/g, ""));
+    return Array.isArray(parsed?.suggestions) ? parsed.suggestions : [];
+  } catch {
+    throw new Error("La IA no devolvió sugerencias válidas. Intenta nuevamente.");
+  }
+}
+
 export async function importProposalReference({ fileDataUrl, fileName, mimeType }, apiKey) {
   if (!apiKey) throw new Error("No hay OPENAI_API_KEY configurada.");
   if (!/^data:.*;base64,/.test(fileDataUrl || "")) throw new Error("Archivo de referencia inválido.");

@@ -14,7 +14,9 @@ import CompanyDetail from "./CompanyDetail.jsx";
 import CatalogPicker from "./CatalogPicker.jsx";
 import ShareLinkModal from "./ShareLinkModal.jsx";
 import SendProposalModal from "./SendProposalModal.jsx";
-import { setProposalLink, sendProposalEmail, getEmailConfig } from "../../lib/suiteApi.js";
+import SuggestionReview from "./SuggestionReview.jsx";
+import { CATEGORIES } from "./ServicesCatalog.jsx";
+import { setProposalLink, sendProposalEmail, getEmailConfig, getProposalSuggestions, analyzeProposalSuggestions, setSuggestionStatus } from "../../lib/suiteApi.js";
 import { buildInvoicePdfBase64 } from "../../lib/billingPdf.js";
 import { PROPOSAL_STATUS, STATUS_ORDER } from "./proposalStatus.js";
 import { appUrl } from "../../lib/basePath.js";
@@ -333,6 +335,7 @@ export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsume
   const [linkFor,setLinkFor]=useState(null);
   const [sendFor,setSendFor]=useState(null);
   const [emailConfig,setEmailConfig]=useState(null);
+  const [reviewing,setReviewing]=useState(null);
   const toastRef=useRef(null);
   const hiddenDocRef=useRef(null);
   // Aviso breve para acciones que no cambian de pantalla (copiar link, duplicar,
@@ -367,8 +370,8 @@ export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsume
 
   useEffect(()=>{
     if(isDemo)return;
-    Promise.all([getProposals(),getProposalTrm().catch(()=>null),getProposalServices().catch(()=>[]),getEmailConfig().catch(()=>null)])
-      .then(([d,rate,svcs,mail])=>{setData(d);setServices(svcs||[]);setEmailConfig(mail);setForm(x=>({...x,trm:rate?.trm||"",trmDate:rate?.date||"",...(d.companies?.length?{issuerCompanyId:d.companies[0].id,intro:d.companies[0].coverText,terms:d.companies[0].defaultTerms}:{})}));})
+    Promise.all([getProposals(),getProposalTrm().catch(()=>null),getProposalServices().catch(()=>[]),getEmailConfig().catch(()=>null),getProposalSuggestions().catch(()=>[])])
+      .then(([d,rate,svcs,mail,sugs])=>{setData(d);setServices(svcs||[]);setEmailConfig(mail);setSuggestions((sugs||[]).filter(s=>s.status==="pendiente"));setForm(x=>({...x,trm:rate?.trm||"",trmDate:rate?.date||"",...(d.companies?.length?{issuerCompanyId:d.companies[0].id,intro:d.companies[0].coverText,terms:d.companies[0].defaultTerms}:{})}));})
       .catch(e=>setError(e.message));
   },[isDemo]);
 
@@ -1034,10 +1037,22 @@ export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsume
     onDuplicateService:async id=>{ setServices(await duplicateProposalService(id)); flash("Servicio duplicado."); },
     onDeleteService:async id=>{ setServices(await deleteProposalService(id)); flash("Servicio eliminado del catálogo."); },
     onUseService:(company,service)=>{ startCreateWith(company,[serviceToBlock(service)]); flash(`"${service.name}" agregado a una cotización nueva.`); },
-    onImportServicesAi:()=>flash("El análisis con IA llega en el siguiente paso."),
-    onReviewSuggestion:()=>{},
-    onSeeAllSuggestions:()=>{},
+    // La IA solo PROPONE: deja sugerencias pendientes que hay que revisar.
+    onImportServicesAi:async company=>{
+      setAiBusy(true);setError("");
+      try{
+        const r=await analyzeProposalSuggestions(company.id);
+        setSuggestions(r.suggestions||[]);
+        const n=(r.suggestions||[]).filter(s=>s.status==="pendiente").length;
+        flash(n?`${n} ${n===1?"servicio detectado":"servicios detectados"} en ${r.analyzed} ${r.analyzed===1?"cotización":"cotizaciones"}. Revísalos antes de guardarlos.`:"La IA no encontró servicios repetidos que valga la pena guardar.");
+      }catch(e){ setError(e.message); flash(e.message) }
+      finally{ setAiBusy(false) }
+    },
+    onReviewSuggestion:s=>setReviewing(s),
+    onSeeAllSuggestions:()=>flash(`${suggestions.length} sugerencias en total. Revísalas una por una desde el panel.`),
   };
+
+  const resolveSuggestion=async(id,status)=>{ setSuggestions(await setSuggestionStatus(id,status)); };
 
   const patchProposal=p=>setData(d=>({...d,proposals:d.proposals.map(x=>x.id===p.id?p:x)}));
 
@@ -1068,6 +1083,27 @@ export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsume
       proposal={sendFor} company={sendCompany} url={shareUrl(sendFor)} emailConfig={emailConfig}
       onSend={sendProposal} onClose={()=>setSendFor(null)}
       onGoConfig={()=>{setSendFor(null);flash("La configuración de correo está en el módulo Cobros.")}}
+    />}
+    {reviewing&&<SuggestionReview
+      suggestion={reviewing}
+      categories={CATEGORIES}
+      existingServices={services.filter(s=>s.companyId===reviewing.companyId)}
+      proposals={data.proposals}
+      onSaveNew={async payload=>{
+        setServices(await createProposalService({...payload,companyId:reviewing.companyId}));
+        await resolveSuggestion(reviewing.id,"guardada");
+        setReviewing(null);flash(`"${payload.name}" guardado en el catálogo.`);
+      }}
+      onMerge={async(id,payload)=>{
+        setServices(await updateProposalService(id,payload));
+        await resolveSuggestion(reviewing.id,"guardada");
+        setReviewing(null);flash("Servicio del catálogo actualizado con lo detectado.");
+      }}
+      onDiscard={async()=>{
+        await resolveSuggestion(reviewing.id,"descartada");
+        setReviewing(null);flash("Sugerencia descartada. No volverá a proponerse.");
+      }}
+      onClose={()=>setReviewing(null)}
     />}
     {/* Render fuera de pantalla para poder capturar el PDF del documento. */}
     {sendFor&&<div className="pointer-events-none fixed -left-[9999px] top-0" aria-hidden><div ref={hiddenDocRef}><ProposalView proposal={sendFor}/></div></div>}

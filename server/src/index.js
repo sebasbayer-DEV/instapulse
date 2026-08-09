@@ -68,8 +68,9 @@ import { getCompanies as getBillingCompanies, createCompany as createBillingComp
 import { getDocuments, saveDocument, updateDocument, deleteDocument, readDocumentFile, MIME_EXT } from "./lib/billingDocs.js";
 import { getProposals, createProposal, updateProposal, acceptProposal, deleteProposal, duplicateProposal, markProposalViewed, markProposalSent, setProposalLink, publicProposal, DEFAULT_INTRO } from "./lib/proposals.js";
 import { getProposalCompanies, createProposalCompany, updateProposalCompany, deleteProposalCompany } from "./lib/proposalCompanies.js";
-import { getProposalServices, createProposalService, updateProposalService, duplicateProposalService, deleteProposalService, deleteServicesOfCompany } from "./lib/proposalServices.js";
-import { writeProposalText, translateProposalContent, importProposalReference } from "./lib/proposalAi.js";
+import { getProposalServices, createProposalService, updateProposalService, duplicateProposalService, deleteProposalService, deleteServicesOfCompany, SERVICE_CATEGORIES } from "./lib/proposalServices.js";
+import { writeProposalText, translateProposalContent, importProposalReference, suggestMainServices } from "./lib/proposalAi.js";
+import { getSuggestions, replacePendingSuggestions, setSuggestionStatus, deleteSuggestionsOfCompany } from "./lib/proposalSuggestions.js";
 import { resolveShare } from "./lib/shareIndex.js";
 import * as rateFormula from "./config/rateFormula.js";
 
@@ -2326,8 +2327,9 @@ app.patch("/api/proposal-companies/:id", requireIgAuth, (req, res) => {
   res.json({ ok: true, company });
 });
 app.delete("/api/proposal-companies/:id", requireIgAuth, (req, res) => {
-  // El catalogo de servicios pertenece a la empresa: si la empresa se va, se va con ella.
+  // El catalogo y sus sugerencias pertenecen a la empresa: si la empresa se va, se van con ella.
   deleteServicesOfCompany(req.ig.igUserId, req.params.id);
+  deleteSuggestionsOfCompany(req.ig.igUserId, req.params.id);
   res.json({ ok: true, companies: deleteProposalCompany(req.ig.igUserId, req.params.id), services: getProposalServices(req.ig.igUserId) });
 });
 
@@ -2351,6 +2353,31 @@ app.post("/api/proposal-services/:id/duplicate", requireIgAuth, (req, res) => {
 });
 app.delete("/api/proposal-services/:id", requireIgAuth, (req, res) => {
   res.json({ ok: true, services: deleteProposalService(req.ig.igUserId, req.params.id) });
+});
+
+// ---- Sugerencias de IA sobre las cotizaciones de una empresa ----
+app.get("/api/proposal-suggestions", requireIgAuth, (req, res) => {
+  res.json({ ok: true, suggestions: getSuggestions(req.ig.igUserId, req.query.companyId || null) });
+});
+app.post("/api/proposal-suggestions/analyze", requireIgAuth, async (req, res) => {
+  try {
+    const companyId = String(req.body?.companyId || "");
+    if (!companyId) throw Object.assign(new Error("Falta la empresa a analizar."), { status: 400 });
+    // Solo las cotizaciones de ESA empresa: los catalogos no se mezclan.
+    const proposals = getProposals(req.ig.igUserId).filter((p) => p.issuerCompanyId === companyId);
+    const existingServices = getProposalServices(req.ig.igUserId, companyId);
+    const raw = await suggestMainServices({ proposals, existingServices, categories: SERVICE_CATEGORIES }, OPENAI_API_KEY);
+    const suggestions = replacePendingSuggestions(req.ig.igUserId, companyId, raw);
+    console.log(`\n[/api/proposal-suggestions] ${raw.length} sugerencias sobre ${proposals.length} cotizaciones.`);
+    res.json({ ok: true, suggestions, analyzed: proposals.length });
+  } catch (err) {
+    sendError(res, { details: { status: err.status || 500, type: "servicios_ia", message: err.message, hint: "" } });
+  }
+});
+app.patch("/api/proposal-suggestions/:id", requireIgAuth, (req, res) => {
+  const suggestion = setSuggestionStatus(req.ig.igUserId, req.params.id, req.body?.status);
+  if (!suggestion) return sendError(res, { details: { status: 404, type: "servicios_ia", message: "Sugerencia no encontrada.", hint: "" } });
+  res.json({ ok: true, suggestions: getSuggestions(req.ig.igUserId, suggestion.companyId) });
 });
 app.post("/api/proposals/write", requireIgAuth, async (req, res) => {
   try { res.json({ ok: true, text: await writeProposalText(req.body || {}, OPENAI_API_KEY) }); }
