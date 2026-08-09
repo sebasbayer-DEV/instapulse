@@ -4,7 +4,7 @@
 // usarlo en una cotizacion se copia: por eso el aviso de que tocar el catalogo
 // no cambia lo ya cotizado — no es una advertencia decorativa, es como funciona.
 import { useMemo, useState } from "react";
-import { Search, Plus, Sparkles, ChevronDown, Pencil, Copy, Trash2, Loader2, X, FileText, CheckSquare, Clock, Package, Info, MoreHorizontal, ArrowRight } from "lucide-react";
+import { Search, Plus, Sparkles, ChevronDown, Pencil, Copy, Trash2, Loader2, X, FileText, CheckSquare, Clock, Package, Info, ArrowRight, FileUp } from "lucide-react";
 
 const input = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-ambar";
 const lbl = "block text-[11px] font-bold text-slate-600";
@@ -194,7 +194,7 @@ function ServiceCard({ service, usedIn, open, onToggle, onUse, onEdit, onDuplica
   );
 }
 
-export default function ServicesCatalog({ company, services, proposals, suggestions = [], aiBusy, onCreate, onUpdate, onDuplicate, onDelete, onUse, onImportAi, onReviewSuggestion, onSeeAllSuggestions }) {
+export default function ServicesCatalog({ company, services, proposals, suggestions = [], aiBusy, onCreate, onUpdate, onDuplicate, onDelete, onUse, onImportAi, onImportFile, onReviewSuggestion, onSeeAllSuggestions }) {
   const [query, setQuery] = useState("");
   const [cat, setCat] = useState("all");
   const [openId, setOpenId] = useState(null);
@@ -259,10 +259,17 @@ export default function ServicesCatalog({ company, services, proposals, suggesti
             {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
           </select>
           <div className="text-center">
-            <button disabled={aiBusy} onClick={onImportAi} className="flex items-center gap-1.5 rounded-lg border border-violet-300 px-3 py-2.5 text-sm font-bold text-violet-700 transition hover:bg-violet-50 disabled:opacity-50">
-              {aiBusy ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />} Importar con IA desde cotizaciones
-            </button>
-            <p className="mt-1 max-w-[230px] text-[11px] leading-tight text-slate-400">La IA analiza tus cotizaciones anteriores y agrupa servicios similares.</p>
+            <div className="flex items-center gap-2">
+              <button disabled={!!aiBusy} onClick={onImportAi} className="flex items-center gap-1.5 rounded-lg border border-violet-300 px-3 py-2.5 text-sm font-bold text-violet-700 transition hover:bg-violet-50 disabled:opacity-50">
+                {aiBusy === "quotes" ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />} Importar con IA desde cotizaciones
+              </button>
+              <label className={`flex cursor-pointer items-center gap-1.5 rounded-lg border border-violet-300 px-3 py-2.5 text-sm font-bold text-violet-700 transition hover:bg-violet-50 ${aiBusy ? "pointer-events-none opacity-50" : ""}`}>
+                {aiBusy === "file" ? <Loader2 size={15} className="animate-spin" /> : <FileUp size={15} />} Subir PDF
+                <input hidden type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                  onChange={(e) => { const f = e.target.files?.[0]; if (f) onImportFile(f); e.target.value = ""; }} />
+              </label>
+            </div>
+            <p className="mt-1 max-w-[330px] text-[11px] leading-tight text-slate-400">La IA agrupa servicios similares de tus cotizaciones anteriores, o los lee de un PDF que subas.</p>
           </div>
           <button onClick={() => setDrawer(emptyService(company.id))} className="flex items-center gap-1.5 rounded-lg bg-ambar px-4 py-2.5 text-sm font-extrabold text-white transition hover:brightness-95">
             <Plus size={16} /> Nuevo servicio principal
@@ -284,7 +291,15 @@ export default function ServicesCatalog({ company, services, proposals, suggesti
               <Package size={28} className="mx-auto text-slate-300" />
               <p className="mt-2 text-sm font-semibold text-slate-700">Todavía no hay servicios en el catálogo</p>
               <p className="mt-1 text-sm text-slate-500">Guarda los bloques que repites y añádelos completos a cada cotización.</p>
-              <button onClick={() => setDrawer(emptyService(company.id))} className="mx-auto mt-4 flex items-center gap-1.5 rounded-lg bg-ambar px-4 py-2.5 text-sm font-extrabold text-white hover:brightness-95"><Plus size={16} /> Crear el primero</button>
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                <button onClick={() => setDrawer(emptyService(company.id))} className="flex items-center gap-1.5 rounded-lg bg-ambar px-4 py-2.5 text-sm font-extrabold text-white hover:brightness-95"><Plus size={16} /> Crear el primero</button>
+                <label className={`flex cursor-pointer items-center gap-1.5 rounded-lg border border-violet-300 px-4 py-2.5 text-sm font-bold text-violet-700 hover:bg-violet-50 ${aiBusy ? "pointer-events-none opacity-50" : ""}`}>
+                  {aiBusy === "file" ? <Loader2 size={15} className="animate-spin" /> : <FileUp size={15} />} Subir un PDF y que la IA los lea
+                  <input hidden type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                    onChange={(e) => { const f = e.target.files?.[0]; if (f) onImportFile(f); e.target.value = ""; }} />
+                </label>
+              </div>
+              <p className="mt-2 text-xs text-slate-400">Si ya tienes una cotización o lista de precios en PDF, es la forma más rápida de empezar.</p>
             </div>
           ) : !shown.length ? (
             <p className="rounded-2xl border-2 border-dashed border-slate-200 p-8 text-center text-sm text-slate-500">Ningún servicio coincide con la búsqueda.</p>
@@ -313,7 +328,10 @@ export default function ServicesCatalog({ company, services, proposals, suggesti
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-violet-100 text-violet-700"><Sparkles size={15} /></span>
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-bold text-slate-900">{s.suggestedName}</div>
-                    <div className="truncate text-[11px] text-slate-500">Encontrada en {s.sourceProposalIds?.length || 0} {(s.sourceProposalIds?.length || 0) === 1 ? "cotización" : "cotizaciones"}{s.confidence ? ` · ${s.confidence}% de confianza` : ""}</div>
+                    <div className="truncate text-[11px] text-slate-500">
+                      {s.sourceFileName ? `De ${s.sourceFileName}` : `Encontrada en ${s.sourceProposalIds?.length || 0} ${(s.sourceProposalIds?.length || 0) === 1 ? "cotización" : "cotizaciones"}`}
+                      {s.confidence ? ` · ${s.confidence}% de confianza` : ""}
+                    </div>
                   </div>
                   <button onClick={() => onReviewSuggestion(s)} className="shrink-0 rounded-lg border border-violet-300 bg-white px-3 py-1.5 text-xs font-bold text-violet-700 hover:bg-violet-50">Revisar</button>
                 </div>

@@ -2,7 +2,7 @@
 // empresa que las emite, no en una lista aparte. Cada empresa es una carpeta
 // que se despliega y muestra solo lo suyo.
 import { useEffect, useRef, useState } from "react";
-import { Search, Plus, Building2, Pencil, MoreHorizontal, ChevronDown, Copy, Link2, Mail, Trash2, Eye, Archive, Printer, FileText, Send, DollarSign, Calendar } from "lucide-react";
+import { Search, Plus, Building2, Pencil, MoreHorizontal, ChevronDown, Copy, Link2, Mail, Trash2, Eye, Archive, Printer, FileText, Send, DollarSign, Calendar, Package } from "lucide-react";
 import { proposalTotals } from "../../lib/money.js";
 import { PROPOSAL_STATUS, STATUS_ORDER, EN_JUEGO, EN_NEGOCIACION, SIN_ENVIAR, statusMeta, compactMoney } from "./proposalStatus.js";
 
@@ -96,12 +96,17 @@ function CompanyFolder({ company, proposals, open, onToggle, actions }) {
         </button>
 
         <div className="flex shrink-0 items-center gap-2">
+          {/* "Ver empresa" es la puerta al catálogo y a la configuración: va a la
+              vista, no escondida en el menú de tres puntos. */}
+          <button onClick={() => actions.onOpenCompany(company)} className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-700 transition hover:bg-slate-50">
+            <Building2 size={15} /> Ver empresa
+          </button>
           <button onClick={() => actions.onNewProposal(company)} className="flex items-center gap-1.5 rounded-lg border-2 border-ambar px-3 py-2 text-sm font-extrabold text-ambar-dark transition hover:bg-ambar/10">
             <Plus size={15} /> Nueva cotización
           </button>
           <button onClick={() => actions.onEditCompany(company)} title="Editar empresa" className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"><Pencil size={16} /></button>
           <ActionsMenu items={[
-            { icon: <Building2 size={15} />, label: "Ver empresa", onClick: () => actions.onOpenCompany(company) },
+            { icon: <Package size={15} />, label: "Servicios principales", onClick: () => actions.onOpenCompany(company, "servicios") },
             { icon: <Trash2 size={15} />, label: "Eliminar empresa", onClick: () => actions.onDeleteCompany(company), danger: true },
           ]} />
           <button onClick={onToggle} title={open ? "Contraer" : "Expandir"} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100">

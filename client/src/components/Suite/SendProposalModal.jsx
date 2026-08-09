@@ -1,7 +1,7 @@
 // Enviar la cotización por correo. El PDF se arma en el navegador (que es
 // donde vive el render del documento) y el servidor solo lo adjunta.
 import { useState } from "react";
-import { X, Mail, Loader2, Paperclip, Link2, Info, Settings } from "lucide-react";
+import { X, Mail, Loader2, Paperclip, Link2, Info, Settings, Sparkles } from "lucide-react";
 import ChipInput from "./ChipInput.jsx";
 
 const input = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-ambar";
@@ -10,7 +10,7 @@ const lbl = "block text-[11px] font-bold text-slate-600";
 /** Rellena {documento}, {empresa} y {cliente} de las plantillas de la empresa. */
 const fill = (tpl, vars) => String(tpl || "").replace(/\{(documento|empresa|cliente)\}/g, (_, k) => vars[k] ?? "");
 
-export default function SendProposalModal({ proposal, company, url, emailConfig, onSend, onClose, onGoConfig }) {
+export default function SendProposalModal({ proposal, company, url, emailConfig, onSend, onImprove, onClose, onGoConfig }) {
   const cfg = company?.sendConfig || {};
   const vars = { documento: proposal.title || "Propuesta comercial", empresa: company?.name || "", cliente: proposal.client || "" };
 
@@ -22,7 +22,21 @@ export default function SendProposalModal({ proposal, company, url, emailConfig,
   const [includeLink, setIncludeLink] = useState(cfg.includeLink !== false && cfg.allowLink !== false);
   const [receipt, setReceipt] = useState(!!cfg.requestReadReceipt);
   const [busy, setBusy] = useState(false);
+  const [improving, setImproving] = useState(false);
+  const [undo, setUndo] = useState(null);
   const [error, setError] = useState("");
+
+  // Guarda lo anterior para poder volver: si el texto mejorado no gusta, no se
+  // perdió lo que el usuario había escrito.
+  const improve = async () => {
+    setImproving(true); setError("");
+    try {
+      const draft = await onImprove({ subject, message });
+      setUndo({ subject, message });
+      setSubject(draft.subject); setMessage(draft.message);
+    } catch (e) { setError(e.message); }
+    finally { setImproving(false); }
+  };
 
   const send = async () => {
     setBusy(true); setError("");
@@ -63,7 +77,20 @@ export default function SendProposalModal({ proposal, company, url, emailConfig,
           <div><span className={lbl}>Para</span><div className="mt-1"><ChipInput value={to} onChange={setTo} placeholder="correo@cliente.com" /></div></div>
           <div><span className={lbl}>Copia</span><div className="mt-1"><ChipInput value={cc} onChange={setCc} placeholder="Opcional" /></div></div>
           <label className="block"><span className={lbl}>Asunto</span><input className={`${input} mt-1`} value={subject} onChange={(e) => setSubject(e.target.value)} /></label>
-          <label className="block"><span className={lbl}>Mensaje</span><textarea rows={7} className={`${input} mt-1 resize-y`} value={message} onChange={(e) => setMessage(e.target.value)} /></label>
+
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <span className={lbl}>Mensaje</span>
+              <div className="flex items-center gap-2">
+                {undo && <button onClick={() => { setSubject(undo.subject); setMessage(undo.message); setUndo(null); }} className="text-[11px] font-bold text-slate-500 hover:text-slate-900">Deshacer</button>}
+                <button disabled={improving} onClick={improve} className="flex items-center gap-1.5 rounded-lg border border-violet-300 px-2.5 py-1 text-[11px] font-bold text-violet-700 transition hover:bg-violet-50 disabled:opacity-50">
+                  {improving ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />} Mejorar con IA
+                </button>
+              </div>
+            </div>
+            <textarea rows={7} className={`${input} mt-1 resize-y`} value={message} onChange={(e) => setMessage(e.target.value)} />
+            <p className="mt-1 text-[10px] text-slate-400">La IA parte de lo que escribiste y lo pule; no inventa precios ni fechas.</p>
+          </div>
 
           <div className="space-y-2.5 rounded-xl bg-slate-50 p-3.5">
             <label className="flex items-start gap-2.5">

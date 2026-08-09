@@ -83,6 +83,85 @@ Return valid JSON only: { "suggestions": [ ... ] }. No markdown. At most 12 sugg
   }
 }
 
+/**
+ * Extrae servicios reutilizables desde un PDF/DOCX (una cotizacion vieja, un
+ * portafolio, una lista de precios). Sirve sobre todo la primera vez, cuando
+ * todavia no hay cotizaciones cargadas que analizar.
+ *
+ * Devuelve la misma forma que suggestMainServices para que ambas entren por la
+ * misma revision: la IA propone, el usuario confirma.
+ */
+export async function suggestServicesFromFile({ fileDataUrl, fileName, mimeType, existingServices = [], categories = [] }, apiKey) {
+  if (!/^data:.*;base64,/.test(fileDataUrl || "")) throw new Error("Archivo inválido.");
+  if (String(fileDataUrl).length > 14_000_000) throw new Error("El archivo debe pesar menos de 10 MB.");
+  if (!apiKey) throw new Error("No hay OPENAI_API_KEY configurada.");
+
+  const client = new OpenAI({ apiKey });
+  const response = await client.responses.create({
+    model: "gpt-5-mini",
+    instructions: `Read the attached document (a quotation, price list or services portfolio) and extract a catalogue of reusable MAIN SERVICES.
+
+A main service is a self-contained offering, usually a section heading with a paragraph and a table under it. The rows of that table are its ITEMS — never turn each row into its own main service.
+
+For each service return:
+- suggestedName: the heading, cleaned up and professional.
+- suggestedDescription: one or two sentences taken from the document. Never invent scope that is not written there.
+- suggestedCategory: exactly one of ${JSON.stringify(categories)}.
+- estimatedPrice: the service's total or "from" price as a number. 0 if the document does not state one.
+- variablePrice: true when the document says the price depends on scope.
+- detectedItems: the rows (name, description, defaultQuantity, unitPrice). Use 1 when quantity is not stated. Never invent a price that is not in the document.
+- confidence: 0-100, based on how explicit the document is.
+- duplicateOf: the name of an existing catalogue service it clearly matches, or null.
+
+Never invent services that are not in the document. Currency is COP unless stated otherwise.
+Return valid JSON only: { "suggestions": [ ... ] }. No markdown. At most 15 services.`,
+    input: [{ role: "user", content: [
+      { type: "input_file", filename: String(fileName || "documento.pdf").slice(0, 180), file_data: fileDataUrl },
+      { type: "input_text", text: `MIME type: ${mimeType || "unknown"}. Existing catalogue: ${JSON.stringify(existingServices.map((s) => s.name))}. Extract the reusable services.` },
+    ] }],
+  });
+
+  try {
+    const parsed = JSON.parse(String(response.output_text || "").replace(/^```json\s*|\s*```$/g, ""));
+    return Array.isArray(parsed?.suggestions) ? parsed.suggestions : [];
+  } catch {
+    throw new Error("No se pudieron extraer servicios de este documento.");
+  }
+}
+
+/**
+ * Reescribe el asunto y el mensaje del correo con el que se manda una
+ * cotizacion. Parte de lo que el usuario ya escribio: mejora su texto, no lo
+ * reemplaza por uno generico.
+ */
+export async function writeProposalEmail({ subject, message, proposal = {}, companyName, language = "es" }, apiKey) {
+  if (!apiKey) throw new Error("No hay OPENAI_API_KEY configurada.");
+  const client = new OpenAI({ apiKey });
+  const target = language === "en" ? "English" : "Spanish";
+  const response = await client.responses.create({
+    model: "gpt-5-mini",
+    instructions: `Improve the subject line and body of an email that delivers a commercial proposal, in ${target}.
+
+Keep the sender's intent and any specific detail they already wrote — you are polishing their draft, not replacing it with a template. Warm, direct, professional; no corporate filler, no exclamation marks, no emoji. Body: 3 to 5 short lines, ending with a clear next step. Do not mention prices, dates or deliverables that are not given to you. Do not add a signature or a link: those are appended separately.
+
+Return valid JSON only: { "subject": "...", "message": "..." }. No markdown.`,
+    input: JSON.stringify({
+      sender: companyName || "",
+      client: proposal.client || "",
+      documentTitle: proposal.title || "",
+      currentSubject: subject || "",
+      currentMessage: message || "",
+      servicesIncluded: (proposal.items || []).map((i) => i.name).filter(Boolean).slice(0, 12),
+    }),
+  });
+  try {
+    const out = JSON.parse(String(response.output_text || "").replace(/^```json\s*|\s*```$/g, ""));
+    return { subject: String(out.subject || subject || "").slice(0, 300), message: String(out.message || message || "") };
+  } catch {
+    throw new Error("La IA no devolvió un texto válido. Intenta nuevamente.");
+  }
+}
+
 export async function importProposalReference({ fileDataUrl, fileName, mimeType }, apiKey) {
   if (!apiKey) throw new Error("No hay OPENAI_API_KEY configurada.");
   if (!/^data:.*;base64,/.test(fileDataUrl || "")) throw new Error("Archivo de referencia inválido.");

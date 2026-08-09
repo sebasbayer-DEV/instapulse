@@ -199,6 +199,10 @@ export const getProposalSuggestions = async (companyId) =>
   (await json(await apiFetch(`/api/proposal-suggestions${companyId ? `?companyId=${encodeURIComponent(companyId)}` : ""}`), "No se pudieron cargar las sugerencias.")).suggestions;
 export const analyzeProposalSuggestions = async (companyId) =>
   json(await apiFetch("/api/proposal-suggestions/analyze", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ companyId }) }), "No se pudo analizar con IA.");
+export const suggestServicesFromFile = async (payload) =>
+  json(await apiFetch("/api/proposal-suggestions/from-file", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }), "No se pudieron extraer servicios del documento.");
+export const draftProposalEmail = async (id, payload) =>
+  (await json(await apiFetch(`/api/proposals/${id}/email-draft`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }), "No se pudo mejorar el texto.")).draft;
 export const setSuggestionStatus = async (id, status) =>
   (await json(await apiFetch(`/api/proposal-suggestions/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }) }), "No se pudo actualizar la sugerencia.")).suggestions;
 export const importProposalReference = async (payload) =>

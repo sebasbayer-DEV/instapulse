@@ -17,6 +17,8 @@ function clean(x = {}, companyId) {
     currency: "COP",
     confidence: Math.min(100, Math.max(0, Number(x.confidence) || 0)),
     sourceProposalIds: (Array.isArray(x.sourceProposalIds) ? x.sourceProposalIds : []).slice(0, 40).map((v) => String(v).slice(0, 60)),
+    // Cuando la sugerencia sale de un archivo subido, el origen es el archivo.
+    sourceFileName: x.sourceFileName ? String(x.sourceFileName).slice(0, 180) : null,
     duplicateOf: x.duplicateOf ? String(x.duplicateOf).slice(0, 160) : null,
     detectedItems: (Array.isArray(x.detectedItems) ? x.detectedItems : []).slice(0, 30).map((it) => ({
       name: String(it.name || "").slice(0, 160),
@@ -38,18 +40,25 @@ export function getSuggestions(userId, companyId) {
  * guardado o descartado se conserva: si el usuario descartó algo, un análisis
  * posterior no debería volver a proponerselo como si fuera nuevo.
  */
-export function replacePendingSuggestions(userId, companyId, list) {
+export function replacePendingSuggestions(userId, companyId, list, { append = false } = {}) {
   const all = loadJson(userId, FILE, []);
-  const resueltas = all.filter((x) => x.companyId === companyId && x.status !== "pendiente");
+  const mias = all.filter((x) => x.companyId === companyId);
+  const resueltas = mias.filter((x) => x.status !== "pendiente");
   const descartadas = new Set(resueltas.filter((x) => x.status === "descartada").map((x) => x.suggestedName.toLowerCase().trim()));
+  // Al sumar (import desde archivo) se conserva lo pendiente que ya estaba,
+  // pero sin repetir un nombre que ya está esperando revisión.
+  const conservadas = append ? mias.filter((x) => x.status === "pendiente") : [];
+  const yaPendientes = new Set(conservadas.map((x) => x.suggestedName.toLowerCase().trim()));
 
   const nuevas = list
     .map((x) => clean(x, companyId))
-    .filter((x) => x.suggestedName && !descartadas.has(x.suggestedName.toLowerCase().trim()))
+    .filter((x) => x.suggestedName)
+    .filter((x) => !descartadas.has(x.suggestedName.toLowerCase().trim()))
+    .filter((x) => !yaPendientes.has(x.suggestedName.toLowerCase().trim()))
     .map((x) => ({ id: randomUUID(), ...x, createdAt: new Date().toISOString() }));
 
   const otras = all.filter((x) => x.companyId !== companyId);
-  saveJson(userId, FILE, [...nuevas, ...resueltas, ...otras]);
+  saveJson(userId, FILE, [...nuevas, ...conservadas, ...resueltas, ...otras]);
   return getSuggestions(userId, companyId);
 }
 

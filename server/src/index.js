@@ -69,7 +69,7 @@ import { getDocuments, saveDocument, updateDocument, deleteDocument, readDocumen
 import { getProposals, createProposal, updateProposal, acceptProposal, deleteProposal, duplicateProposal, markProposalViewed, markProposalSent, setProposalLink, publicProposal, DEFAULT_INTRO } from "./lib/proposals.js";
 import { getProposalCompanies, createProposalCompany, updateProposalCompany, deleteProposalCompany } from "./lib/proposalCompanies.js";
 import { getProposalServices, createProposalService, updateProposalService, duplicateProposalService, deleteProposalService, deleteServicesOfCompany, SERVICE_CATEGORIES } from "./lib/proposalServices.js";
-import { writeProposalText, translateProposalContent, importProposalReference, suggestMainServices } from "./lib/proposalAi.js";
+import { writeProposalText, translateProposalContent, importProposalReference, suggestMainServices, suggestServicesFromFile, writeProposalEmail } from "./lib/proposalAi.js";
 import { getSuggestions, replacePendingSuggestions, setSuggestionStatus, deleteSuggestionsOfCompany } from "./lib/proposalSuggestions.js";
 import { resolveShare } from "./lib/shareIndex.js";
 import * as rateFormula from "./config/rateFormula.js";
@@ -2374,6 +2374,23 @@ app.post("/api/proposal-suggestions/analyze", requireIgAuth, async (req, res) =>
     sendError(res, { details: { status: err.status || 500, type: "servicios_ia", message: err.message, hint: "" } });
   }
 });
+// Extraer servicios desde un PDF/DOCX subido. Util sobre todo la primera vez,
+// cuando todavia no hay cotizaciones cargadas que analizar.
+app.post("/api/proposal-suggestions/from-file", requireIgAuth, async (req, res) => {
+  try {
+    const { companyId, fileDataUrl, fileName, mimeType } = req.body || {};
+    if (!companyId) throw Object.assign(new Error("Falta la empresa."), { status: 400 });
+    const existingServices = getProposalServices(req.ig.igUserId, companyId);
+    const raw = await suggestServicesFromFile({ fileDataUrl, fileName, mimeType, existingServices, categories: SERVICE_CATEGORIES }, OPENAI_API_KEY);
+    const marcadas = raw.map((s) => ({ ...s, sourceFileName: fileName || "documento" }));
+    const suggestions = replacePendingSuggestions(req.ig.igUserId, companyId, marcadas, { append: true });
+    console.log(`\n[/api/proposal-suggestions] ${raw.length} servicios extraídos de "${fileName}".`);
+    res.json({ ok: true, suggestions, found: raw.length });
+  } catch (err) {
+    sendError(res, { details: { status: err.status || 500, type: "servicios_ia", message: err.message, hint: "" } });
+  }
+});
+
 app.patch("/api/proposal-suggestions/:id", requireIgAuth, (req, res) => {
   const suggestion = setSuggestionStatus(req.ig.igUserId, req.params.id, req.body?.status);
   if (!suggestion) return sendError(res, { details: { status: 404, type: "servicios_ia", message: "Sugerencia no encontrada.", hint: "" } });
@@ -2409,6 +2426,21 @@ app.patch("/api/proposals/:id", requireIgAuth, (req, res) => {
   if (!proposal) return sendError(res, { details: { status: 404, type: "propuestas", message: "Propuesta no encontrada.", hint: "" } });
   res.json({ ok: true, proposal });
 });
+// Mejora con IA el asunto y el mensaje del correo de envio.
+app.post("/api/proposals/:id/email-draft", requireIgAuth, async (req, res) => {
+  try {
+    const proposal = getProposals(req.ig.igUserId).find((p) => p.id === req.params.id);
+    if (!proposal) return sendError(res, { details: { status: 404, type: "propuestas", message: "Propuesta no encontrada.", hint: "" } });
+    const draft = await writeProposalEmail({
+      subject: req.body?.subject, message: req.body?.message,
+      proposal, companyName: proposal.issuer?.name, language: proposal.language,
+    }, OPENAI_API_KEY);
+    res.json({ ok: true, draft });
+  } catch (err) {
+    sendError(res, { details: { status: err.status || 500, type: "propuestas_ia", message: err.message, hint: "" } });
+  }
+});
+
 // Vigencia del link publico: encender, apagar, poner fecha o rotar el token.
 app.post("/api/proposals/:id/link", requireIgAuth, (req, res) => {
   const proposal = setProposalLink(req.ig.igUserId, req.params.id, req.body || {});

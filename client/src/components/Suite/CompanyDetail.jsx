@@ -28,8 +28,8 @@ function Stat({ icon: Icon, tone, label, value }) {
   );
 }
 
-export default function CompanyDetail({ company, proposals, services, suggestions, aiBusy, actions, onSaveCompany }) {
-  const [tab, setTab] = useState("resumen");
+export default function CompanyDetail({ company, proposals, services, suggestions, aiBusy, initialTab, actions, onSaveCompany }) {
+  const [tab, setTab] = useState(initialTab || "resumen");
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [sort, setSort] = useState("recientes");
@@ -165,7 +165,9 @@ export default function CompanyDetail({ company, proposals, services, suggestion
           proposals={mine} suggestions={suggestions} aiBusy={aiBusy}
           onCreate={actions.onCreateService} onUpdate={actions.onUpdateService}
           onDuplicate={actions.onDuplicateService} onDelete={actions.onDeleteService}
-          onUse={(s) => actions.onUseService(company, s)} onImportAi={() => actions.onImportServicesAi(company)}
+          onUse={(s) => actions.onUseService(company, s)}
+          onImportAi={() => actions.onImportServicesAi(company)}
+          onImportFile={(file) => actions.onImportServicesFile(company, file)}
           onReviewSuggestion={actions.onReviewSuggestion} onSeeAllSuggestions={actions.onSeeAllSuggestions}
         />
       )}

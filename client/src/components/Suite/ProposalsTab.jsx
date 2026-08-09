@@ -16,7 +16,7 @@ import ShareLinkModal from "./ShareLinkModal.jsx";
 import SendProposalModal from "./SendProposalModal.jsx";
 import SuggestionReview from "./SuggestionReview.jsx";
 import { CATEGORIES } from "./ServicesCatalog.jsx";
-import { setProposalLink, sendProposalEmail, getEmailConfig, getProposalSuggestions, analyzeProposalSuggestions, setSuggestionStatus } from "../../lib/suiteApi.js";
+import { setProposalLink, sendProposalEmail, getEmailConfig, getProposalSuggestions, analyzeProposalSuggestions, setSuggestionStatus, suggestServicesFromFile, draftProposalEmail } from "../../lib/suiteApi.js";
 import { buildInvoicePdfBase64 } from "../../lib/billingPdf.js";
 import { PROPOSAL_STATUS, STATUS_ORDER } from "./proposalStatus.js";
 import { appUrl } from "../../lib/basePath.js";
@@ -331,6 +331,7 @@ export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsume
   const [suggestions,setSuggestions]=useState([]);
   const [aiBusy,setAiBusy]=useState(false);
   const [companyId,setCompanyId]=useState(null);
+  const [companyTab,setCompanyTab]=useState("resumen");
   const [picker,setPicker]=useState(false);
   const [linkFor,setLinkFor]=useState(null);
   const [sendFor,setSendFor]=useState(null);
@@ -993,7 +994,7 @@ export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsume
   const proposalActions={
     onNewCompany:()=>setCompanyEdit(true),
     onEditCompany:c=>setCompanyEdit(c),
-    onOpenCompany:c=>{setCompanyId(c.id);setView("company")},
+    onOpenCompany:(c,tab)=>{setCompanyId(c.id);setCompanyTab(tab||"resumen");setView("company")},
     onBack:()=>{setCompanyId(null);setView("list")},
     onDeleteCompany:async c=>{
       const suyas=data.proposals.filter(p=>p.issuerCompanyId===c.id).length;
@@ -1039,12 +1040,23 @@ export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsume
     onUseService:(company,service)=>{ startCreateWith(company,[serviceToBlock(service)]); flash(`"${service.name}" agregado a una cotización nueva.`); },
     // La IA solo PROPONE: deja sugerencias pendientes que hay que revisar.
     onImportServicesAi:async company=>{
-      setAiBusy(true);setError("");
+      setAiBusy("quotes");setError("");
       try{
         const r=await analyzeProposalSuggestions(company.id);
         setSuggestions(r.suggestions||[]);
         const n=(r.suggestions||[]).filter(s=>s.status==="pendiente").length;
         flash(n?`${n} ${n===1?"servicio detectado":"servicios detectados"} en ${r.analyzed} ${r.analyzed===1?"cotización":"cotizaciones"}. Revísalos antes de guardarlos.`:"La IA no encontró servicios repetidos que valga la pena guardar.");
+      }catch(e){ setError(e.message); flash(e.message) }
+      finally{ setAiBusy(false) }
+    },
+    // Mismo destino que el análisis de cotizaciones: sugerencias por revisar.
+    onImportServicesFile:async(company,file)=>{
+      setAiBusy("file");setError("");
+      try{
+        const fileDataUrl=await fileUrl(file);
+        const r=await suggestServicesFromFile({ companyId:company.id, fileDataUrl, fileName:file.name, mimeType:file.type });
+        setSuggestions(r.suggestions||[]);
+        flash(r.found?`${r.found} ${r.found===1?"servicio encontrado":"servicios encontrados"} en "${file.name}". Revísalos antes de guardarlos.`:`No se encontraron servicios en "${file.name}".`);
       }catch(e){ setError(e.message); flash(e.message) }
       finally{ setAiBusy(false) }
     },
@@ -1081,7 +1093,7 @@ export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsume
     {linkFor&&<ShareLinkModal proposal={linkFor} url={shareUrl(linkFor)} onApply={applyLink} onClose={()=>setLinkFor(null)}/>}
     {sendFor&&<SendProposalModal
       proposal={sendFor} company={sendCompany} url={shareUrl(sendFor)} emailConfig={emailConfig}
-      onSend={sendProposal} onClose={()=>setSendFor(null)}
+      onSend={sendProposal} onImprove={payload=>draftProposalEmail(sendFor.id,payload)} onClose={()=>setSendFor(null)}
       onGoConfig={()=>{setSendFor(null);flash("La configuración de correo está en el módulo Cobros.")}}
     />}
     {reviewing&&<SuggestionReview
@@ -1119,6 +1131,8 @@ export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsume
       services={services}
       suggestions={suggestions}
       aiBusy={aiBusy}
+      initialTab={companyTab}
+      key={openCompany.id+companyTab}
       actions={proposalActions}
       onSaveCompany={async f=>{ const saved=await saveCompany(f); flash(`Empresa "${saved.name}" guardada.`); }}
     />

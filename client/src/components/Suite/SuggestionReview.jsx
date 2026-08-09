@@ -57,7 +57,9 @@ export default function SuggestionReview({ suggestion, categories, existingServi
         <div className="flex-1 space-y-4 overflow-y-auto p-5">
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className={`rounded-full px-2.5 py-1 font-bold ${conf.tone}`}>Confianza {conf.label} · {suggestion.confidence}%</span>
-            <span className="rounded-full bg-slate-100 px-2.5 py-1 font-semibold text-slate-600">Encontrada en {sources.length || suggestion.sourceProposalIds?.length || 0} {(sources.length || 0) === 1 ? "cotización" : "cotizaciones"}</span>
+            <span className="rounded-full bg-slate-100 px-2.5 py-1 font-semibold text-slate-600">
+              {suggestion.sourceFileName ? `Extraída de ${suggestion.sourceFileName}` : `Encontrada en ${sources.length || suggestion.sourceProposalIds?.length || 0} ${(sources.length || 0) === 1 ? "cotización" : "cotizaciones"}`}
+            </span>
           </div>
 
           {dup && (
@@ -110,8 +112,10 @@ export default function SuggestionReview({ suggestion, categories, existingServi
           </div>
 
           <div className="border-t border-slate-200 pt-4">
-            <div className="mb-2 text-sm font-bold text-slate-800">Cotizaciones de origen</div>
-            {!sources.length ? <p className="text-xs text-slate-400">Las cotizaciones que la originaron ya no están disponibles.</p> : (
+            <div className="mb-2 text-sm font-bold text-slate-800">{suggestion.sourceFileName ? "Documento de origen" : "Cotizaciones de origen"}</div>
+            {suggestion.sourceFileName ? (
+              <p className="flex items-center gap-2 text-sm text-slate-600"><FileText size={14} className="shrink-0 text-slate-400" /> {suggestion.sourceFileName}</p>
+            ) : !sources.length ? <p className="text-xs text-slate-400">Las cotizaciones que la originaron ya no están disponibles.</p> : (
               <ul className="space-y-1.5">
                 {sources.map((p) => (
                   <li key={p.id} className="flex items-center gap-2 text-sm text-slate-600">
