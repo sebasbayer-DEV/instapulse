@@ -177,6 +177,18 @@ export const writeProposalWithAi = async (payload) =>
 export const translateProposalToEnglish = async (payload) =>
   (await json(await apiFetch("/api/proposals/translate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }), "No se pudo traducir la propuesta.")).translation;
 export const getProposalTrm = async () => json(await apiFetch("/api/proposals/trm"), "No se pudo consultar la TRM.");
+
+// ---- Catalogo de servicios principales ----
+export const getProposalServices = async (companyId) =>
+  (await json(await apiFetch(`/api/proposal-services${companyId ? `?companyId=${encodeURIComponent(companyId)}` : ""}`), "No se pudo cargar el catálogo de servicios.")).services;
+export const createProposalService = async (payload) =>
+  (await json(await apiFetch("/api/proposal-services", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }), "No se pudo crear el servicio.")).services;
+export const updateProposalService = async (id, patch) =>
+  (await json(await apiFetch(`/api/proposal-services/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) }), "No se pudo actualizar el servicio.")).services;
+export const duplicateProposalService = async (id) =>
+  (await json(await apiFetch(`/api/proposal-services/${id}/duplicate`, { method: "POST" }), "No se pudo duplicar el servicio.")).services;
+export const deleteProposalService = async (id) =>
+  (await json(await apiFetch(`/api/proposal-services/${id}`, { method: "DELETE" }), "No se pudo eliminar el servicio.")).services;
 export const importProposalReference = async (payload) =>
   (await json(await apiFetch("/api/proposals/import-reference", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }), "No se pudo importar la cotización.")).draft;
 

@@ -39,6 +39,9 @@ function sanitizeItem(x) {
     // Costo interno del bloque: nunca sale en el documento, solo alimenta el
     // margen que se muestra en el editor.
     cost: Math.max(0, Number(x.cost) || 0),
+    // De que servicio del catalogo salio este bloque. Solo sirve para contar
+    // "usado en N cotizaciones"; el contenido ya es una copia independiente.
+    sourceServiceId: x.sourceServiceId ? String(x.sourceServiceId).slice(0, 60) : null,
     priceOptions: (Array.isArray(x.priceOptions) ? x.priceOptions : []).slice(0, 20).map((o) => ({
       label: String(o.label || "Opción").slice(0, 120), description: String(o.description || "").slice(0, 600),
       quantity: Math.max(1, Number(o.quantity) || 1), unitPrice: Math.max(0, Number(o.unitPrice ?? o.priceCop ?? o.price ?? 0) || 0),

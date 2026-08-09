@@ -5,11 +5,13 @@
 // ProposalView para imprimir el PDF: el resumen no puede prometer un numero
 // que el documento no diga.
 import { useEffect, useRef, useState } from "react";
-import { Plus, Loader2, ArrowLeft, Printer, Link2, Trash2, Receipt, FileSignature, X, Building2, Pencil, Sparkles, Languages, Upload, ChevronRight, ChevronDown, ChevronUp, GripVertical, Eye, Check, AlertCircle, Search, Info, Calendar, CreditCard, Percent, ShieldCheck, Copy, FileText, MessageSquare, TrendingUp, Layers, DollarSign } from "lucide-react";
-import { getProposals, createProposal, updateProposal, deleteProposal, duplicateProposal, createProposalCompany, updateProposalCompany, deleteProposalCompany, writeProposalWithAi, translateProposalToEnglish, getProposalTrm, importProposalReference } from "../../lib/suiteApi.js";
+import { Plus, Loader2, ArrowLeft, Printer, Link2, Trash2, Receipt, FileSignature, X, Building2, Pencil, Sparkles, Languages, Upload, ChevronRight, ChevronDown, ChevronUp, GripVertical, Eye, Check, AlertCircle, Search, Info, Calendar, CreditCard, Percent, ShieldCheck, Copy, FileText, MessageSquare, TrendingUp, Layers, DollarSign, Package } from "lucide-react";
+import { getProposals, createProposal, updateProposal, deleteProposal, duplicateProposal, createProposalCompany, updateProposalCompany, deleteProposalCompany, writeProposalWithAi, translateProposalToEnglish, getProposalTrm, importProposalReference, getProposalServices, createProposalService, updateProposalService, duplicateProposalService, deleteProposalService } from "../../lib/suiteApi.js";
 import ProposalView from "./ProposalView.jsx";
 import ProposalsHome from "./ProposalsHome.jsx";
 import CompanyEditor from "./CompanyEditor.jsx";
+import CompanyDetail from "./CompanyDetail.jsx";
+import CatalogPicker from "./CatalogPicker.jsx";
 import { PROPOSAL_STATUS, STATUS_ORDER } from "./proposalStatus.js";
 import { appUrl } from "../../lib/basePath.js";
 import { itemTotal, proposalTotals, proposalMargin } from "../../lib/money.js";
@@ -21,7 +23,28 @@ const label = "text-[11px] font-bold text-slate-600";
 // borrar terminaba editando la tarjeta equivocada.
 let uidSeq = 0;
 const uid = () => `b${++uidSeq}`;
-const EMPTY_ITEM = () => ({ _uid: uid(), name:"", description:"", quantity:1, unit:"unidad", unitPrice:"", months:1, cost:"", priceOptions:[] });
+const EMPTY_ITEM = () => ({ _uid: uid(), name:"", description:"", quantity:1, unit:"unidad", unitPrice:"", months:1, cost:"", sourceServiceId:null, priceOptions:[] });
+
+/**
+ * Un servicio del catalogo entra a la cotizacion como COPIA: se lleva nombre,
+ * descripcion e items, y solo guarda de donde salio para poder contar cuantas
+ * veces se usó. Editar el catalogo despues no toca esta cotizacion.
+ */
+const serviceToBlock = (s) => ({
+  ...EMPTY_ITEM(),
+  name: s.name,
+  description: s.description || "",
+  sourceServiceId: s.id,
+  quantity: 1,
+  unitPrice: s.variablePrice || s.items?.length ? "" : Number(s.basePrice) || 0,
+  priceOptions: (s.items || []).map((it) => ({
+    label: it.name,
+    description: it.description || "",
+    quantity: Number(it.defaultQuantity) || 1,
+    unitPrice: Number(it.unitPrice) || 0,
+    priceCop: (Number(it.defaultQuantity) || 1) * (Number(it.unitPrice) || 0),
+  })),
+});
 const withUids = (items) => (Array.isArray(items) && items.length ? items : [{}]).map((x) => ({ ...EMPTY_ITEM(), ...x }));
 const EMPTY_ROW = () => ({ label:"", description:"", quantity:1, unitPrice:"", priceCop:"" });
 
@@ -298,6 +321,11 @@ export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsume
   const [preview,setPreview]=useState(false);
   const [showNotes,setShowNotes]=useState(false);
   const [toast,setToast]=useState("");
+  const [services,setServices]=useState([]);
+  const [suggestions,setSuggestions]=useState([]);
+  const [aiBusy,setAiBusy]=useState(false);
+  const [companyId,setCompanyId]=useState(null);
+  const [picker,setPicker]=useState(false);
   const toastRef=useRef(null);
   // Aviso breve para acciones que no cambian de pantalla (copiar link, duplicar,
   // archivar): sin esto el usuario no sabe si pasó algo.
@@ -331,8 +359,8 @@ export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsume
 
   useEffect(()=>{
     if(isDemo)return;
-    Promise.all([getProposals(),getProposalTrm().catch(()=>null)])
-      .then(([d,rate])=>{setData(d);setForm(x=>({...x,trm:rate?.trm||"",trmDate:rate?.date||"",...(d.companies?.length?{issuerCompanyId:d.companies[0].id,intro:d.companies[0].coverText,terms:d.companies[0].defaultTerms}:{})}));})
+    Promise.all([getProposals(),getProposalTrm().catch(()=>null),getProposalServices().catch(()=>[])])
+      .then(([d,rate,svcs])=>{setData(d);setServices(svcs||[]);setForm(x=>({...x,trm:rate?.trm||"",trmDate:rate?.date||"",...(d.companies?.length?{issuerCompanyId:d.companies[0].id,intro:d.companies[0].coverText,terms:d.companies[0].defaultTerms}:{})}));})
       .catch(e=>setError(e.message));
   },[isDemo]);
 
@@ -390,6 +418,8 @@ export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsume
   const totalItems=namedItems.reduce((n,x)=>n+(x.priceOptions?.length||1),0);
   const paymentLabel=PAYMENT_MODES.find(m=>m.id===form.paymentPlan?.mode)?.label||"—";
 
+  // Solo el catalogo de la empresa que emite esta cotizacion: no se mezclan.
+  const catalog=services.filter(s=>s.companyId===form.issuerCompanyId&&s.status!=="borrador");
   const query=search.trim().toLowerCase();
   const matches=it=>!query||[it.name,it.description,...(it.priceOptions||[]).map(o=>o.label)].filter(Boolean).join(" ").toLowerCase().includes(query);
   const visible=form.items.map((it,i)=>({it,i})).filter(({it})=>matches(it));
@@ -405,10 +435,11 @@ export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsume
   // La cotizacion nace dentro de una empresa y hereda su portada, condiciones
   // e idioma. Se recibe la empresa entera (no su id) porque al venir de
   // "Guardar y crear cotización" todavia no esta en el estado.
-  const startCreateWith=c=>{
+  const startCreateWith=(c,blocks)=>{
     setCurrent(null);resetEditor();setCompanyEdit(null);
-    setForm({...fresh(),trm:form.trm,trmDate:form.trmDate,issuerCompanyId:c?.id||"",intro:c?.coverText||"",terms:c?.defaultTerms||"",language:c?.defaultLanguage||"es"});
-    setView("create");setStep(1);
+    setForm({...fresh(),trm:form.trm,trmDate:form.trmDate,issuerCompanyId:c?.id||"",intro:c?.coverText||"",terms:c?.defaultTerms||"",language:c?.defaultLanguage||"es",
+      ...(blocks?.length?{items:blocks}:{})});
+    setView("create");setStep(blocks?.length?2:1);
   };
   const startCreate=companyId=>startCreateWith(data.companies.find(x=>x.id===companyId)||data.companies[0]);
 
@@ -625,9 +656,16 @@ export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsume
                 <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/>
                 <input value={search} onChange={e=>setSearch(e.target.value)} className={`${input} pl-9`} placeholder="Buscar servicios o bloques…"/>
               </div>
+              {!!catalog.length&&<button onClick={()=>setPicker(true)} className="flex items-center gap-1.5 rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50"><Package size={16}/> Añadir del catálogo</button>}
               <button onClick={addBlock} className="flex items-center gap-1.5 rounded-lg border-2 border-ambar px-4 py-2.5 text-sm font-extrabold text-ambar-dark transition hover:bg-ambar/10"><Plus size={16}/> Agregar servicio principal</button>
             </div>
             {query&&<p className="text-xs text-slate-500">{visible.length} de {form.items.length} bloques · el orden no se puede cambiar mientras buscas</p>}
+
+            {picker&&<CatalogPicker
+              services={catalog}
+              onClose={()=>setPicker(false)}
+              onAdd={blocks=>{ set("items",[...form.items,...blocks]); setPicker(false); flash(`${blocks.length===1?"Servicio agregado":`${blocks.length} servicios agregados`} a la cotización.`); }}
+            />}
 
             <div className="space-y-2.5">
               {visible.map(({it,i})=><ServiceBlock
@@ -940,46 +978,82 @@ export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsume
     </div>;
   }
 
+  // ---------- Acciones sobre cotizaciones, iguales en la pantalla principal y en el detalle ----------
+  const proposalActions={
+    onNewCompany:()=>setCompanyEdit(true),
+    onEditCompany:c=>setCompanyEdit(c),
+    onOpenCompany:c=>{setCompanyId(c.id);setView("company")},
+    onBack:()=>{setCompanyId(null);setView("list")},
+    onDeleteCompany:async c=>{
+      const suyas=data.proposals.filter(p=>p.issuerCompanyId===c.id).length;
+      const svcs=services.filter(s=>s.companyId===c.id).length;
+      const detalle=[suyas&&`${suyas} ${suyas===1?"cotización":"cotizaciones"}`,svcs&&`${svcs} ${svcs===1?"servicio":"servicios"} en su catálogo`].filter(Boolean).join(" y ");
+      const aviso=detalle
+        ? `"${c.name}" tiene ${detalle}.\n\nLas cotizaciones quedan sin empresa emisora y el catálogo se elimina.\n\n¿Eliminar de todos modos?`
+        : `¿Eliminar la empresa "${c.name}"?`;
+      if(!confirm(aviso))return;
+      const companies=await deleteProposalCompany(c.id);
+      setData(d=>({...d,companies}));
+      setServices(s=>s.filter(x=>x.companyId!==c.id));
+      if(companyId===c.id){setCompanyId(null);setView("list")}
+      flash("Empresa eliminada.");
+    },
+    onNewProposal:c=>startCreateWith(c||data.companies[0]),
+    onOpenProposal:p=>{setCurrent(p);setView("detail")},
+    onEditProposal:startEdit,
+    onDuplicate:async p=>{
+      try{ const proposals=await duplicateProposal(p.id); setData(d=>({...d,proposals})); flash(`Copia de "${p.title||"la cotización"}" creada como borrador.`); }
+      catch(e){ setError(e.message) }
+    },
+    onShareLink:async p=>{
+      try{ await navigator.clipboard?.writeText(shareUrl(p)); flash("Link copiado. Cualquiera con el link puede ver la cotización."); }
+      catch{ flash("No se pudo copiar. El link es: "+shareUrl(p)) }
+    },
+    onSendPdf:p=>{ window.open(`${shareUrl(p)}?print=1`); flash("Se abrió el documento para guardar o imprimir el PDF."); },
+    onPrint:p=>window.open(`${shareUrl(p)}?print=1`),
+    onArchive:async p=>{
+      const upd=await updateProposal(p.id,{archived:!p.archived});
+      setData(d=>({...d,proposals:d.proposals.map(x=>x.id===upd.id?upd:x)}));
+      flash(upd.archived?"Cotización archivada.":"Cotización desarchivada.");
+    },
+    onDelete:async p=>{
+      if(confirm(`¿Eliminar la cotización "${p.title||p.client}"?\n\nEsta acción no se puede deshacer y el link público deja de funcionar.`)){
+        const proposals=await deleteProposal(p.id);
+        setData(d=>({...d,proposals}));
+        flash("Cotización eliminada.");
+      }
+    },
+    // ---- Catálogo de servicios ----
+    onCreateService:async payload=>{ setServices(await createProposalService(payload)); flash("Servicio guardado en el catálogo."); },
+    onUpdateService:async(id,patch)=>{ setServices(await updateProposalService(id,patch)); flash("Servicio actualizado."); },
+    onDuplicateService:async id=>{ setServices(await duplicateProposalService(id)); flash("Servicio duplicado."); },
+    onDeleteService:async id=>{ setServices(await deleteProposalService(id)); flash("Servicio eliminado del catálogo."); },
+    onUseService:(company,service)=>{ startCreateWith(company,[serviceToBlock(service)]); flash(`"${service.name}" agregado a una cotización nueva.`); },
+    onImportServicesAi:()=>flash("El análisis con IA llega en el siguiente paso."),
+    onReviewSuggestion:()=>{},
+    onSeeAllSuggestions:()=>{},
+  };
+
+  const toastEl=toast&&<div className="fixed bottom-6 left-1/2 z-[120] -translate-x-1/2 rounded-xl bg-carbon px-4 py-2.5 text-sm font-semibold text-white shadow-lg">{toast}</div>;
+
+  // ---------- Detalle de una empresa ----------
+  const openCompany=data.companies.find(c=>c.id===companyId);
+  if(view==="company"&&openCompany)return <>
+    {toastEl}
+    <CompanyDetail
+      company={openCompany}
+      proposals={data.proposals}
+      services={services}
+      suggestions={suggestions}
+      aiBusy={aiBusy}
+      actions={proposalActions}
+      onSaveCompany={async f=>{ const saved=await saveCompany(f); flash(`Empresa "${saved.name}" guardada.`); }}
+    />
+  </>;
+
   // ---------- Pantalla principal: empresas con sus cotizaciones adentro ----------
   return <>
-    {toast&&<div className="fixed bottom-6 left-1/2 z-[120] -translate-x-1/2 rounded-xl bg-carbon px-4 py-2.5 text-sm font-semibold text-white shadow-lg">{toast}</div>}
-    <ProposalsHome
-      companies={data.companies}
-      proposals={data.proposals}
-      actions={{
-        onNewCompany:()=>setCompanyEdit(true),
-        onEditCompany:c=>setCompanyEdit(c),
-        onOpenCompany:c=>setCompanyEdit(c),
-        onDeleteCompany:async c=>{
-          const suyas=data.proposals.filter(p=>p.issuerCompanyId===c.id).length;
-          const aviso=suyas?`"${c.name}" tiene ${suyas} ${suyas===1?"cotización":"cotizaciones"}. Si la eliminas, esas cotizaciones quedan sin empresa emisora.\n\n¿Eliminar de todos modos?`:`¿Eliminar la empresa "${c.name}"?`;
-          if(confirm(aviso))setData({...data,companies:await deleteProposalCompany(c.id)});
-        },
-        onNewProposal:c=>startCreate(c?.id),
-        onOpenProposal:p=>{setCurrent(p);setView("detail")},
-        onEditProposal:startEdit,
-        onDuplicate:async p=>{
-          try{ setData({...data,proposals:await duplicateProposal(p.id)}); flash(`Copia de "${p.title||"la cotización"}" creada como borrador.`); }
-          catch(e){ setError(e.message) }
-        },
-        onShareLink:async p=>{
-          try{ await navigator.clipboard?.writeText(shareUrl(p)); flash("Link copiado. Cualquiera con el link puede ver la cotización."); }
-          catch{ flash("No se pudo copiar. El link es: "+shareUrl(p)) }
-        },
-        onSendPdf:p=>{ window.open(`${shareUrl(p)}?print=1`); flash("Se abrió el documento para guardar o imprimir el PDF."); },
-        onPrint:p=>window.open(`${shareUrl(p)}?print=1`),
-        onArchive:async p=>{
-          const upd=await updateProposal(p.id,{archived:!p.archived});
-          setData({...data,proposals:data.proposals.map(x=>x.id===upd.id?upd:x)});
-          flash(upd.archived?"Cotización archivada.":"Cotización desarchivada.");
-        },
-        onDelete:async p=>{
-          if(confirm(`¿Eliminar la cotización "${p.title||p.client}"?\n\nEsta acción no se puede deshacer y el link público deja de funcionar.`)){
-            setData({...data,proposals:await deleteProposal(p.id)});
-            flash("Cotización eliminada.");
-          }
-        },
-      }}
-    />
+    {toastEl}
+    <ProposalsHome companies={data.companies} proposals={data.proposals} actions={proposalActions}/>
   </>;
 }

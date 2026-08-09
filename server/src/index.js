@@ -68,6 +68,7 @@ import { getCompanies as getBillingCompanies, createCompany as createBillingComp
 import { getDocuments, saveDocument, updateDocument, deleteDocument, readDocumentFile, MIME_EXT } from "./lib/billingDocs.js";
 import { getProposals, createProposal, updateProposal, acceptProposal, deleteProposal, duplicateProposal, markProposalViewed, publicProposal, DEFAULT_INTRO } from "./lib/proposals.js";
 import { getProposalCompanies, createProposalCompany, updateProposalCompany, deleteProposalCompany } from "./lib/proposalCompanies.js";
+import { getProposalServices, createProposalService, updateProposalService, duplicateProposalService, deleteProposalService, deleteServicesOfCompany } from "./lib/proposalServices.js";
 import { writeProposalText, translateProposalContent, importProposalReference } from "./lib/proposalAi.js";
 import { resolveShare } from "./lib/shareIndex.js";
 import * as rateFormula from "./config/rateFormula.js";
@@ -2324,7 +2325,33 @@ app.patch("/api/proposal-companies/:id", requireIgAuth, (req, res) => {
   if (!company) return sendError(res, { details: { status: 404, type: "propuestas", message: "Empresa no encontrada.", hint: "" } });
   res.json({ ok: true, company });
 });
-app.delete("/api/proposal-companies/:id", requireIgAuth, (req, res) => res.json({ ok: true, companies: deleteProposalCompany(req.ig.igUserId, req.params.id) }));
+app.delete("/api/proposal-companies/:id", requireIgAuth, (req, res) => {
+  // El catalogo de servicios pertenece a la empresa: si la empresa se va, se va con ella.
+  deleteServicesOfCompany(req.ig.igUserId, req.params.id);
+  res.json({ ok: true, companies: deleteProposalCompany(req.ig.igUserId, req.params.id), services: getProposalServices(req.ig.igUserId) });
+});
+
+// ---- Catalogo de servicios principales (por empresa emisora) ----
+app.get("/api/proposal-services", requireIgAuth, (req, res) => {
+  res.json({ ok: true, services: getProposalServices(req.ig.igUserId, req.query.companyId || null) });
+});
+app.post("/api/proposal-services", requireIgAuth, (req, res) => {
+  try { res.json({ ok: true, service: createProposalService(req.ig.igUserId, req.body || {}), services: getProposalServices(req.ig.igUserId) }); }
+  catch (err) { sendError(res, { details: { status: err.status || 500, type: "servicios", message: err.message, hint: "" } }); }
+});
+app.patch("/api/proposal-services/:id", requireIgAuth, (req, res) => {
+  const service = updateProposalService(req.ig.igUserId, req.params.id, req.body || {});
+  if (!service) return sendError(res, { details: { status: 404, type: "servicios", message: "Servicio no encontrado.", hint: "" } });
+  res.json({ ok: true, service, services: getProposalServices(req.ig.igUserId) });
+});
+app.post("/api/proposal-services/:id/duplicate", requireIgAuth, (req, res) => {
+  const service = duplicateProposalService(req.ig.igUserId, req.params.id);
+  if (!service) return sendError(res, { details: { status: 404, type: "servicios", message: "Servicio no encontrado.", hint: "" } });
+  res.json({ ok: true, service, services: getProposalServices(req.ig.igUserId) });
+});
+app.delete("/api/proposal-services/:id", requireIgAuth, (req, res) => {
+  res.json({ ok: true, services: deleteProposalService(req.ig.igUserId, req.params.id) });
+});
 app.post("/api/proposals/write", requireIgAuth, async (req, res) => {
   try { res.json({ ok: true, text: await writeProposalText(req.body || {}, OPENAI_API_KEY) }); }
   catch (err) { sendError(res, { details: { status: 500, type: "propuestas_ia", message: err.message, hint: "" } }); }

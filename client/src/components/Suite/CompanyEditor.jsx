@@ -156,9 +156,15 @@ function LivePreview({ f }) {
   );
 }
 
-export default function CompanyEditor({ initial, canCreateProposal, onSave, onSaveAndCreate, onCancel }) {
+/**
+ * @param embedded  Se monta dentro del detalle de empresa: sin encabezado
+ *                  propio, para no repetir el título y los botones de arriba.
+ * @param only      Ids de pestañas visibles. Con una sola, la barra desaparece.
+ */
+export default function CompanyEditor({ initial, embedded, only, onSave, onSaveAndCreate, onCancel }) {
   const [f, setF] = useState({ ...EMPTY_COMPANY, ...(initial || {}), sendConfig: { ...EMPTY_COMPANY.sendConfig, ...(initial?.sendConfig || {}) } });
-  const [tab, setTab] = useState("fiscales");
+  const visibleTabs = TABS.filter((t) => !only || only.includes(t.id));
+  const [tab, setTab] = useState(visibleTabs[0]?.id || "fiscales");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
@@ -174,34 +180,38 @@ export default function CompanyEditor({ initial, canCreateProposal, onSave, onSa
 
   return (
     <div className="space-y-4">
-      {/* Encabezado */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-400">
-            <button onClick={onCancel} className="hover:text-slate-700">Empresas emisoras</button> / <span className="text-slate-600">{editing ? f.name || "Empresa" : "Nueva empresa"}</span>
+      {/* Encabezado (no en modo embebido: el detalle de empresa ya tiene el suyo) */}
+      {!embedded && (
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-400">
+              <button onClick={onCancel} className="hover:text-slate-700">Empresas emisoras</button> / <span className="text-slate-600">{editing ? f.name || "Empresa" : "Nueva empresa"}</span>
+            </div>
+            <h2 className="mt-1 text-2xl font-extrabold text-slate-900">{editing ? "Editar empresa emisora" : "Nueva empresa emisora"}</h2>
+            <p className="text-sm text-slate-500">Configura la identidad que aparecerá en todas sus cotizaciones.</p>
           </div>
-          <h2 className="mt-1 text-2xl font-extrabold text-slate-900">{editing ? "Editar empresa emisora" : "Nueva empresa emisora"}</h2>
-          <p className="text-sm text-slate-500">Configura la identidad que aparecerá en todas sus cotizaciones.</p>
+          <div className="flex items-center gap-2">
+            <button onClick={onCancel} className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50">Cancelar</button>
+            <button disabled={!valid || !!busy} onClick={() => run("save", onSave)} className="flex items-center gap-2 rounded-lg bg-ambar px-4 py-2.5 text-sm font-extrabold text-white transition hover:brightness-95 disabled:opacity-40">
+              {busy === "save" && <Loader2 size={15} className="animate-spin" />} Guardar empresa
+            </button>
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          <button onClick={onCancel} className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50">Cancelar</button>
-          <button disabled={!valid || !!busy} onClick={() => run("save", onSave)} className="flex items-center gap-2 rounded-lg bg-ambar px-4 py-2.5 text-sm font-extrabold text-white transition hover:brightness-95 disabled:opacity-40">
-            {busy === "save" && <Loader2 size={15} className="animate-spin" />} Guardar empresa
-          </button>
-        </div>
-      </div>
+      )}
 
       <div className="grid items-start gap-5 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
           {/* Pestañas */}
-          <div className="flex flex-wrap gap-1 border-b border-slate-200">
-            {TABS.map((t) => (
-              <button key={t.id} onClick={() => setTab(t.id)}
-                className={`-mb-px flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-bold transition ${tab === t.id ? "border-ambar text-ambar-dark" : "border-transparent text-slate-500 hover:text-slate-800"}`}>
-                <t.icon size={15} /> {t.label}
-              </button>
-            ))}
-          </div>
+          {visibleTabs.length > 1 && (
+            <div className="flex flex-wrap gap-1 border-b border-slate-200">
+              {visibleTabs.map((t) => (
+                <button key={t.id} onClick={() => setTab(t.id)}
+                  className={`-mb-px flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-bold transition ${tab === t.id ? "border-ambar text-ambar-dark" : "border-transparent text-slate-500 hover:text-slate-800"}`}>
+                  <t.icon size={15} /> {t.label}
+                </button>
+              ))}
+            </div>
+          )}
 
           {tab === "fiscales" && (
             <div className="rounded-2xl border border-slate-200 bg-white p-5">
@@ -315,10 +325,16 @@ export default function CompanyEditor({ initial, canCreateProposal, onSave, onSa
           {error && <p className="rounded-lg bg-quemada/10 p-3 text-sm text-quemada">{error}</p>}
 
           <div className="flex flex-wrap items-center gap-2">
-            <button disabled={!valid || !!busy} onClick={() => run("save", onSave)} className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-40">Guardar empresa</button>
-            <button disabled={!valid || !!busy} onClick={() => run("create", onSaveAndCreate)} className="flex items-center gap-2 rounded-lg bg-ambar px-4 py-2.5 text-sm font-extrabold text-white transition hover:brightness-95 disabled:opacity-40">
-              {busy === "create" ? <Loader2 size={15} className="animate-spin" /> : <Plus size={15} />} Guardar y crear cotización
+            <button disabled={!valid || !!busy} onClick={() => run("save", onSave)} className={embedded
+              ? "flex items-center gap-2 rounded-lg bg-ambar px-4 py-2.5 text-sm font-extrabold text-white transition hover:brightness-95 disabled:opacity-40"
+              : "rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-40"}>
+              {busy === "save" && <Loader2 size={15} className="animate-spin" />} Guardar cambios
             </button>
+            {!embedded && (
+              <button disabled={!valid || !!busy} onClick={() => run("create", onSaveAndCreate)} className="flex items-center gap-2 rounded-lg bg-ambar px-4 py-2.5 text-sm font-extrabold text-white transition hover:brightness-95 disabled:opacity-40">
+                {busy === "create" ? <Loader2 size={15} className="animate-spin" /> : <Plus size={15} />} Guardar y crear cotización
+              </button>
+            )}
           </div>
         </div>
 
