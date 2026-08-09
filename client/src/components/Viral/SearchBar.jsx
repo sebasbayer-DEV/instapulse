@@ -160,9 +160,11 @@ export default function SearchBar({ params, onChange, onSearch, onRefresh, loadi
           </div>
 
           <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-4">
-            <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Costo por búsqueda</div>
-            <div className="mt-2 text-2xl font-extrabold text-slate-900">{costo("normal").split(" ")[1]}</div>
-            <div className="mt-1 text-xs text-slate-500">modo normal ({modes.normal} resultados)</div>
+            <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Búsquedas disponibles</div>
+            <div className="mt-2 text-2xl font-extrabold text-slate-900">
+              {saldo && quotes.normal ? Math.floor(saldo.disponibleUsd / Math.max(quotes.normal.usd, 0.001)) : "—"}
+            </div>
+            <div className="mt-1 text-xs text-slate-500">aproximadamente</div>
           </div>
 
           <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-4">
@@ -194,20 +196,15 @@ export default function SearchBar({ params, onChange, onSearch, onRefresh, loadi
               showFilters ? "border-accent bg-accent/5 text-accent" : "border-slate-200 text-slate-600 hover:bg-slate-50"
             }`}
           >
-            <SlidersHorizontal size={15} /> Filtros
+            <SlidersHorizontal size={15} /> Opciones
           </button>
 
-          {/* Versión económica: la de probar. */}
           <button
             type="button"
-            onClick={() => onSearch("economico")}
-            disabled={!puedeCorrer("economico")}
-            title={`Trae solo ${modes.economico} resultados. Para verificar que todo funciona sin gastar.`}
-            className="flex items-center gap-1.5 rounded-xl border border-sana/50 bg-sana/10 px-3 py-2 text-sm font-bold text-emerald-700 transition hover:bg-sana/20 disabled:opacity-40"
+            onClick={() => setShowAddTermsModal(true)}
+            className="flex items-center gap-1.5 rounded-xl border border-accent/50 bg-accent/10 px-3 py-2 text-sm font-bold text-accent transition hover:bg-accent/20"
           >
-            <FlaskConical size={15} />
-            Prueba ({modes.economico})
-            <span className="font-normal opacity-70">{costo("economico")}</span>
+            <Plus size={15} /> Añadir términos
           </button>
 
           <button
@@ -217,37 +214,11 @@ export default function SearchBar({ params, onChange, onSearch, onRefresh, loadi
             className="flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-bold text-white transition hover:bg-accent-dark disabled:opacity-50"
           >
             {loading ? <Loader2 size={15} className="animate-spin" /> : <Search size={15} />}
-            {loading ? "Buscando…" : `Buscar (${modes.normal})`}
-            {!loading && <span className="font-normal opacity-70">{costo("normal")}</span>}
+            {loading ? "Buscando…" : "Buscar"}
           </button>
         </div>
       </div>
 
-      {/* Botón para abrir el modal de añadir términos */}
-      {!showIdeas && (
-        <div className="mt-3 flex gap-2">
-          <button
-            type="button"
-            onClick={() => setShowAddTermsModal(true)}
-            className="flex items-center gap-1.5 rounded-xl border border-accent/50 bg-accent/10 px-4 py-2.5 text-sm font-semibold text-accent transition hover:bg-accent/20"
-          >
-            <Plus size={16} /> Añadir términos
-          </button>
-          {terms.length > 0 && (
-            <span className="flex items-center rounded-full bg-accent px-3 py-2.5 text-sm font-bold text-white">
-              {terms.length} elegido{terms.length > 1 ? "s" : ""}
-            </span>
-          )}
-        </div>
-      )}
-
-      {/* Mantener la vista anterior como fallback (para compatibilidad) */}
-      {showIdeas && (
-        <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
-          <Suggestions terms={terms} onToggleTerm={toggleTerm} maxTerms={maxTerms} />
-          <HashtagCatalog terms={terms} onToggleTerm={toggleTerm} maxTerms={maxTerms} />
-        </div>
-      )}
 
       {showFilters && (
         <div className="mt-4 space-y-3 border-t border-slate-100 pt-4">
@@ -351,56 +322,20 @@ export default function SearchBar({ params, onChange, onSearch, onRefresh, loadi
       )}
 
 
-      {/* Desglose del gasto + presupuesto del día */}
-      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-slate-100 pt-3 text-xs">
-        <span className="flex items-center gap-1.5 font-semibold text-slate-700">
-          <DollarSign size={13} className="text-sana" />
-          {quoting
-            ? "Estimando…"
-            : quotes.normal
-              ? `${quotes.normal.resultados} resultados = USD ${quotes.normal.usd.toFixed(2)} · prueba: ${quotes.economico?.resultados ?? "—"} = USD ${(quotes.economico?.usd ?? 0).toFixed(2)}`
-              : "Costo no disponible"}
-        </span>
-        {quotes.normal?.calibrado ? (
-          // Calibrado con lo que Apify cobró de verdad en tus corridas: la
-          // tarifa de lista subestima porque no cuenta el compute.
-          <span className="text-slate-400" title="Calculado con el costo real de tus últimas búsquedas, no con la tarifa de lista">
-            a USD {quotes.normal.tarifaPor1k.toFixed(2)}/1.000 medidos en tu cuenta
-          </span>
-        ) : (
-          quotes.normal?.breakdown?.length > 0 && (
-            <span className="text-slate-400">
-              {quotes.normal.breakdown.map((b) => `${b.concepto}: ${b.resultados}`).join(" · ")}
-            </span>
-          )
-        )}
-        {usage &&
-          (usage.sinTopes ? (
-            // Sin topes: el gasto se muestra igual. No es un freno, es saber
-            // cuánto llevás — que sin límite importa más, no menos.
-            <span className="ml-auto text-slate-500">
-              Hoy: <b>{usage.searches}</b> búsquedas · <b>{usage.results.toLocaleString("es-CO")}</b> resultados ·{" "}
-              <b>USD {usage.usd.toFixed(2)}</b> gastados
-            </span>
-          ) : (
-            <span className={`ml-auto ${usage.resultsLeft === 0 ? "font-semibold text-quemada" : "text-slate-500"}`}>
-              Hoy quedan <b>{usage.resultsLeft}</b> de {usage.limits.resultsPerDay} resultados · {usage.searches}
-              {usage.limits.searchesPerDay ? `/${usage.limits.searchesPerDay}` : ""} búsquedas · USD{" "}
-              {usage.usd.toFixed(2)} gastados
-            </span>
-          ))}
-        {onRefresh && (
+      {/* Solo botón de actualizar caché */}
+      {onRefresh && (
+        <div className="mt-3 flex gap-2">
           <button
             type="button"
             onClick={onRefresh}
             disabled={loading || !terms.length}
-            title="La caché no vence sola: este es el único botón que vuelve a consultarle al proveedor (y gasta resultados del día)"
-            className="flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-40"
+            title="Vuelve a consultar el proveedor (gasta crédito)"
+            className="flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-40"
           >
             <RefreshCw size={12} /> Actualizar caché
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Modal de añadir términos */}
       {showAddTermsModal && (
