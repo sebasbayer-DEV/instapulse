@@ -127,6 +127,9 @@ function ServiceBlock({ item, index, count, hourly, open, onToggle, onChange, on
   const [armed,setArmed]=useState(false);
   const [editDesc,setEditDesc]=useState(false);
   const set=(k,v)=>onChange({...item,[k]:v});
+  // Un bloque sin titulo se abre listo para escribir: pedir un clic extra en el
+  // lapiz para nombrar algo que todavia no tiene nombre no tiene sentido.
+  useEffect(()=>{ if(open) setEditDesc(!String(item.name||"").trim()); },[open]);
   const rows=item.priceOptions||[];
   const hasTable=rows.length>0;
   const total=itemTotal(item,hourly?"hourly":"fixed");
@@ -165,7 +168,7 @@ function ServiceBlock({ item, index, count, hourly, open, onToggle, onChange, on
         </div>
         {editDesc
           ? <div className="mt-2 space-y-2">
-              <input className={`${input} font-bold`} value={item.name} onChange={e=>set("name",e.target.value)} placeholder="Nombre del bloque (ej. Consultoría para TikTok e Instagram)"/>
+              <input className={`${input} font-bold`} value={item.name} onChange={e=>set("name",e.target.value)} placeholder="Nombre del bloque (ej. Consultoría para TikTok e Instagram)" autoFocus={!String(item.name||"").trim()}/>
               <RichField value={item.description} onChange={v=>set("description",v)} placeholder="Qué incluye este bloque"/>
               <label className={label}>Costo interno (opcional, no sale en el documento)<div className="mt-1 max-w-[200px]"><MoneyInput value={item.cost} onChange={v=>set("cost",v)}/></div></label>
             </div>
@@ -242,6 +245,31 @@ function GreenBox({ title, rows, children }) {
       </div>)}
     </div>}
     {children}
+  </div>;
+}
+
+/**
+ * Encoge el documento (que tiene ancho fijo de pagina) para que entre en la
+ * columna. Mide el alto real y se lo pasa al contenedor: con un transform
+ * suelto el elemento sigue ocupando su tamaño sin escalar y deja un hueco
+ * enorme debajo que hace imposible desplazarse bien.
+ */
+function ScaledDoc({ pageWidth=768, children }) {
+  const boxRef=useRef(null), innerRef=useRef(null);
+  const [{scale,height},setBox]=useState({ scale:1, height:0 });
+  useEffect(()=>{
+    const box=boxRef.current, inner=innerRef.current;
+    if(!box||!inner)return;
+    const measure=()=>{const s=Math.min(1,box.clientWidth/pageWidth);setBox({ scale:s, height:inner.scrollHeight*s });};
+    const ro=new ResizeObserver(measure);
+    ro.observe(box);ro.observe(inner);
+    measure();
+    return ()=>ro.disconnect();
+  },[pageWidth]);
+  return <div ref={boxRef} className="overflow-hidden">
+    <div style={{ height }}>
+      <div ref={innerRef} style={{ width:pageWidth, transform:`scale(${scale})`, transformOrigin:"top left" }}>{children}</div>
+    </div>
   </div>;
 }
 
@@ -488,7 +516,7 @@ export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsume
             <Sparkles size={14} className="text-ambar-dark"/> Importar con IA
             <input hidden type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={e=>{const f=e.target.files?.[0];importFile(f,()=>{e.target.value=""})}}/>
           </label>}
-          <button onClick={()=>setPreview(v=>!v)} className={`flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-bold ${preview?"border-ambar bg-ambar/10 text-ambar-dark":"border-slate-300 text-slate-700 hover:bg-slate-50"}`}><Eye size={14}/> Vista previa</button>
+          <button onClick={()=>setPreview(v=>!v)} className={`flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-bold ${preview?"border-ambar bg-ambar/10 text-ambar-dark":"border-slate-300 text-slate-700 hover:bg-slate-50"}`}>{preview?<><ArrowLeft size={14}/> Volver a editar</>:<><Eye size={14}/> Vista previa</>}</button>
           <button disabled={busy||!canSave} onClick={()=>save({goDetail:true})} className="flex items-center gap-1.5 rounded-lg bg-ambar px-4 py-2 text-sm font-extrabold text-white transition hover:brightness-95 disabled:opacity-40">
             {busy?<Loader2 size={15} className="animate-spin"/>:null} {step===4?"Generar propuesta":"Guardar y continuar"} <ChevronRight size={15}/>
           </button>
@@ -497,9 +525,15 @@ export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsume
 
       <Stepper step={step} onSelect={setStep}/>
 
-      {preview ? <div>
-        <p className="mb-3 flex items-center gap-1.5 text-xs text-slate-500"><Eye size={13}/> Así recibe el cliente la cotización.</p>
+      {preview ? <div className="space-y-3">
+        {/* La salida esta arriba Y abajo: el documento es largo y obligar a
+            subir hasta el tope para volver a editar es una trampa. */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <button onClick={()=>setPreview(false)} className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50"><ArrowLeft size={15}/> Volver a editar</button>
+          <span className="flex items-center gap-1.5 text-xs text-slate-500"><Eye size={13}/> Así recibe el cliente la cotización.</span>
+        </div>
         <div className="overflow-x-auto rounded-2xl bg-slate-100 p-3 sm:p-6"><ProposalView proposal={draft}/></div>
+        <button onClick={()=>setPreview(false)} className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50"><ArrowLeft size={15}/> Volver a editar</button>
       </div> : <div className="grid items-start gap-5 lg:grid-cols-3">
 
         {/* ---------------- Columna izquierda ---------------- */}
@@ -864,19 +898,20 @@ export default function ProposalsTab({ isDemo, proposalPrefill, onPrefillConsume
               </div>}
 
               {step===4&&<div className="border-t border-slate-200 pt-3">
-                <div className="mb-2 text-xs font-bold text-slate-600">Vista previa del documento</div>
-                <button onClick={()=>setPreview(true)} className="block w-full overflow-hidden rounded-xl border border-slate-200 text-left transition hover:border-ambar">
-                  <div className="h-2 w-full" style={{background:issuer?.color||"#202124"}}/>
-                  <div className="p-3">
-                    <div className="text-xs font-extrabold text-slate-900">{form.docType}</div>
-                    <div className="text-[11px] text-slate-500">{clientName||"Cliente"}</div>
-                    <div className="mt-2.5 flex flex-wrap gap-2 text-[10px] text-slate-500">
-                      {[[totalItems,"Servicios"],[`${form.validityDays} días`,"Vigencia"],[paymentLabel,"Pago"],[`${Number(form.taxRate)||0}%`,"IVA"]].map(([v,k])=>
-                        <span key={k} className="rounded bg-slate-100 px-1.5 py-1"><b className="text-slate-800">{v}</b> {k}</span>)}
-                    </div>
-                    <span className="mt-2.5 block text-[11px] font-bold text-ambar-dark">Ver documento completo →</span>
-                  </div>
-                </button>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-slate-600">Vista previa del documento</span>
+                  <button onClick={()=>setPreview(true)} className="text-[11px] font-bold text-ambar-dark hover:underline">Ampliar</button>
+                </div>
+                <div className="flex flex-wrap gap-1.5 pb-2 text-[10px] text-slate-500">
+                  {[[totalItems,"Servicios"],[`${form.validityDays} días`,"Vigencia"],[paymentLabel,"Pago"],[`${Number(form.taxRate)||0}%`,"IVA"]].map(([v,k])=>
+                    <span key={k} className="rounded bg-slate-100 px-1.5 py-1"><b className="text-slate-800">{v}</b> {k}</span>)}
+                </div>
+                {/* Documento real y desplazable: el PDF es largo y una miniatura
+                    fija no deja comprobar como quedo el final. */}
+                <div className="max-h-[420px] overflow-y-auto rounded-xl border border-slate-200 bg-slate-100 p-2">
+                  <ScaledDoc><ProposalView proposal={draft}/></ScaledDoc>
+                </div>
+                <p className="mt-1.5 text-center text-[10px] text-slate-400">Desplázate dentro del recuadro para ver el documento completo</p>
               </div>}
             </>}
           </div>
