@@ -149,20 +149,24 @@ export default function IdeasLibrary({ refreshToken, onCountsChange, timing }) {
                         {idea.planFecha && ` · ${new Date(`${idea.planFecha}T12:00:00`).toLocaleDateString("es-CO", { day: "2-digit", month: "short" })}`}
                       </span>
                     )}
-                    {idea.source?.url && (
-                      <a
-                        href={idea.source.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="flex items-center gap-1 text-accent hover:underline"
-                      >
-                        <ExternalLink size={11} /> ver original
-                      </a>
-                    )}
                   </div>
                 </div>
 
                 <div className="flex shrink-0 items-center gap-2">
+                  {/* El video del que salió la idea: es lo que más se vuelve a
+                      mirar mientras se graba, así que va como botón y no como
+                      un enlace perdido entre las métricas. */}
+                  {idea.source?.url && (
+                    <a
+                      href={idea.source.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      title="Abrir el video original en el que se basa esta idea"
+                      className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 transition hover:border-accent hover:text-accent"
+                    >
+                      <ExternalLink size={13} /> Ver original
+                    </a>
+                  )}
                   <select
                     value={idea.estado}
                     onChange={(e) => setEstado(idea.id, e.target.value)}

@@ -317,6 +317,17 @@ export default function ViralRadarPage({ isDemo, timing }) {
         />
       )}
 
+      {view !== "ideas" && (
+        <SavedSearches
+          searches={searches}
+          activeId={searchId}
+          busyId={abriendo}
+          onOpen={abrirGuardada}
+          onDelete={borrarGuardada}
+          onClearAll={borrarTodas}
+        />
+      )}
+
 
       {/* --- RADAR --- */}
       {view === "radar" && (

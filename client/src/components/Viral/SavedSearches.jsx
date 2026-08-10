@@ -1,89 +1,70 @@
+// Búsquedas guardadas: una tira compacta de miniaturas. Ocupa poco pero se ve,
+// porque es el atajo para reabrir una búsqueda sin volver a gastar créditos.
 import { useState } from "react";
 import { History, X, Loader2, Trash2 } from "lucide-react";
 import { thumbUrl } from "../../lib/viralApi.js";
-
-const fmtFecha = (iso) => (iso ? new Date(iso).toLocaleDateString("es-CO", { day: "2-digit", month: "short" }) : "");
 
 export default function SavedSearches({ searches, activeId, onOpen, onDelete, onClearAll, busyId }) {
   const [confirmando, setConfirmando] = useState(false);
   if (!searches?.length) return null;
 
   return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between">
-        <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">
-          <History size={12} /> Guardadas ({searches.length})
-        </span>
-        {confirmando ? (
-          <div className="flex items-center gap-1 text-[11px]">
-            <button
-              onClick={() => {
-                onClearAll();
-                setConfirmando(false);
-              }}
-              className="rounded px-2 py-0.5 bg-quemada text-white font-semibold"
-            >
-              Borrar
-            </button>
-            <button onClick={() => setConfirmando(false)} className="rounded px-2 py-0.5 text-slate-600">
-              No
-            </button>
-          </div>
-        ) : (
-          <button
-            onClick={() => setConfirmando(true)}
-            className="text-[11px] font-semibold text-slate-400 hover:text-quemada"
-          >
-            <Trash2 size={12} className="inline" /> Limpiar
-          </button>
-        )}
-      </div>
+    <div className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 py-2">
+      <span className="flex shrink-0 items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-400">
+        <History size={12} /> Guardadas
+      </span>
 
-      <div className="flex flex-wrap gap-2">
+      {/* Scroll horizontal: con muchas búsquedas la tira no crece hacia abajo. */}
+      <div className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto py-0.5">
         {searches.map((s) => {
           const activa = s.id === activeId;
           const thumb = thumbUrl(s.resumen?.thumbnailUrl);
+          const titulo = s.terms.join(", ");
           return (
-            <button
-              key={s.id}
-              onClick={() => onOpen(s)}
-              disabled={busyId === s.id}
-              title={s.terms.join(", ")}
-              className={`group relative h-16 w-16 rounded-lg overflow-hidden border-2 transition flex-shrink-0 ${
-                activa ? "border-accent ring-1 ring-accent/40" : "border-slate-200 hover:border-accent/40"
-              }`}
-            >
-              {thumb ? (
-                <img src={thumb} alt="" loading="lazy" className="h-full w-full object-cover group-hover:scale-110 transition" />
-              ) : (
-                <div className="h-full w-full flex items-center justify-center bg-slate-100 text-slate-300">
-                  <History size={16} />
-                </div>
-              )}
-
-              {busyId === s.id && (
-                <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
-                  <Loader2 size={12} className="animate-spin text-white" />
-                </div>
-              )}
-
+            <div key={s.id} className="group relative shrink-0">
               <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onDelete(s);
-                }}
-                className="absolute -top-1 -right-1 bg-slate-900 rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition"
+                onClick={() => onOpen(s)}
+                disabled={busyId === s.id}
+                title={`Reabrir “${titulo}” (sin gastar créditos)`}
+                className={`block h-10 w-10 overflow-hidden rounded-lg border-2 transition ${
+                  activa ? "border-accent ring-1 ring-accent/40" : "border-slate-200 hover:border-accent/50"
+                }`}
               >
-                <X size={10} className="text-white" />
+                {thumb ? (
+                  <img src={thumb} alt="" loading="lazy" className="h-full w-full object-cover" />
+                ) : (
+                  <span className="flex h-full w-full items-center justify-center bg-slate-100 text-[9px] font-bold text-slate-400">
+                    {titulo.slice(0, 2).toUpperCase()}
+                  </span>
+                )}
+                {busyId === s.id && (
+                  <span className="absolute inset-0 flex items-center justify-center bg-black/40">
+                    <Loader2 size={12} className="animate-spin text-white" />
+                  </span>
+                )}
               </button>
-
-              <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition flex items-end p-1">
-                <span className="text-[9px] text-white font-bold truncate">{s.terms.join(" ")}</span>
-              </div>
-            </button>
+              <button
+                onClick={() => onDelete(s)}
+                title="Eliminar esta búsqueda"
+                className="absolute -right-1 -top-1 rounded-full bg-slate-900 p-0.5 opacity-0 transition group-hover:opacity-100"
+              >
+                <X size={9} className="text-white" />
+              </button>
+            </div>
           );
         })}
       </div>
+
+      {confirmando ? (
+        <span className="flex shrink-0 items-center gap-1 text-[11px]">
+          <button onClick={() => { onClearAll(); setConfirmando(false); }} className="rounded bg-quemada px-2 py-0.5 font-bold text-white">Borrar</button>
+          <button onClick={() => setConfirmando(false)} className="rounded px-1.5 py-0.5 text-slate-500">No</button>
+        </span>
+      ) : (
+        <button onClick={() => setConfirmando(true)} title="Borrar todas las búsquedas guardadas" className="shrink-0 text-slate-300 transition hover:text-quemada">
+          <Trash2 size={13} />
+        </button>
+      )}
     </div>
   );
 }
