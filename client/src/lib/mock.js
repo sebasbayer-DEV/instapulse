@@ -199,17 +199,24 @@ export const MOCK_REPORT = {
         diagnostico: {
           veredicto: "Encontraste oro con Política y elecciones y los hooks de negación.",
           subtitulo: "El resto del contenido debe alinearse a ese estándar o pasar a formato secundario.",
+          enPalabrasSimples: [
+            { titulo: "Lo que te funciona", texto: "Los videos de Política y elecciones rinden 61% por encima de tu promedio y son los que más comparte la gente." },
+            { titulo: "Por qué pasa", texto: "Arrancas negando algo ('nadie te dice…') y cierras con una postura clara. Eso genera curiosidad y conversación." },
+            { titulo: "Lo que te frena", texto: "El contenido de Tecnología / IA cae 47% por debajo: son explicaciones largas sin conflicto ni opinión." },
+            { titulo: "Ojo con el humor", texto: "Sostiene el alcance, pero casi nadie lo guarda: entretiene de paso y no deja huella." },
+            { titulo: "Qué cambiar ya", texto: "Duplica la opinión de actualidad y convierte la tecnología en opinión, no en tutorial." },
+          ],
           resumen:
             "Los videos de política y elecciones rinden 61% por encima de tu promedio y concentran casi todos los compartidos. El patrón se repite: arrancas negando algo ('nadie te dice…') y cierras con una postura clara. En cambio, el contenido de tecnología cae 47% por debajo: son explicaciones largas sin conflicto. El humor sostiene el alcance pero casi no genera guardados. El mes que viene conviene duplicar la opinión de actualidad y reempaquetar la tecnología como opinión, no como tutorial.",
           tonoYVoz: "Hablas rápido, directo y con humor ácido. Cuando tomas partido la audiencia comenta el doble; cuando suenas neutral, el video se siente genérico.",
           audiencia: "Tu audiencia comparte opinión y guarda lo útil. Los compartidos se van a política; los guardados, a los tips. Los likes sin guardados del humor indican entretenimiento de paso.",
           fortalezas: [
-            { titulo: "Hooks de negación", detalle: "Los videos que abren con 'nadie te dice…' promedian 8.1% de ER, +49% sobre tu media.", postIds: ["demo-0", "demo-4", "demo-8"] },
-            { titulo: "Opinión de actualidad", detalle: "Política y elecciones: 8.7% de ER y el mayor alcance medio de la cuenta.", postIds: ["demo-0", "demo-1", "demo-2"] },
-            { titulo: "Cercanía local", detalle: "Las referencias a Bogotá suben el ER 33%: la audiencia se reconoce.", postIds: ["demo-3", "demo-4"] },
+            { titulo: "Hooks de negación", detalle: "Los videos que abren con 'nadie te dice…' logran 8,1% de engagement, 49% más que tu promedio.", postIds: ["demo-0", "demo-4", "demo-8"] },
+            { titulo: "Opinión de actualidad", detalle: "Política y elecciones: 8,7% de engagement y el mayor alcance de toda la cuenta.", postIds: ["demo-0", "demo-1", "demo-2"] },
+            { titulo: "Cercanía local", detalle: "Las referencias a Bogotá suben el engagement 33%: la audiencia se reconoce.", postIds: ["demo-3", "demo-4"] },
           ],
           debilidades: [
-            { titulo: "Tecnología sin conflicto", detalle: "2.6% de ER (-47%). Explicas pero no opinas, y el video no tiene tensión.", postIds: ["demo-9", "demo-10", "demo-11"] },
+            { titulo: "Tecnología sin conflicto", detalle: "Solo 2,6% de engagement (47% menos que tu promedio). Explicas pero no opinas, y el video no tiene tensión.", postIds: ["demo-9", "demo-10", "demo-11"] },
             { titulo: "Arranques planos", detalle: "Las afirmaciones sin gancho pierden 41% de engagement.", postIds: ["demo-3", "demo-7", "demo-11"] },
             { titulo: "Humor sin guardado", detalle: "Sostiene el alcance pero apenas genera guardados o compartidos.", postIds: ["demo-5", "demo-6"] },
           ],
@@ -231,7 +238,7 @@ export const MOCK_REPORT = {
           ],
           proximoMes: {
             enfoque: "Opinión de actualidad con hook de intriga como columna vertebral; la tecnología entra solo como postura.",
-            metas: ["ER promedio ≥ 6.5%", "8 videos de opinión publicados", "Duplicar los compartidos frente a este mes"],
+            metas: ["Engagement promedio ≥ 6,5%", "8 videos de opinión publicados", "Duplicar los compartidos frente a este mes"],
           },
         },
       },

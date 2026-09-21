@@ -86,6 +86,7 @@ const DIAGNOSTICO = obj({
   veredicto: str,
   subtitulo: str,
   resumen: str,
+  enPalabrasSimples: arr(obj({ titulo: str, texto: str })),
   tonoYVoz: str,
   audiencia: str,
   fortalezas: arr(HALLAZGO),
@@ -144,6 +145,8 @@ async function callModel(prepared, apiKey, context = {}) {
     "'publica con constancia' o 'usa hashtags': cada afirmacion debe salir de ESTOS datos y citar",
     "los posts que la respaldan (por id). Compara siempre contra el promedio de la cuenta.",
     "Escribes en espanol neutro, directo, como un consultor que le habla al creador de tu a tu.",
+    "PROHIBIDO usar siglas o jerga: nunca escribas ER, CTA, KPI, ROI ni similares. Di 'engagement' (o 'interaccion'),",
+    "'llamado a la accion', 'alcance', 'guardados', 'compartidos'. Frases cortas; una idea por frase.",
     "Respondes solo con el JSON pedido.",
   ].join(" ");
 
@@ -162,6 +165,7 @@ async function callModel(prepared, apiKey, context = {}) {
     "   - veredicto: una frase contundente sobre el momento de la cuenta (el hallazgo principal, con nombres de temas o hooks reales).",
     "   - subtitulo: una segunda frase que diga que hacer con ese hallazgo.",
     "   - resumen: 4-6 frases con el panorama (que funciona, que no, por que, hacia donde ir).",
+    "   - enPalabrasSimples: 4-5 puntos para alguien que NO sabe de marketing. Cada uno: titulo de 2-4 palabras (ej. 'Lo que te funciona', 'Lo que te frena', 'Por que pasa', 'Que cambiar ya') y texto de 1-2 frases cortas, con la cifra clave y el nombre del tema o hook.",
     "   - tonoYVoz: como habla el creador y como eso afecta el rendimiento.",
     "   - audiencia: que tipo de contenido le responde la audiencia (guardados, compartidos, comentarios) y que revela eso.",
     "   - fortalezas (3-4), debilidades (3-4) y patronesGanadores (3-5): titulo corto, detalle con cifras y postIds de evidencia.",

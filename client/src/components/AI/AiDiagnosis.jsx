@@ -4,6 +4,32 @@
 import { useMemo, useState } from "react";
 import { Target, Lightbulb, Mic2, Users, BarChart3, AlertTriangle, Trophy, ArrowRight, ArrowUpRight, ArrowDownRight, Sparkles, ListChecks, Bookmark, Play, Layers, Flag } from "lucide-react";
 import { findingMetric, signalFor, levelFor, fmtPct, thumbOf } from "../../lib/derived.js";
+import Emphasis from "./Emphasis.jsx";
+
+// Métrica de un hallazgo dicha en palabras: cuánto engagement frente al
+// promedio y a cuánta gente llega frente a un post típico.
+function plainMetric(m, stats) {
+  const avg = stats?.avgEngagementRate || 0;
+  const times = avg > 0 ? m.er / avg : null;
+  let vs = "";
+  if (times != null) {
+    if (times >= 1.9) vs = `casi ${Math.round(times) === 2 ? "el doble" : `${Math.round(times)} veces`} tu promedio`;
+    else if (times >= 1.15) vs = `${Math.round((times - 1) * 100)}% más que tu promedio`;
+    else if (times <= 0.85) vs = `${Math.round((1 - times) * 100)}% menos que tu promedio`;
+    else vs = "igual que tu promedio";
+  }
+  const reach = m.ratio >= 1.15
+    ? `Llega a ${m.ratio.toFixed(1).replace(".", ",")} veces más gente que tu publicación típica.`
+    : m.ratio <= 0.85
+      ? `Llega a ${Math.round((1 - m.ratio) * 100)}% menos gente que tu publicación típica.`
+      : "Llega a la misma gente que tu publicación típica.";
+  return { headline: `${fmtPct(m.er, 1)} de engagement${vs ? ` · ${vs}` : ""}`, reach };
+}
+
+// Fallback para análisis viejos sin enPalabrasSimples: el resumen en frases.
+function splitSentences(text = "") {
+  return text.replace(/\s+/g, " ").split(/(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚÑ¿¡])/).map((t) => t.trim()).filter(Boolean);
+}
 
 const PRIORITY = { alta: "bg-quemada/15 text-quemada", media: "bg-ambar/20 text-ambar-dark", baja: "bg-slate-100 text-slate-600" };
 
@@ -19,7 +45,7 @@ function Thumb({ post, className = "h-[72px] w-[100px]" }) {
   );
 }
 
-function SignalColumn({ icon: Icon, tone, title, items, postsById, stats, positive, onExplore }) {
+function SignalColumn({ icon: Icon, tone, title, items, postsById, stats, positive, onExplore, names }) {
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm print-card">
       <div className="mb-3 flex items-center justify-between gap-2">
@@ -37,14 +63,19 @@ function SignalColumn({ icon: Icon, tone, title, items, postsById, stats, positi
               <Thumb post={m?.first} />
               <div className="min-w-0">
                 <p className="text-sm font-bold leading-snug text-slate-900">{f.titulo}</p>
-                {m && (
-                  <p className={`mt-0.5 flex items-center gap-1 text-sm font-extrabold ${up ? "text-sana" : "text-quemada"}`}>
-                    {up ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}
-                    ER {fmtPct(m.er)}
-                    {m.ratio >= 1.5 ? <span className="ml-1 text-xs font-semibold text-slate-500">· {m.ratio.toFixed(1).replace(".", ",")}x el alcance mediano</span> : null}
-                  </p>
-                )}
-                <p className="mt-0.5 text-xs leading-snug text-slate-500">{f.detalle}</p>
+                {m && (() => {
+                  const pm = plainMetric(m, stats);
+                  return (
+                    <>
+                      <p className={`mt-0.5 flex items-center gap-1 text-[13px] font-extrabold ${up ? "text-sana" : "text-quemada"}`}>
+                        {up ? <ArrowUpRight size={14} className="shrink-0" /> : <ArrowDownRight size={14} className="shrink-0" />}
+                        {pm.headline}
+                      </p>
+                      <p className="text-[11px] text-slate-500">{pm.reach}</p>
+                    </>
+                  );
+                })()}
+                <p className="mt-1 text-xs leading-snug text-slate-600"><Emphasis text={f.detalle} names={names} /></p>
               </div>
             </li>
           );
@@ -91,7 +122,7 @@ function EvidenceTable({ categorization, postsById, stats, deepContent, onPosts 
         <table className="w-full text-sm">
           <thead>
             <tr className="text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-              <th className="py-2 pr-2">#</th><th className="py-2 pr-2">Cluster</th><th className="py-2 pr-2">ER</th><th className="py-2 pr-2">Alcance vs. media</th><th className="py-2 pr-2">Guardados</th><th className="py-2">Señal</th>
+              <th className="py-2 pr-2">#</th><th className="py-2 pr-2">Tema</th><th className="py-2 pr-2">Engagement</th><th className="py-2 pr-2">Alcance vs. tu promedio</th><th className="py-2 pr-2">Guardados</th><th className="py-2">Qué hacer</th>
             </tr>
           </thead>
           <tbody>
@@ -125,6 +156,10 @@ function EvidenceTable({ categorization, postsById, stats, deepContent, onPosts 
       ) : (
         <p className="py-6 text-center text-sm text-slate-500">Sin datos para esta vista.</p>
       )}
+      <p className="mt-3 text-[11px] leading-snug text-slate-500">
+        <strong className="text-slate-700">Cómo leerla:</strong> Engagement = likes, comentarios, guardados y compartidos por cada 100 personas alcanzadas.
+        "1,5x" = llega a una vez y media más gente que tu publicación promedio. <strong className="text-slate-700">Escalar</strong> = haz más de esto; <strong className="text-slate-700">Reducir</strong> = haz menos.
+      </p>
     </section>
   );
 }
@@ -149,6 +184,10 @@ export default function AiDiagnosis({ categorization, posts = [], stats, deepCon
 
   const recs = d.recomendaciones || [];
   const metas = d.proximoMes?.metas || [];
+  const names = [...(categorization.categorias || []).map((c) => c.nombre), ...(categorization.hooks || []).map((h) => h.nombre)];
+  const puntos = d.enPalabrasSimples?.length
+    ? d.enPalabrasSimples
+    : splitSentences(d.resumen).map((texto, i, arr) => ({ titulo: i === 0 ? "Lo que te funciona" : i === arr.length - 1 ? "Qué cambiar ya" : "", texto }));
   const metaIcons = [BarChart3, Users, Bookmark, Flag];
 
   return (
@@ -172,26 +211,36 @@ export default function AiDiagnosis({ categorization, posts = [], stats, deepCon
 
         <div className="mt-4 rounded-xl border border-ambar/40 bg-ambar/10 p-4">
           <p className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-marca text-ambar-dark"><Lightbulb size={13} /> En palabras simples</p>
-          <p className="mt-1.5 text-[15px] leading-relaxed text-slate-800">{d.resumen}</p>
+          <ul className="mt-3 grid gap-2.5 md:grid-cols-2">
+            {puntos.map((pt, i) => (
+              <li key={i} className="flex gap-3 rounded-lg bg-white/70 px-3.5 py-3">
+                <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-ambar text-[11px] font-extrabold text-carbon">{i + 1}</span>
+                <p className="text-[14px] leading-relaxed text-slate-700">
+                  {pt.titulo && <strong className="mr-1 font-extrabold text-slate-900">{pt.titulo}:</strong>}
+                  <Emphasis text={pt.texto} names={names} />
+                </p>
+              </li>
+            ))}
+          </ul>
         </div>
 
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <div className="rounded-xl bg-marfil p-3">
             <p className="flex items-center gap-1.5 text-sm font-bold text-slate-900"><Mic2 size={14} /> Tono y voz</p>
-            <p className="mt-1 text-sm text-slate-600">{d.tonoYVoz}</p>
+            <p className="mt-1 text-sm text-slate-600"><Emphasis text={d.tonoYVoz} names={names} /></p>
           </div>
           <div className="rounded-xl bg-marfil p-3">
             <p className="flex items-center gap-1.5 text-sm font-bold text-slate-900"><Users size={14} /> Tu audiencia</p>
-            <p className="mt-1 text-sm text-slate-600">{d.audiencia}</p>
+            <p className="mt-1 text-sm text-slate-600"><Emphasis text={d.audiencia} names={names} /></p>
           </div>
         </div>
       </section>
 
       {/* Señales */}
       <div className="grid gap-4 lg:grid-cols-3">
-        <SignalColumn icon={BarChart3} tone="text-sana" title="Fortalezas" items={d.fortalezas || []} postsById={postsById} stats={stats} positive onExplore={onGoToPosts} />
-        <SignalColumn icon={AlertTriangle} tone="text-quemada" title="Frenos" items={d.debilidades || []} postsById={postsById} stats={stats} positive={false} onExplore={onGoToPosts} />
-        <SignalColumn icon={Trophy} tone="text-ambar-dark" title="Patrones ganadores" items={d.patronesGanadores || []} postsById={postsById} stats={stats} positive onExplore={onGoToPosts} />
+        <SignalColumn icon={BarChart3} tone="text-sana" title="Fortalezas" names={names} items={d.fortalezas || []} postsById={postsById} stats={stats} positive onExplore={onGoToPosts} />
+        <SignalColumn icon={AlertTriangle} tone="text-quemada" title="Frenos" names={names} items={d.debilidades || []} postsById={postsById} stats={stats} positive={false} onExplore={onGoToPosts} />
+        <SignalColumn icon={Trophy} tone="text-ambar-dark" title="Patrones ganadores" names={names} items={d.patronesGanadores || []} postsById={postsById} stats={stats} positive onExplore={onGoToPosts} />
       </div>
 
       {/* Evidencia + foco */}
@@ -232,7 +281,7 @@ export default function AiDiagnosis({ categorization, posts = [], stats, deepCon
                   <p className="text-sm font-extrabold text-slate-900">
                     {r.accion} <span className={`ml-1 rounded-md px-1.5 py-0.5 align-middle text-[10px] font-extrabold uppercase ${PRIORITY[r.prioridad] || PRIORITY.baja}`}>{r.prioridad}</span>
                   </p>
-                  <p className="mt-1 text-xs leading-snug text-slate-600">{r.porQue}</p>
+                  <p className="mt-1 text-xs leading-snug text-slate-600"><Emphasis text={r.porQue} names={names} /></p>
                   <p className="mt-1 flex items-center gap-1 text-xs font-bold text-sana"><ArrowUpRight size={12} /> {r.impactoEsperado}</p>
                   <div className="mt-2 flex gap-2 no-print">
                     <button onClick={() => onGoToPlan(i)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">Ver detalle</button>
