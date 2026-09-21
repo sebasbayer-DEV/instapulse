@@ -1,182 +1,249 @@
-// Diagnóstico profundo de la cuenta (salida de /api/categorize v2): veredicto,
-// fortalezas/debilidades/patrones con posts de evidencia, oportunidades,
-// recomendaciones priorizadas y el foco del próximo mes.
-import { ThumbsUp, ThumbsDown, Trophy, Compass, ListChecks, Target, Mic2, Users, Sparkles, ArrowRight } from "lucide-react";
-import { formatLastRun } from "../../lib/aiSchedule.js";
+// Pestaña "Diagnóstico IA": el hallazgo principal, las señales (fortalezas,
+// frenos, patrones) con posts de evidencia, la tabla que explica el
+// resultado, el foco del próximo mes y las 3 acciones inmediatas.
+import { useMemo, useState } from "react";
+import { Target, Lightbulb, Mic2, Users, BarChart3, AlertTriangle, Trophy, ArrowRight, ArrowUpRight, ArrowDownRight, Sparkles, ListChecks, Bookmark, Play, Layers, Flag } from "lucide-react";
+import { findingMetric, signalFor, levelFor, fmtPct, thumbOf } from "../../lib/derived.js";
 
-const PRIORITY = {
-  alta: "bg-quemada/15 text-quemada",
-  media: "bg-ambar/20 text-ambar-dark",
-  baja: "bg-slate-100 text-slate-600",
-};
+const PRIORITY = { alta: "bg-quemada/15 text-quemada", media: "bg-ambar/20 text-ambar-dark", baja: "bg-slate-100 text-slate-600" };
 
-function Evidence({ ids, postsById }) {
-  const posts = (ids || []).map((id) => postsById[id]).filter(Boolean).slice(0, 4);
-  if (!posts.length) return null;
+function Thumb({ post, className = "h-[72px] w-[100px]" }) {
+  const img = thumbOf(post);
   return (
-    <div className="mt-2 flex gap-1.5">
-      {posts.map((p) => (
-        <a
-          key={p.id}
-          href={p.permalink}
-          target="_blank"
-          rel="noreferrer"
-          title={(p.caption || "").slice(0, 120)}
-          className="block h-10 w-10 overflow-hidden rounded-md bg-slate-100 ring-1 ring-slate-200 transition hover:ring-2 hover:ring-ambar"
-        >
-          {/* Los videos traen miniatura aparte; en fotos la media_url es la imagen. */}
-          {(p.thumbnailUrl || (p.mediaType !== "VIDEO" && p.mediaUrl)) && (
-            <img src={p.thumbnailUrl || p.mediaUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
-          )}
-        </a>
-      ))}
-    </div>
+    <a href={post?.permalink} target="_blank" rel="noreferrer" className={`relative shrink-0 overflow-hidden rounded-lg bg-gradient-to-br from-slate-700 to-slate-900 ${className}`}>
+      {img && <img src={img} alt="" className="h-full w-full object-cover" loading="lazy" />}
+      {post && (post.mediaProductType === "REELS" || post.mediaType === "VIDEO") && (
+        <span className="absolute bottom-1 left-1 flex h-4 w-4 items-center justify-center rounded-full bg-white/90 text-carbon"><Play size={8} fill="currentColor" /></span>
+      )}
+    </a>
   );
 }
 
-function FindingList({ icon: Icon, title, tone, items, postsById }) {
-  if (!items?.length) return null;
+function SignalColumn({ icon: Icon, tone, title, items, postsById, stats, positive, onExplore }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4 print-card">
-      <h3 className={`mb-3 flex items-center gap-2 text-sm font-extrabold ${tone}`}>
-        <Icon size={16} /> {title}
-      </h3>
+    <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm print-card">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h3 className={`flex items-center gap-2 text-base font-extrabold ${tone}`}>
+          <Icon size={18} /> {title} <span className="text-xs font-semibold text-slate-400">· {items.length} señales</span>
+        </h3>
+        <button onClick={onExplore} className="flex items-center gap-1 text-xs font-bold text-slate-600 hover:text-carbon no-print">Explorar señales <ArrowRight size={12} /></button>
+      </div>
       <ul className="space-y-3">
-        {items.map((f) => (
-          <li key={f.titulo}>
-            <p className="text-sm font-bold text-slate-900">{f.titulo}</p>
-            <p className="mt-0.5 text-xs leading-relaxed text-slate-600">{f.detalle}</p>
-            <Evidence ids={f.postIds} postsById={postsById} />
-          </li>
-        ))}
+        {items.slice(0, 3).map((f) => {
+          const m = findingMetric(f, postsById, stats);
+          const up = m ? m.up : positive;
+          return (
+            <li key={f.titulo} className="flex gap-3">
+              <Thumb post={m?.first} />
+              <div className="min-w-0">
+                <p className="text-sm font-bold leading-snug text-slate-900">{f.titulo}</p>
+                {m && (
+                  <p className={`mt-0.5 flex items-center gap-1 text-sm font-extrabold ${up ? "text-sana" : "text-quemada"}`}>
+                    {up ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}
+                    ER {fmtPct(m.er)}
+                    {m.ratio >= 1.5 ? <span className="ml-1 text-xs font-semibold text-slate-500">· {m.ratio.toFixed(1).replace(".", ",")}x el alcance mediano</span> : null}
+                  </p>
+                )}
+                <p className="mt-0.5 text-xs leading-snug text-slate-500">{f.detalle}</p>
+              </div>
+            </li>
+          );
+        })}
       </ul>
-    </div>
+    </section>
   );
 }
 
-export default function AiDiagnosis({ categorization, posts = [], onRun, isDemo, onGoToPlan }) {
+function EvidenceTable({ categorization, postsById, stats, deepContent, onPosts }) {
+  const [tab, setTab] = useState("temas");
+  const rows = useMemo(() => {
+    const mk = (list, key) =>
+      (list || []).map((c) => ({
+        id: c.id || c.formato,
+        nombre: c.nombre || c.formato,
+        er: c.avgER,
+        ratio: stats?.meanReach > 0 && c.avgReach != null ? c.avgReach / stats.meanReach : null,
+        saves: c.avgSaves,
+        lift: c.lift ?? (stats?.avgEngagementRate ? Math.round((c.avgER / stats.avgEngagementRate - 1) * 100) : 0),
+        first: postsById[(c.postIds || [])[0]],
+        key,
+      }));
+    return {
+      temas: mk(categorization?.categorias, "t"),
+      hooks: mk(categorization?.hooks, "h"),
+      formatos: mk(deepContent?.formats?.formatos, "f"),
+    };
+  }, [categorization, deepContent, postsById, stats]);
+  const list = rows[tab] || [];
+  const allSaves = list.map((r) => r.saves ?? 0);
+  return (
+    <section id="evidencia" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm print-card">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 text-base font-extrabold text-slate-900"><BarChart3 size={18} /> Evidencia que explica el resultado</h3>
+        <button onClick={onPosts} className="flex items-center gap-1 text-xs font-bold text-blue-600 hover:underline no-print">Ver publicaciones analizadas <ArrowRight size={12} /></button>
+      </div>
+      <div className="mb-2 flex gap-4 border-b border-slate-200 text-sm font-semibold no-print">
+        {[["temas", "Temas"], ["hooks", "Hooks"], ["formatos", "Formatos"]].map(([k, l]) => (
+          <button key={k} onClick={() => setTab(k)} className={`-mb-px border-b-2 px-1 pb-2 ${tab === k ? "border-ambar text-slate-900" : "border-transparent text-slate-500"}`}>{l}</button>
+        ))}
+      </div>
+      {list.length ? (
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              <th className="py-2 pr-2">#</th><th className="py-2 pr-2">Cluster</th><th className="py-2 pr-2">ER</th><th className="py-2 pr-2">Alcance vs. media</th><th className="py-2 pr-2">Guardados</th><th className="py-2">Señal</th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((r, i) => {
+              const sig = signalFor(r.lift);
+              const lvl = r.saves != null ? levelFor(r.saves, allSaves) : null;
+              return (
+                <tr key={r.key + r.id} className="border-t border-slate-100">
+                  <td className="py-2 pr-2 text-slate-400">{i + 1}</td>
+                  <td className="py-2 pr-2">
+                    <span className="flex items-center gap-2">
+                      {r.first ? <Thumb post={r.first} className="h-7 w-9" /> : <span className="h-7 w-9 rounded-md bg-slate-100" />}
+                      <span className="font-semibold text-slate-900">{r.nombre}</span>
+                    </span>
+                  </td>
+                  <td className="py-2 pr-2 font-bold text-slate-900">{fmtPct(r.er)}</td>
+                  <td className="py-2 pr-2">
+                    {r.ratio != null ? (
+                      <span className={`flex items-center gap-1 font-bold ${r.ratio >= 1 ? "text-sana" : "text-quemada"}`}>
+                        {r.ratio >= 1 ? <ArrowUpRight size={13} /> : <ArrowDownRight size={13} />}{r.ratio.toFixed(1).replace(".", ",")}x
+                      </span>
+                    ) : <span className="text-slate-400">—</span>}
+                  </td>
+                  <td className="py-2 pr-2">{lvl ? <span className={`rounded-md px-2 py-0.5 text-xs font-bold ${lvl.chip}`}>{lvl.label}</span> : <span className="text-slate-400">—</span>}</td>
+                  <td className="py-2"><span className={`rounded-md px-2 py-0.5 text-xs font-bold ${sig.chip}`}>{sig.label}</span></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      ) : (
+        <p className="py-6 text-center text-sm text-slate-500">Sin datos para esta vista.</p>
+      )}
+    </section>
+  );
+}
+
+export default function AiDiagnosis({ categorization, posts = [], stats, deepContent, onRun, isDemo, onGoToPlan, onGoToPosts, onAddToPlanner }) {
   const d = categorization?.diagnostico;
+  const postsById = useMemo(() => Object.fromEntries(posts.map((p) => [p.id, p])), [posts]);
 
   if (!d) {
     const outdated = categorization?.ok;
     return (
-      <div className="flex flex-col items-start gap-3 rounded-2xl border border-dashed border-slate-300 bg-white p-6 print-card sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-sm font-bold text-slate-900">
-            {outdated ? "Tu análisis es de la versión anterior (solo categorías y hooks)." : "Aún no hay diagnóstico con IA."}
-          </p>
-          <p className="text-xs text-slate-600">
-            Córrelo para ver fortalezas, debilidades, patrones ganadores y tu plan del mes.
-          </p>
-        </div>
+      <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center print-card">
+        <Sparkles size={30} className="mx-auto text-ambar" />
+        <p className="mt-3 text-lg font-extrabold text-slate-900">{outdated ? "Tu análisis es de la versión anterior." : "Aún no hay diagnóstico con IA."}</p>
+        <p className="mx-auto mt-1 max-w-md text-sm text-slate-600">Genera el análisis para entender qué está funcionando, qué está frenando tu cuenta y por qué.</p>
         {onRun && !isDemo && (
-          <button onClick={onRun} className="flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-bold text-white hover:bg-accent-dark no-print">
-            <Sparkles size={15} /> Correr análisis profundo
-          </button>
+          <button onClick={onRun} className="mt-4 inline-flex items-center gap-2 rounded-lg bg-ambar px-4 py-2.5 text-sm font-extrabold text-carbon no-print"><Sparkles size={15} /> Generar análisis</button>
         )}
       </div>
     );
   }
 
-  const postsById = Object.fromEntries(posts.map((p) => [p.id, p]));
-  const last = formatLastRun(categorization.generatedAt);
+  const recs = d.recomendaciones || [];
+  const metas = d.proximoMes?.metas || [];
+  const metaIcons = [BarChart3, Users, Bookmark, Flag];
 
   return (
-    <section id="diagnostico-ia" className="space-y-4">
-      {/* Veredicto + resumen */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm print-card">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-marca text-ambar-dark">
-            <Sparkles size={13} /> Diagnóstico con IA
-          </span>
-          {last && (
-            <span className="text-[11px] text-slate-500">
-              {last.absolute} · {categorization.analyzedPosts} posts · {categorization.model}
-            </span>
-          )}
-        </div>
-        <p className="text-xl font-extrabold leading-snug text-slate-900">{d.veredicto}</p>
-        <p className="mt-3 text-sm leading-relaxed text-slate-700">{d.resumen}</p>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <div className="rounded-xl bg-marfil p-3">
-            <p className="flex items-center gap-1.5 text-xs font-bold text-slate-900"><Mic2 size={13} /> Tono y voz</p>
-            <p className="mt-1 text-xs leading-relaxed text-slate-600">{d.tonoYVoz}</p>
+    <div className="space-y-5">
+      {/* Hallazgo principal */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm print-card">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex min-w-0 flex-1 gap-4">
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-ambar/20 text-ambar-dark"><Target size={28} /></span>
+            <div className="min-w-0">
+              <p className="text-[11px] font-extrabold uppercase tracking-marca text-ambar-dark">Hallazgo principal</p>
+              <h1 className="mt-1 text-2xl font-extrabold leading-tight text-slate-900">{d.veredicto}</h1>
+              {(d.subtitulo || d.proximoMes?.enfoque) && <p className="mt-1 text-lg text-slate-600">{d.subtitulo || d.proximoMes.enfoque}</p>}
+            </div>
           </div>
-          <div className="rounded-xl bg-marfil p-3">
-            <p className="flex items-center gap-1.5 text-xs font-bold text-slate-900"><Users size={13} /> Tu audiencia</p>
-            <p className="mt-1 text-xs leading-relaxed text-slate-600">{d.audiencia}</p>
+          <div className="flex shrink-0 gap-2 no-print">
+            <button onClick={onGoToPlan} className="flex items-center gap-2 rounded-lg bg-ambar px-4 py-2.5 text-sm font-extrabold text-carbon hover:brightness-95">Crear plan de acción <ArrowRight size={15} /></button>
+            <button onClick={() => document.getElementById("evidencia")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50"><BarChart3 size={15} /> Ver evidencia</button>
           </div>
         </div>
-      </div>
 
-      {/* Hallazgos con evidencia */}
-      <div className="grid gap-4 lg:grid-cols-3">
-        <FindingList icon={ThumbsUp} title="Fortalezas" tone="text-sana" items={d.fortalezas} postsById={postsById} />
-        <FindingList icon={ThumbsDown} title="Debilidades" tone="text-quemada" items={d.debilidades} postsById={postsById} />
-        <FindingList icon={Trophy} title="Patrones ganadores" tone="text-ambar-dark" items={d.patronesGanadores} postsById={postsById} />
-      </div>
+        <div className="mt-4 rounded-xl border border-ambar/40 bg-ambar/10 p-4">
+          <p className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-marca text-ambar-dark"><Lightbulb size={13} /> En palabras simples</p>
+          <p className="mt-1.5 text-[15px] leading-relaxed text-slate-800">{d.resumen}</p>
+        </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        {/* Recomendaciones priorizadas */}
-        <div className="rounded-xl border border-slate-200 bg-white p-4 print-card lg:col-span-2">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
-              <ListChecks size={16} /> Qué hacer, en orden
-            </h3>
-            {onGoToPlan && (
-              <button onClick={onGoToPlan} className="flex items-center gap-1 text-xs font-bold text-ambar-dark hover:underline no-print">
-                Ver plan de acción paso a paso <ArrowRight size={13} />
-              </button>
-            )}
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <div className="rounded-xl bg-marfil p-3">
+            <p className="flex items-center gap-1.5 text-sm font-bold text-slate-900"><Mic2 size={14} /> Tono y voz</p>
+            <p className="mt-1 text-sm text-slate-600">{d.tonoYVoz}</p>
           </div>
-          <ol className="space-y-3">
-            {(d.recomendaciones || []).map((r, i) => (
-              <li key={r.accion} className="flex gap-3">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-carbon text-[11px] font-bold text-white">{i + 1}</span>
-                <div className="min-w-0">
-                  <p className="text-sm font-bold text-slate-900">
-                    {r.accion}{" "}
-                    <span className={`ml-1 rounded-full px-2 py-0.5 align-middle text-[10px] font-bold uppercase ${PRIORITY[r.prioridad] || PRIORITY.baja}`}>
-                      {r.prioridad}
-                    </span>
+          <div className="rounded-xl bg-marfil p-3">
+            <p className="flex items-center gap-1.5 text-sm font-bold text-slate-900"><Users size={14} /> Tu audiencia</p>
+            <p className="mt-1 text-sm text-slate-600">{d.audiencia}</p>
+          </div>
+        </div>
+      </section>
+
+      {/* Señales */}
+      <div className="grid gap-4 lg:grid-cols-3">
+        <SignalColumn icon={BarChart3} tone="text-sana" title="Fortalezas" items={d.fortalezas || []} postsById={postsById} stats={stats} positive onExplore={onGoToPosts} />
+        <SignalColumn icon={AlertTriangle} tone="text-quemada" title="Frenos" items={d.debilidades || []} postsById={postsById} stats={stats} positive={false} onExplore={onGoToPosts} />
+        <SignalColumn icon={Trophy} tone="text-ambar-dark" title="Patrones ganadores" items={d.patronesGanadores || []} postsById={postsById} stats={stats} positive onExplore={onGoToPosts} />
+      </div>
+
+      {/* Evidencia + foco */}
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <EvidenceTable categorization={categorization} postsById={postsById} stats={stats} deepContent={deepContent} onPosts={onGoToPosts} />
+        </div>
+        {d.proximoMes && (
+          <section className="rounded-2xl bg-carbon p-5 text-white shadow-sm print-card">
+            <div className="flex items-center justify-between">
+              <h3 className="flex items-center gap-2 text-base font-extrabold"><Target size={17} className="text-ambar" /> Foco del próximo mes</h3>
+              <span className="rounded-md bg-white/10 px-2 py-0.5 text-[10px] font-bold text-white/80">Objetivo</span>
+            </div>
+            <p className="mt-2 text-lg font-extrabold leading-snug">{d.proximoMes.enfoque}</p>
+            <ul className="mt-3 space-y-2 border-t border-white/10 pt-3">
+              {metas.map((m, i) => {
+                const I = metaIcons[i % metaIcons.length];
+                return <li key={m} className="flex items-start gap-2 text-sm text-white/85"><I size={15} className="mt-0.5 shrink-0 text-ambar" />{m}</li>;
+              })}
+            </ul>
+            <button onClick={onGoToPlan} className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg bg-ambar px-4 py-2.5 text-sm font-extrabold text-carbon hover:brightness-95 no-print">Usar como objetivo <ArrowRight size={15} /></button>
+          </section>
+        )}
+      </div>
+
+      {/* Qué hacer ahora */}
+      {recs.length > 0 && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm print-card">
+          <div className="mb-3 flex items-center justify-between">
+            <h3 className="flex items-center gap-2 text-base font-extrabold text-slate-900"><ListChecks size={18} /> Qué hacer ahora</h3>
+            <button onClick={onGoToPlan} className="flex items-center gap-1 text-xs font-bold text-blue-600 hover:underline no-print">Ver las {recs.length} recomendaciones <ArrowRight size={12} /></button>
+          </div>
+          <div className="grid gap-4 md:grid-cols-3">
+            {recs.slice(0, 3).map((r, i) => (
+              <div key={r.accion} className="flex gap-3 border-slate-200 md:border-l md:pl-4 md:first:border-0 md:first:pl-0">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-carbon text-xs font-extrabold text-white">{i + 1}</span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-extrabold text-slate-900">
+                    {r.accion} <span className={`ml-1 rounded-md px-1.5 py-0.5 align-middle text-[10px] font-extrabold uppercase ${PRIORITY[r.prioridad] || PRIORITY.baja}`}>{r.prioridad}</span>
                   </p>
-                  <p className="mt-0.5 text-xs leading-relaxed text-slate-600">{r.porQue}</p>
-                  <p className="mt-0.5 text-xs font-semibold text-sana">→ {r.impactoEsperado}</p>
+                  <p className="mt-1 text-xs leading-snug text-slate-600">{r.porQue}</p>
+                  <p className="mt-1 flex items-center gap-1 text-xs font-bold text-sana"><ArrowUpRight size={12} /> {r.impactoEsperado}</p>
+                  <div className="mt-2 flex gap-2 no-print">
+                    <button onClick={() => onGoToPlan(i)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">Ver detalle</button>
+                    <button onClick={() => onAddToPlanner?.(r)} className="rounded-lg border border-ambar/60 bg-ambar/10 px-3 py-1.5 text-xs font-bold text-ambar-dark hover:bg-ambar/20">Añadir al plan</button>
+                  </div>
                 </div>
-              </li>
+              </div>
             ))}
-          </ol>
-        </div>
-
-        <div className="space-y-4">
-          {/* Foco del mes */}
-          {d.proximoMes && (
-            <div className="rounded-xl bg-carbon p-4 text-white print-card">
-              <h3 className="flex items-center gap-2 text-sm font-extrabold"><Target size={16} className="text-ambar" /> Foco del próximo mes</h3>
-              <p className="mt-2 text-sm leading-relaxed text-white/85">{d.proximoMes.enfoque}</p>
-              <ul className="mt-3 space-y-1.5">
-                {(d.proximoMes.metas || []).map((m) => (
-                  <li key={m} className="flex gap-2 text-xs text-white/75"><span className="text-ambar">●</span>{m}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {/* Oportunidades */}
-          {d.oportunidades?.length > 0 && (
-            <div className="rounded-xl border border-slate-200 bg-white p-4 print-card">
-              <h3 className="mb-3 flex items-center gap-2 text-sm font-extrabold text-sky-700"><Compass size={16} /> Oportunidades sin explotar</h3>
-              <ul className="space-y-2.5">
-                {d.oportunidades.map((o) => (
-                  <li key={o.titulo}>
-                    <p className="text-sm font-bold text-slate-900">{o.titulo}</p>
-                    <p className="text-xs leading-relaxed text-slate-600">{o.detalle}</p>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </div>
-      </div>
-    </section>
+          </div>
+        </section>
+      )}
+    </div>
   );
 }

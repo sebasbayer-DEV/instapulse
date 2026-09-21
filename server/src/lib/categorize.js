@@ -84,6 +84,7 @@ const HALLAZGO = obj({ titulo: str, detalle: str, postIds: arr(str) });
 
 const DIAGNOSTICO = obj({
   veredicto: str,
+  subtitulo: str,
   resumen: str,
   tonoYVoz: str,
   audiencia: str,
@@ -95,6 +96,7 @@ const DIAGNOSTICO = obj({
     obj({
       prioridad: { type: "string", enum: ["alta", "media", "baja"] },
       accion: str,
+      temaId: str,
       porQue: str,
       comoHacerlo: arr(str),
       ejemplo: str,
@@ -157,14 +159,15 @@ async function callModel(prepared, apiKey, context = {}) {
     "2) HOOKS: define entre 4 y 6 tipos de hook segun como ARRANCAN los videos (primeros segundos de la transcripcion). Para cada uno: descripcion, ejemplo (una frase de arranque REAL citada de un post) y recomendacion.",
     "3) Asigna a CADA post exactamente una categoria y un hook por su id. Usa el id del post tal cual.",
     "4) DIAGNOSTICO:",
-    "   - veredicto: una frase contundente sobre el momento de la cuenta.",
+    "   - veredicto: una frase contundente sobre el momento de la cuenta (el hallazgo principal, con nombres de temas o hooks reales).",
+    "   - subtitulo: una segunda frase que diga que hacer con ese hallazgo.",
     "   - resumen: 4-6 frases con el panorama (que funciona, que no, por que, hacia donde ir).",
     "   - tonoYVoz: como habla el creador y como eso afecta el rendimiento.",
     "   - audiencia: que tipo de contenido le responde la audiencia (guardados, compartidos, comentarios) y que revela eso.",
     "   - fortalezas (3-4), debilidades (3-4) y patronesGanadores (3-5): titulo corto, detalle con cifras y postIds de evidencia.",
     "   - oportunidades (3-4): temas, formatos o angulos que la cuenta no esta explotando y deberia.",
     "   - recomendaciones (5-7) ordenadas por impacto. Las va a leer el creador o su cliente, que NO sabe de marketing: lenguaje simple, sin tecnicismos ni siglas sin explicar.",
-    "     Cada una con: prioridad; accion (una instruccion concreta que empieza con verbo, ej. 'Publica 2 videos de opinion por semana'); porQue (con datos de la cuenta, en palabras simples);",
+    "     Cada una con: prioridad; accion (una instruccion concreta que empieza con verbo, ej. 'Publica 2 videos de opinion por semana'); temaId (el id de la categoria a la que mas aplica, o '' si es general); porQue (con datos de la cuenta, en palabras simples);",
     "     comoHacerlo (2-4 pasos cortos y ejecutables); ejemplo (algo listo para usar: una frase de arranque, un titulo o una idea de video concreta para ESTA cuenta); impactoEsperado (que va a cambiar si lo hace).",
     "   - proximoMes: enfoque del mes y 3 metas medibles.",
     "",

@@ -28,6 +28,7 @@ export function nextMonthlyRun(d = new Date()) {
 // ¿Toca el análisis mensual? Sí, si este mes aún no tiene análisis y el
 // usuario no lo pospuso hoy.
 export function isMonthlyDue(lastAnalysisAt, igUserId) {
+  if (!isAutoEnabled(igUserId)) return false;
   if (lastAnalysisAt && monthKey(new Date(lastAnalysisAt)) === monthKey(new Date())) return false;
   try {
     if (localStorage.getItem(snoozeKey(igUserId)) === todayKey()) return false;
@@ -43,5 +44,23 @@ export function snoozeMonthly(igUserId) {
     localStorage.setItem(snoozeKey(igUserId), todayKey());
   } catch {
     /* sin storage: se volverá a preguntar al recargar */
+  }
+}
+
+// Seguimiento automático (el análisis del día 1 de cada mes). Se puede apagar
+// desde el plan de acción; queda en el navegador.
+const autoKey = (igUserId) => `instapulse:auto-monthly:${igUserId || "anon"}`;
+export function isAutoEnabled(igUserId) {
+  try {
+    return localStorage.getItem(autoKey(igUserId)) !== "off";
+  } catch {
+    return true;
+  }
+}
+export function setAutoEnabled(igUserId, on) {
+  try {
+    localStorage.setItem(autoKey(igUserId), on ? "on" : "off");
+  } catch {
+    /* sin storage */
   }
 }

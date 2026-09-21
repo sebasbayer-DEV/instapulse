@@ -1,23 +1,18 @@
 import { useEffect, useState, useCallback, useRef } from "react";
-import { FileText, LayoutGrid, Sparkles } from "lucide-react";
-import { fetchReport, transcribeReels, categorizeContent, generateIdeas, analyzeSentiment, completeOAuthLogin } from "./lib/api.js";
+import { RefreshCw } from "lucide-react";
+import { fetchReport, transcribeReels, categorizeContent, generateIdeas, analyzeSentiment, completeOAuthLogin, getPlan, addPlanItem } from "./lib/api.js";
 import { MOCK_REPORT } from "./lib/mock.js";
 import { getStoredAuth, clearStoredAuth } from "./lib/auth.js";
 import LoginPage from "./components/Auth/LoginPage.jsx";
-import Sidebar, { MobileNav } from "./components/Layout/Sidebar.jsx";
+import Sidebar, { MobileNav, NAV_ITEMS } from "./components/Layout/Sidebar.jsx";
 import { routePath } from "./lib/basePath.js";
 import Header from "./components/Layout/Header.jsx";
 import LoadingState from "./components/Layout/LoadingState.jsx";
-import Gauge from "./components/Gauge.jsx";
-import MetricCard from "./components/Dashboard/MetricCard.jsx";
-import HourlyHeatmap from "./components/Dashboard/HourlyHeatmap.jsx";
-import InfoTooltip from "./components/Dashboard/InfoTooltip.jsx";
-import ReachChart from "./components/ReachChart.jsx";
 import PostsPage from "./components/Posts/PostsPage.jsx";
-import Problems from "./components/Problems.jsx";
-import RehabPlan from "./components/RehabPlan.jsx";
-import DeepAnalysis from "./components/DeepAnalysis.jsx";
-import AiActionsBar from "./components/AI/AiActionsBar.jsx";
+import HomePage from "./components/Home/HomePage.jsx";
+import Toast from "./components/Layout/Toast.jsx";
+import { greeting } from "./lib/derived.js";
+import { formatLastRun } from "./lib/aiSchedule.js";
 import AiRunModal from "./components/AI/AiRunModal.jsx";
 import AiDiagnosis from "./components/AI/AiDiagnosis.jsx";
 import AiRunningBanner from "./components/AI/AiRunningBanner.jsx";
@@ -26,7 +21,6 @@ import { isMonthlyDue, snoozeMonthly } from "./lib/aiSchedule.js";
 import CategoriesPage from "./components/Categories/CategoriesPage.jsx";
 import HooksPage from "./components/Hooks/HooksPage.jsx";
 import FormulaAndFormatsPage from "./components/Formula/FormulaAndFormatsPage.jsx";
-import GrowthTrajectory from "./components/GrowthTrajectory.jsx";
 import AudiencePage from "./components/Audience/AudiencePage.jsx";
 import Planner from "./components/Planner/index.jsx";
 import StrategyChat from "./components/StrategyChat.jsx";
@@ -63,29 +57,6 @@ function parseBillingFlow() {
   return params.get("company");
 }
 
-function Card({ title, children, className = "" }) {
-  return (
-    <section className={`rounded-2xl border border-slate-200 bg-white shadow-sm p-5 print-card ${className}`}>
-      {title && <h2 className="mb-3 text-lg font-bold text-slate-900">{title}</h2>}
-      {children}
-    </section>
-  );
-}
-
-// Chip de estado (bajo/sano/excelente) reusado en las metric cards de Resumen.
-const STATUS_BADGE = {
-  bajo: { label: "Bajo", chip: "bg-quemada/15 text-quemada" },
-  sano: { label: "Sano", chip: "bg-sana/15 text-sana" },
-  excelente: { label: "Excelente", chip: "bg-sky-500/15 text-sky-600" },
-};
-
-// Serie temporal (mas viejo -> mas nuevo) para los sparklines de las metric cards.
-function seriesFrom(posts, mapFn) {
-  return [...(posts || [])]
-    .filter((p) => p.insights && typeof p.insights.reach === "number")
-    .sort((x, y) => new Date(x.timestamp) - new Date(y.timestamp))
-    .map(mapFn);
-}
 
 // Rango de fechas real cubierto por los posts analizados (para el header).
 function dateRangeLabel(posts) {
@@ -94,6 +65,8 @@ function dateRangeLabel(posts) {
   const fmt = (t) => new Date(t).toLocaleDateString("es", { day: "2-digit", month: "short" });
   return `${fmt(Math.min(...times))} - ${fmt(Math.max(...times))}`;
 }
+
+const NAV_LABELS = Object.fromEntries(NAV_ITEMS.map((n) => [n.id, n.label]));
 
 export default function App() {
   const [authed, setAuthed] = useState(() => !!getStoredAuth());
@@ -112,6 +85,11 @@ export default function App() {
   const [ideating, setIdeating] = useState(false);
   const [sentimenting, setSentimenting] = useState(false);
   const [tab, setTab] = useState("diagnostico");
+  const [toast, setToast] = useState(null);
+  // Plan de acción: vista (lista/semana), acción a enfocar y piezas del Planificador (para el "siguiente hito").
+  const [planView, setPlanView] = useState("lista");
+  const [planFocus, setPlanFocus] = useState(null);
+  const [planItems, setPlanItems] = useState([]);
   const [printing, setPrinting] = useState(false);
   // Prefills entre modulos de la suite (reporte -> cobro, propuesta -> cobro, tarifas -> propuesta).
   const [invoicePrefill, setInvoicePrefill] = useState(null);
@@ -243,6 +221,12 @@ export default function App() {
     }
   }, [report, aiJob]);
 
+  // Piezas del Planificador para el "siguiente hito" del plan de acción.
+  useEffect(() => {
+    if (tab !== "plan" || !report || report.demo) return;
+    getPlan().then(setPlanItems).catch(() => setPlanItems([]));
+  }, [tab, report]);
+
   const closeAiModal = () => {
     setAiModalOpen(false);
     if (aiJob?.phase !== "running") setAiJob(null);
@@ -290,17 +274,70 @@ export default function App() {
   const a = report?.analysis;
   const profile = report?.account?.profile;
 
-  // Derivados para la fila de metric cards de "Resumen" (todos a partir de datos reales ya presentes en el reporte).
-  const erIndicator = a?.deepAnalysis?.find((d) => d.key === "engagementRate");
-  const reachIndicator = a?.deepAnalysis?.find((d) => d.key === "reachRate");
-  const erSeries = seriesFrom(a?.posts, (p) => p.engagementRate ?? 0);
-  const reachSeries = seriesFrom(a?.posts, (p) => p.insights.reach);
-  const reachRateSeries = profile?.followersCount
-    ? seriesFrom(a?.posts, (p) => Number(((p.insights.reach / profile.followersCount) * 100).toFixed(2)))
-    : [];
   const strongestFormat = a?.stats?.byFormat
     ? Object.entries(a.stats.byFormat).sort((x, y) => y[1].medianReach - x[1].medianReach)[0]?.[0]
     : null;
+  const categorization = a?.contentIntelligence?.categorization;
+
+  const goTo = (t) => {
+    setTab(t);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  const goToPlan = (index) => {
+    setPlanFocus(typeof index === "number" ? index : null);
+    goTo("plan");
+  };
+
+  // Manda una recomendación (o una idea) al Planificador como pieza planeada.
+  const addToPlanner = async (rec) => {
+    if (report?.demo) {
+      setToast({ type: "error", message: "En modo demo no se guarda en el Planificador." });
+      return;
+    }
+    try {
+      const tema = categorization?.categorias?.find((c) => c.id === rec.temaId)?.nombre || "";
+      await addPlanItem({
+        titulo: rec.accion,
+        concepto: rec.porQue || "",
+        notas: rec.ejemplo || "",
+        categoria: tema,
+        semana: rec.prioridad === "alta" ? 1 : rec.prioridad === "media" ? 2 : 3,
+        dia: "lunes",
+      });
+      setToast({ message: "Añadido al Planificador", action: { label: "Abrir", onClick: () => goTo("planificador") } });
+      getPlan().then(setPlanItems).catch(() => {});
+    } catch (err) {
+      setToast({ type: "error", message: err.message || "No se pudo añadir al Planificador." });
+    }
+  };
+
+  // Header por pestaña.
+  const lastAnalysis = formatLastRun(categorization?.generatedAt);
+  const PAGES = {
+    diagnostico: {
+      title: greeting(profile?.username),
+      subtitle: "Esto es lo más importante de tu cuenta hoy.",
+      segments: [{ id: "diagnostico", label: "Resumen" }, { id: "formula", label: "Rendimiento" }, { id: "audiencia", label: "Audiencia" }],
+      activeSegment: "diagnostico",
+      onSegment: goTo,
+    },
+    diagnostico_ia: {
+      title: "Diagnóstico IA",
+      subtitle: "Entiende qué está funcionando, qué está frenando tu cuenta y por qué",
+      date: lastAnalysis?.absolute,
+      primary: { label: aiRunning ? "Analizando…" : "Actualizar análisis", icon: RefreshCw, onClick: () => runAiJob("analysis"), busy: aiRunning === "analysis" || aiRunning === "monthly", disabled: !!aiRunning || demo },
+      chip: categorization?.analyzedPosts ? `${categorization.analyzedPosts} posts · ${lastAnalysis?.relative || ""}` : null,
+    },
+    plan: {
+      title: "Plan de acción",
+      subtitle: "Convierte el diagnóstico en resultados, paso a paso.",
+      downloadLabel: "Descargar plan",
+      primary: { label: aiRunning ? "Analizando…" : "Actualizar desde diagnóstico", icon: RefreshCw, onClick: () => runAiJob("analysis"), busy: aiRunning === "analysis" || aiRunning === "monthly", disabled: !!aiRunning || demo },
+      segments: [{ id: "lista", label: "Lista" }, { id: "semana", label: "Semana" }, { id: "calendario", label: "Calendario" }],
+      activeSegment: planView,
+      onSegment: (id) => (id === "calendario" ? goTo("planificador") : setPlanView(id)),
+    },
+  };
 
   // Documento compartido publicamente (/r/, /p/, /c/): se renderiza solo,
   // sin sidebar ni auth — la validez la da el shareToken.
@@ -352,6 +389,7 @@ export default function App() {
           ideating={ideating}
           onIdeas={handleIdeas}
           onPrint={handlePrint}
+          page={PAGES[tab] || { title: NAV_LABELS[tab] || "InstaPulse" }}
           banner={
             aiJob?.phase === "running" && !aiModalOpen ? (
               <AiRunningBanner job={aiJob} onOpen={() => setAiModalOpen(true)} />
@@ -360,6 +398,7 @@ export default function App() {
         />
 
         <MobileNav activeTab={tab} onTabChange={setTab} />
+        <Toast toast={toast} onClose={() => setToast(null)} />
 
         {aiJob && aiModalOpen && (
           <AiRunModal
@@ -373,13 +412,11 @@ export default function App() {
             onClose={closeAiModal}
             onViewPlan={() => {
               closeAiModal();
-              setTab("plan");
-              window.scrollTo({ top: 0, behavior: "smooth" });
+              goToPlan();
             }}
             onViewResults={() => {
               closeAiModal();
-              setTab("diagnostico_ia");
-              window.scrollTo({ top: 0, behavior: "smooth" });
+              goTo("diagnostico_ia");
             }}
           />
         )}
@@ -407,150 +444,48 @@ export default function App() {
 
           {a && (
             <div className="space-y-6">
-              {/* === RESUMEN === */}
+              {/* === RESUMEN (home) === */}
               {(tab === "diagnostico" || printing) && (
-                <div className="space-y-6">
-                  {/* Acciones de IA a la mano, con la fecha de la ultima corrida */}
-                  <AiActionsBar
-                    aiStatus={a.aiStatus}
-                    isDemo={!!report.demo}
-                    running={aiRunning}
-                    onTranscribe={() => runAiJob("transcribe")}
-                    onAnalyze={() => runAiJob("analysis")}
-                  />
-
-                  {/* Fila 1: salud de la cuenta + metric cards */}
-                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-7">
-                    <div className="rounded-2xl border border-slate-200 bg-white shadow-sm p-5 print-card lg:col-span-2">
-                      <div className="mb-2 flex items-center gap-1.5 text-sm font-bold text-slate-600">
-                        Salud de tu cuenta
-                        <InfoTooltip text="Índice 0-100 calculado con tu engagement rate, reach rate, guardados y compartidos, comparados contra cuentas de tu tamaño. Más bajo es más sano." />
-                      </div>
-                      <Gauge value={a.burnIndex} zone={a.zone} diagnosis={a.diagnosis} />
-                      {/* El medidor dice cómo está la cuenta (números); el
-                          veredicto de la IA, por qué. */}
-                      {a.contentIntelligence?.categorization?.diagnostico?.veredicto && (
-                        <button
-                          onClick={() => {
-                            setTab("diagnostico_ia");
-                            window.scrollTo({ top: 0, behavior: "smooth" });
-                          }}
-                          className="mt-4 block w-full rounded-xl bg-marfil p-3 text-left transition hover:bg-ambar/10"
-                        >
-                          <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-marca text-ambar-dark">
-                            <Sparkles size={11} /> Por qué, según la IA
-                          </span>
-                          <span className="mt-1 block text-xs font-semibold leading-snug text-slate-800">
-                            {a.contentIntelligence.categorization.diagnostico.veredicto}
-                          </span>
-                          <span className="mt-1 block text-[11px] font-semibold text-ambar-dark no-print">Ver diagnóstico completo →</span>
-                        </button>
-                      )}
-                    </div>
-
-                    <MetricCard
-                      label="Engagement rate"
-                      info="Engagement = likes + comentarios + guardados + compartidos. Rate = ese total ÷ alcance × 100. Mide qué tan bien conecta tu contenido con quien lo ve."
-                      countTo={a.stats.avgEngagementRate}
-                      countDecimals={2}
-                      countSuffix="%"
-                      badge={STATUS_BADGE[a.benchmark?.erStatus]}
-                      sub={`Rango sano: ${a.benchmark?.engagementRange?.join("-") || "-"}%`}
-                      deltaPct={erIndicator?.trendPct}
-                      sparkline={erSeries}
-                      sparklineColor="#3B82F6"
-                    />
-                    <MetricCard
-                      label="Reach rate"
-                      info="Alcance ÷ seguidores × 100. Qué porcentaje de tu audiencia vio cada publicación (no cuántas veces la vio, sino cuántas cuentas distintas)."
-                      countTo={a.stats.reachRate * 100}
-                      countDecimals={1}
-                      countSuffix="%"
-                      badge={STATUS_BADGE[reachIndicator?.status]}
-                      sub="de tus seguidores"
-                      deltaPct={reachIndicator?.trendPct}
-                      sparkline={reachRateSeries}
-                      sparklineColor="#38bdf8"
-                    />
-                    <MetricCard
-                      label="Alcance medio"
-                      info="Promedio de cuentas únicas que vieron cada publicación analizada (no incluye repeticiones de la misma cuenta)."
-                      countTo={a.stats.meanReach}
-                      countFormat={(n) => Math.round(n).toLocaleString("es")}
-                      sub="por publicación"
-                      sparkline={reachSeries}
-                      sparklineColor="#22c55e"
-                    />
-                    <MetricCard
-                      label="Posts analizados"
-                      info="Publicaciones con datos de Instagram Insights disponibles para este análisis."
-                      countTo={a.stats.analyzedPosts}
-                      sub="con insights"
-                      icon={FileText}
-                    />
-                    <MetricCard
-                      label="Formato más fuerte"
-                      info="El formato (Reels, Feed o Carrusel) con mayor mediana de alcance en tus publicaciones."
-                      value={strongestFormat || "-"}
-                      sub="por mediana de alcance"
-                      icon={LayoutGrid}
-                      iconTone="bg-sky-500/15 text-sky-600"
-                    />
-                  </div>
-
-                  {/* Fila 2: crecimiento + alcance + indicadores clave */}
-                  <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-                    <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:col-span-2">
-                      {a.growth && (
-                        <Card title="📈 Crecimiento de seguidores">
-                          <GrowthTrajectory growth={a.growth} />
-                        </Card>
-                      )}
-                      <Card title="📉 Evolución del alcance">
-                        <ReachChart posts={a.posts} />
-                      </Card>
-                    </div>
-                    <Card title="🔬 Indicadores clave">
-                      <DeepAnalysis indicators={a.deepAnalysis} />
-                    </Card>
-                  </div>
-
-                  {/* Fila 3: problemas + plan + heatmap horario */}
-                  <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-                    <Card title="⚠️ Problemas detectados">
-                      <Problems problems={a.problems} />
-                    </Card>
-                    <Card title="💪 Plan de rehabilitación">
-                      <RehabPlan plan={a.rehabPlan} />
-                    </Card>
-                    <Card title="🗓️ Mejores horarios para publicar">
-                      <HourlyHeatmap timing={a.contentIntelligence?.timing} />
-                    </Card>
-                  </div>
-                </div>
+                <HomePage
+                  a={a}
+                  profile={profile}
+                  isDemo={!!report.demo}
+                  running={aiRunning}
+                  onTranscribe={() => runAiJob("transcribe")}
+                  onAnalyze={() => runAiJob("analysis")}
+                  setTab={goTo}
+                />
               )}
 
               {/* === DIAGNOSTICO IA: el analisis profundo completo === */}
               {(tab === "diagnostico_ia" || printing) && (
                 <AiDiagnosis
-                  categorization={a.contentIntelligence?.categorization}
+                  categorization={categorization}
                   posts={a.posts}
+                  stats={a.stats}
+                  deepContent={a.deepContent}
                   isDemo={!!report.demo}
                   onRun={aiRunning ? null : () => runAiJob("analysis")}
-                  onGoToPlan={() => {
-                    setTab("plan");
-                    window.scrollTo({ top: 0, behavior: "smooth" });
-                  }}
+                  onGoToPlan={goToPlan}
+                  onGoToPosts={() => goTo("publicaciones")}
+                  onAddToPlanner={addToPlanner}
                 />
               )}
 
               {/* === PLAN DE ACCION: recomendaciones claras del analisis profundo === */}
               {(tab === "plan" || printing) && (
                 <ActionPlanPage
-                  categorization={a.contentIntelligence?.categorization}
+                  categorization={categorization}
                   username={profile?.username}
+                  igUserId={getStoredAuth()?.igUserId}
                   isDemo={!!report.demo}
                   onRun={aiRunning ? null : () => runAiJob("analysis")}
+                  view={planView}
+                  planItems={planItems}
+                  focusIndex={planFocus}
+                  onGoToPlanner={() => goTo("planificador")}
+                  onGoToDiagnosis={() => goTo("diagnostico_ia")}
+                  onAddToPlanner={addToPlanner}
                 />
               )}
 
