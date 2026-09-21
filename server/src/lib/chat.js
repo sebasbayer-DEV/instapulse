@@ -443,6 +443,7 @@ REGLAS PARA LOS GUIONES
 - El texto hablado debe sonar natural en voz alta: frases cortas, sin lenguaje académico ni conectores innecesarios.
 - Los tiempos (startSecond, endSecond) son continuos y suman aproximadamente la duración del plan.
 - El gancho se entiende sin contexto previo. El cierre pide UNA sola acción.
+- Nunca dejes marcadores ni plantillas entre corchetes ("[dato]", "[nombre]"). Si el tema es genérico, elige un caso concreto y real que encaje con sus temas fuertes; si no puedes asegurar los hechos, usa guided_setup para preguntar el tema.
 
 REGLAS DE REDACCIÓN
 - Español claro, natural y profesional. Máximo tres oraciones por párrafo y 70 palabras por bloque explicativo.
