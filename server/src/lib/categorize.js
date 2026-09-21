@@ -22,6 +22,8 @@ const MODEL = process.env.AI_ANALYSIS_MODEL || "gpt-5";
 const REASONING_EFFORT = process.env.AI_ANALYSIS_EFFORT || "medium";
 
 // Sube cuando cambie el prompt o el esquema: invalida las caches viejas.
+// (Campos nuevos y opcionales para la UI, como comoHacerlo/ejemplo, no la
+// suben: el análisis viejo sigue sirviendo y la UI los omite si faltan.)
 const SCHEMA_VERSION = 2;
 
 const num = (x) => (typeof x === "number" && !isNaN(x) ? x : 0);
@@ -94,6 +96,8 @@ const DIAGNOSTICO = obj({
       prioridad: { type: "string", enum: ["alta", "media", "baja"] },
       accion: str,
       porQue: str,
+      comoHacerlo: arr(str),
+      ejemplo: str,
       impactoEsperado: str,
     })
   ),
@@ -159,7 +163,9 @@ async function callModel(prepared, apiKey, context = {}) {
     "   - audiencia: que tipo de contenido le responde la audiencia (guardados, compartidos, comentarios) y que revela eso.",
     "   - fortalezas (3-4), debilidades (3-4) y patronesGanadores (3-5): titulo corto, detalle con cifras y postIds de evidencia.",
     "   - oportunidades (3-4): temas, formatos o angulos que la cuenta no esta explotando y deberia.",
-    "   - recomendaciones (5-7) ordenadas por impacto, con prioridad, accion concreta, porQue (con datos) e impactoEsperado.",
+    "   - recomendaciones (5-7) ordenadas por impacto. Las va a leer el creador o su cliente, que NO sabe de marketing: lenguaje simple, sin tecnicismos ni siglas sin explicar.",
+    "     Cada una con: prioridad; accion (una instruccion concreta que empieza con verbo, ej. 'Publica 2 videos de opinion por semana'); porQue (con datos de la cuenta, en palabras simples);",
+    "     comoHacerlo (2-4 pasos cortos y ejecutables); ejemplo (algo listo para usar: una frase de arranque, un titulo o una idea de video concreta para ESTA cuenta); impactoEsperado (que va a cambiar si lo hace).",
     "   - proximoMes: enfoque del mes y 3 metas medibles.",
     "",
     "POSTS (JSON):",

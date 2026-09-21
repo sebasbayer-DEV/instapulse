@@ -22,10 +22,10 @@ const JOBS = {
     icon: Sparkles,
     title: "Análisis profundo con IA",
     steps: [
-      { label: "Leyendo publicaciones, métricas y transcripciones", secs: 6 },
-      { label: "Cruzando lo que dices con tu engagement", secs: 15 },
-      { label: "La IA razona sobre temas, hooks y patrones", secs: 45 },
-      { label: "Armando diagnóstico y plan del mes", secs: 25 },
+      { label: "Leyendo publicaciones, métricas y transcripciones", secs: 10 },
+      { label: "Cruzando lo que dices con tu engagement", secs: 30 },
+      { label: "La IA razona sobre temas, hooks y patrones", secs: 120 },
+      { label: "Armando diagnóstico y plan de acción", secs: 90 },
       { label: "Actualizando tu dashboard", secs: 0 },
     ],
   },
@@ -34,9 +34,9 @@ const JOBS = {
     title: `Análisis mensual · ${monthName()}`,
     steps: [
       { label: "Transcribiendo tus videos nuevos", secs: 60 },
-      { label: "Leyendo publicaciones y métricas", secs: 8 },
-      { label: "La IA razona sobre temas, hooks y patrones", secs: 45 },
-      { label: "Armando diagnóstico y plan del mes", secs: 25 },
+      { label: "Leyendo publicaciones y métricas", secs: 10 },
+      { label: "La IA razona sobre temas, hooks y patrones", secs: 140 },
+      { label: "Armando diagnóstico y plan de acción", secs: 90 },
       { label: "Actualizando tu dashboard", secs: 0 },
     ],
   },
@@ -88,7 +88,7 @@ function stepFromTime(steps, secs) {
   return steps.length - 1;
 }
 
-export default function AiRunModal({ job, lastRunAt, onStart, onSnooze, onClose, onViewResults }) {
+export default function AiRunModal({ job, lastRunAt, onStart, onSnooze, onClose, onViewResults, onViewPlan }) {
   const { kind, phase, minStep = 0, result, error, startedAt } = job;
   const cfg = JOBS[kind] || JOBS.analysis;
   const Icon = cfg.icon;
@@ -153,7 +153,7 @@ export default function AiRunModal({ job, lastRunAt, onStart, onSnooze, onClose,
           </h3>
           <p className="mt-1 text-center text-xs text-white/60">
             {phase === "countdown" && "Es un mes nuevo: toca actualizar tu diagnóstico."}
-            {running && `Tiempo transcurrido ${mmss(elapsed)} · suele tardar 1-3 min`}
+            {running && `Tiempo transcurrido ${mmss(elapsed)} · ${kind === "transcribe" ? "suele tardar 1-3 min" : "suele tardar 3-5 min"}`}
             {phase === "done" && `${cfg.title} terminado`}
             {phase === "error" && cfg.title}
           </p>
@@ -251,12 +251,20 @@ export default function AiRunModal({ job, lastRunAt, onStart, onSnooze, onClose,
                 Cerrar
               </button>
               {phase === "done" && kind !== "transcribe" && (
-                <button
-                  onClick={onViewResults}
-                  className="flex-1 rounded-lg bg-accent px-4 py-2.5 text-sm font-bold text-white hover:bg-accent-dark"
-                >
-                  Ver diagnóstico
-                </button>
+                <>
+                  <button
+                    onClick={onViewResults}
+                    className="flex-1 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Ver diagnóstico
+                  </button>
+                  <button
+                    onClick={onViewPlan}
+                    className="flex-1 rounded-lg bg-accent px-4 py-2.5 text-sm font-bold text-white hover:bg-accent-dark"
+                  >
+                    Ver plan de acción
+                  </button>
+                </>
               )}
               {phase === "error" && (
                 <button

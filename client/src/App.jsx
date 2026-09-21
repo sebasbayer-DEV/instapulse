@@ -21,6 +21,7 @@ import AiActionsBar from "./components/AI/AiActionsBar.jsx";
 import AiRunModal from "./components/AI/AiRunModal.jsx";
 import AiDiagnosis from "./components/AI/AiDiagnosis.jsx";
 import AiRunningBanner from "./components/AI/AiRunningBanner.jsx";
+import ActionPlanPage from "./components/AI/ActionPlanPage.jsx";
 import { isMonthlyDue, snoozeMonthly } from "./lib/aiSchedule.js";
 import CategoriesPage from "./components/Categories/CategoriesPage.jsx";
 import HooksPage from "./components/Hooks/HooksPage.jsx";
@@ -181,6 +182,20 @@ export default function App() {
     setReport(null);
   };
 
+  // Recarga el reporte tras una corrida de IA, con reintentos silenciosos.
+  const reloadWithRetry = useCallback(async () => {
+    for (let i = 0; i < 3; i++) {
+      try {
+        setReport(await fetchReport({ limit: 50, refresh: i === 0 }));
+        setError(null);
+        return true;
+      } catch {
+        await new Promise((r) => setTimeout(r, 5000));
+      }
+    }
+    return false;
+  }, []);
+
   // Transcribir, analizar o ambos (mensual). El modal muestra el avance;
   // si el usuario lo cierra, la corrida sigue y el modal vuelve al terminar.
   const runAiJob = useCallback(async (kind) => {
@@ -206,13 +221,15 @@ export default function App() {
         if (r.diagnostico?.recomendaciones?.length) lines.push(`${r.diagnostico.recomendaciones.length} recomendaciones priorizadas`);
       }
       setAiJob((j) => ({ ...j, minStep: 99 })); // ultimo paso: actualizar el dashboard
-      await load({ refresh: true });
+      // El resultado ya quedo guardado en el servidor; si la recarga falla
+      // (ej. un redeploy justo en ese momento) se reintenta sin refrescar Meta.
+      if (!(await reloadWithRetry())) lines.push("Tus resultados quedaron guardados; si no los ves, pulsa «Actualizar datos».");
       setAiJob((j) => ({ ...j, phase: "done", result: lines }));
     } catch (err) {
       setAiJob((j) => ({ ...j, phase: "error", error: err.message }));
     }
     setAiModalOpen(true);
-  }, [load]);
+  }, [reloadWithRetry]);
 
   // Analisis mensual: la primera vez que se abre la app en un mes sin
   // analisis, aparece el aviso con cuenta regresiva (una vez por sesion).
@@ -354,6 +371,11 @@ export default function App() {
               closeAiModal();
             }}
             onClose={closeAiModal}
+            onViewPlan={() => {
+              closeAiModal();
+              setTab("plan");
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
             onViewResults={() => {
               closeAiModal();
               setTab("diagnostico");
@@ -511,6 +533,16 @@ export default function App() {
                     </Card>
                   </div>
                 </div>
+              )}
+
+              {/* === PLAN DE ACCION: recomendaciones claras del analisis profundo === */}
+              {(tab === "plan" || printing) && (
+                <ActionPlanPage
+                  categorization={a.contentIntelligence?.categorization}
+                  username={profile?.username}
+                  isDemo={!!report.demo}
+                  onRun={aiRunning ? null : () => runAiJob("analysis")}
+                />
               )}
 
               {/* === CATEGORIAS === */}
