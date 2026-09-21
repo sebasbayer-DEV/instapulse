@@ -582,7 +582,7 @@ function citationsOf(response) {
 // fragmento de texto); en ambos casos se persiste el turno completo al final.
 // Si el stream se corta a mitad, lo que alcanzó a llegar se guarda igual con
 // truncated:true para que el usuario pueda pedir que continúe.
-export async function sendChatMessage(igUserId, text, ctx, { apiKey, onDelta, onStatus, onPreview, conversationId, webSearch = true, structured = true } = {}) {
+export async function sendChatMessage(igUserId, text, ctx, { apiKey, onDelta, onStatus, onPreview, conversationId, webSearch = true, structured = true, signal } = {}) {
   const content = String(text || "").trim();
   if (!content) return { ok: false, error: "Escribe un mensaje." };
   if (!apiKey) return { ok: false, error: "No hay OPENAI_API_KEY configurada en server/.env." };
@@ -609,13 +609,23 @@ export async function sendChatMessage(igUserId, text, ctx, { apiKey, onDelta, on
     ...(isReasoning(MODEL) ? { reasoning: { effort: "low" } } : { temperature: 0.8 }),
   };
 
+  // El usuario detuvo la generación: se guarda su mensaje y una nota.
+  const saveStopped = () => {
+    const now = new Date().toISOString();
+    conv.messages = [...messages, userMsg, { id: crypto.randomUUID(), role: "assistant", content: "Generación detenida.", stopped: true, at: now }];
+    if (messages.length === 0 || conv.title === "Nueva conversación") conv.title = titleFrom(conv.messages);
+    conv.updatedAt = now;
+    write(igUserId, data);
+    return { ok: true, stopped: true, messages: conv.messages, conversationId: conv.id, title: conv.title };
+  };
+
   let reply = "";
   let sources = [];
   let truncated = false;
   if (onDelta) {
     let completed = false;
     try {
-      const stream = await client.responses.create({ ...request, stream: true });
+      const stream = await client.responses.create({ ...request, stream: true }, { signal });
       for await (const event of stream) {
         if (event.type === "response.output_text.delta" && event.delta) {
           reply += event.delta;
@@ -638,11 +648,14 @@ export async function sendChatMessage(igUserId, text, ctx, { apiKey, onDelta, on
         }
       }
     } catch (err) {
+      if (signal?.aborted) return saveStopped();
       // Con texto parcial, se conserva lo recibido; sin nada, se propaga.
       if (!reply.trim()) throw err;
       truncated = true;
       console.error("[chat] stream cortado:", err.message);
     }
+    // Detenida por el usuario (el SDK puede cerrar el stream sin lanzar error).
+    if (signal?.aborted) return saveStopped();
     // El stream terminó sin evento final: la conexión se cerró a mitad.
     if (!completed) truncated = true;
     reply = reply.trim();

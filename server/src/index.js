@@ -849,6 +849,9 @@ app.post("/api/chat", requireIgAuth, async (req, res) => {
   // Latido cada 15 s: mientras el modelo razona o busca no hay texto, y sin
   // tráfico algunos proxies cierran la conexión (la respuesta "se corta").
   const heartbeat = setInterval(() => res.write(": ping\n\n"), 15000);
+  // Si el usuario pausa (cierra la conexión), se corta también la llamada a OpenAI.
+  const abort = new AbortController();
+  res.on("close", () => { if (!res.writableEnded) abort.abort(); });
 
   try {
     const ctx = await buildStrategistContext(ig);
@@ -856,6 +859,7 @@ app.post("/api/chat", requireIgAuth, async (req, res) => {
       apiKey: OPENAI_API_KEY,
       conversationId,
       webSearch: webSearch !== false,
+      signal: abort.signal,
       onDelta: (delta) => sse({ delta }),
       onStatus: (status) => sse({ status }),
       onPreview: (preview) => sse({ preview }),
@@ -866,8 +870,10 @@ app.post("/api/chat", requireIgAuth, async (req, res) => {
       sse({ done: true, reply: result.reply, messages: result.messages, conversationId: result.conversationId, title: result.title, truncated: result.truncated });
     }
   } catch (err) {
-    console.error("\n[/api/chat] ERROR:", err.details || err.message, "\n");
-    sse({ error: err.message || "Error en el chat." });
+    if (!abort.signal.aborted) {
+      console.error("\n[/api/chat] ERROR:", err.details || err.message, "\n");
+      sse({ error: err.message || "Error en el chat." });
+    }
   } finally {
     clearInterval(heartbeat);
     res.end();

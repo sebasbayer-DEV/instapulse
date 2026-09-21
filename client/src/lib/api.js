@@ -182,11 +182,12 @@ export async function deleteConversation(id) {
 }
 // Manda un turno y recibe la respuesta en streaming (SSE). onDelta se invoca
 // con cada fragmento de texto; devuelve {reply, messages} al terminar.
-export async function sendChat(message, onDelta, { conversationId, onStatus, onPreview, webSearch = true } = {}) {
+export async function sendChat(message, onDelta, { conversationId, onStatus, onPreview, webSearch = true, signal } = {}) {
   const res = await apiFetch("/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ message, conversationId, webSearch }),
+    signal,
   });
 
   // Errores previos al stream (config faltante, etc.) llegan como JSON normal.
