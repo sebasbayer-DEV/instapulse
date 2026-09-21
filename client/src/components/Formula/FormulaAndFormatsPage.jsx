@@ -3,7 +3,7 @@
 // caption y la publicación, la lista "antes de publicar" y qué dicen los
 // experimentos. Los botones de crear mandan al chat con todo el contexto.
 import { useState } from "react";
-import { FlaskConical, Zap, FileText, Clapperboard, Clock, Sparkles, ArrowRight, Copy, Check, ChevronDown, ChevronUp, CheckCircle2, Calendar, BookOpen, BarChart3, Lightbulb, Info, Heart, Image as ImageIcon, MessageSquare, Hash, Smile, Type } from "lucide-react";
+import { FlaskConical, Zap, FileText, Clapperboard, Clock, Sparkles, ArrowRight, Copy, Check, ChevronDown, ChevronUp, CheckCircle2, Calendar, BookOpen, BarChart3, Lightbulb, Info, Heart, Image as ImageIcon, MessageSquare, Hash, Smile, Type, X, HelpCircle } from "lucide-react";
 import ContentAnalysisPage from "../ContentAnalysis/ContentAnalysisPage.jsx";
 import { bestSlots } from "../../lib/derived.js";
 
@@ -14,6 +14,55 @@ const STEPS = [
   { n: 4, t: "35 – 50 s", label: "Conclusión", color: "bg-blue-100 text-blue-700", icon: BarChart3, desc: "Explica qué significa; no termines de golpe.", ex: () => "“Por eso esto todavía importa hoy.”" },
   { n: 5, t: "50 – 60 s", label: "Cierre", color: "bg-ambar/25 text-ambar-dark", icon: Heart, desc: "Pide una sola acción.", ex: () => "“¿Cuál quieres para el próximo video? Guárdalo y compártelo.”" },
 ];
+
+// Explicación larga de cada paso, para el modal "¿Cómo se hace?".
+const STEP_DETAIL = {
+  1: { how: "Abre con la frase más fuerte del video, sin saludar ni presentarte. Puede ser una revelación, una negación ('nadie te dice…') o una pregunta que incomode.", tips: ["Escribe 3 ganchos y graba el mejor.", "Muestra algo en pantalla desde el primer frame.", "Nada de 'Hola, hoy les traigo…'."] },
+  2: { how: "En una frase, di qué va a ganar quien se quede: qué va a descubrir, entender o poder hacer. Es el motivo para no deslizar.", tips: ["Usa 'en menos de un minuto…' o 'te cuento por qué…'.", "Promete solo lo que el video cumple."] },
+  3: { how: "Cuenta la historia en 2 o 3 ideas, cada una con una prueba: una foto, un dato, un clip o una fecha. Aquí se gana la retención.", tips: ["Contexto → giro → evidencia.", "Cambia el plano o el texto en pantalla cada 5–7 segundos.", "Si dudas, corta: menos es más."] },
+  4: { how: "Explica qué significa lo que acabas de contar: por qué importa hoy o qué cambia para quien te ve. Sin conclusión el video se siente incompleto.", tips: ["Una idea, dicha con convicción.", "No introduzcas información nueva aquí."] },
+  5: { how: "Pide una sola acción, clara y natural: guardar, compartir con alguien concreto o responder una pregunta. Dos pedidos anulan el efecto.", tips: ["Pregunta algo que se responda en una palabra.", "El llamado funciona porque ya diste valor: nunca al principio."] },
+};
+
+function HowModal({ steps, hookEx, formato, onClose, onCreate }) {
+  return (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm no-print" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+        <div className="flex items-start justify-between gap-3 border-b border-slate-200 p-5">
+          <div>
+            <p className="text-[11px] font-extrabold uppercase tracking-marca text-ambar-dark">Cómo se hace</p>
+            <h3 className="mt-0.5 text-xl font-extrabold text-slate-900">Un {formato} de 45–60 segundos, paso a paso</h3>
+            <p className="text-sm text-slate-500">Primero curiosidad, luego valor, después la historia con pruebas y al final una conclusión clara. El pedido va al cierre, cuando ya diste algo.</p>
+          </div>
+          <button onClick={onClose} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"><X size={18} /></button>
+        </div>
+        <div className="space-y-3 overflow-y-auto p-5">
+          {steps.map((s, i) => {
+            const d = STEP_DETAIL[s.n];
+            const ex = s.ex(i === 0 ? hookEx : null);
+            return (
+              <div key={s.n} className="flex gap-3 rounded-xl border border-slate-200 p-4">
+                <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${s.color}`}><s.icon size={17} /></span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-extrabold text-slate-900">{s.n}. {s.label} <span className="ml-1 text-xs font-semibold text-slate-500">{s.t}</span></p>
+                  <p className="mt-1 text-sm leading-relaxed text-slate-700">{d.how}</p>
+                  <ul className="mt-2 space-y-1">
+                    {d.tips.map((t) => <li key={t} className="flex gap-2 text-xs text-slate-600"><CheckCircle2 size={13} className="mt-0.5 shrink-0 text-sana" />{t}</li>)}
+                  </ul>
+                  <p className="mt-2 rounded-lg bg-marfil px-3 py-2 text-xs text-slate-700"><strong>Ejemplo:</strong> {Array.isArray(ex) ? ex.join(" → ") : <span className="italic">{ex}</span>}</p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 p-4">
+          <button onClick={onClose} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cerrar</button>
+          <button onClick={() => { onClose(); onCreate(); }} className="flex items-center gap-2 rounded-lg bg-ambar px-4 py-2 text-sm font-extrabold text-carbon hover:brightness-95"><Sparkles size={14} /> Crear guion con esta estructura</button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 const DICTIONARY = [
   { k: "Hook", short: "Primera frase que hace parar.", long: "Son los primeros 3 segundos del video. Si no generan curiosidad, la gente sigue de largo y el resto del video no importa." },
@@ -41,7 +90,7 @@ function CopyBtn({ text }) {
 
 export default function FormulaAndFormatsPage({ winningFormula, abTests, categorization, deepContent, timing, stats, onCreate, onGoToPlanner, onGoToHooks, onGoToTimes }) {
   const [tab, setTab] = useState("video");
-  const [why, setWhy] = useState(false);
+  const [howOpen, setHowOpen] = useState(false);
   const [dict, setDict] = useState(null);
   const [showDetail, setShowDetail] = useState(false);
 
@@ -55,7 +104,8 @@ export default function FormulaAndFormatsPage({ winningFormula, abTests, categor
   const formulaTitle = [bestHook?.nombre, bestCat?.nombre, formato, when].filter(Boolean).join(" + ");
   const confidence = (wf?.topCount || 0) >= 8 ? "alta" : (wf?.topCount || 0) >= 4 ? "media" : "baja";
   const total = stats?.analyzedPosts || 0;
-  const hookEx = bestHook?.ejemplo ? `“${bestHook.ejemplo}”` : null;
+  const cleanEx = (bestHook?.ejemplo || "").replace(/\s*\(\d{8,}\)/g, "").replace(/^[“"']+|[”"']+$/g, "").trim();
+  const hookEx = cleanEx ? `“${cleanEx}”` : null;
   const captionLen = receta.largoCaption || "medio (100–300 caracteres)";
   const hashtags = receta.hashtags ?? 4;
   const emojis = receta.emojis ?? 1;
@@ -144,20 +194,13 @@ export default function FormulaAndFormatsPage({ winningFormula, abTests, categor
                     );
                   })}
                 </div>
-                <div className="mt-5 flex flex-wrap gap-2">
+                <div className="mt-5 flex flex-wrap items-center gap-2">
                   <button onClick={() => onCreate(prompts.video)} className="flex items-center gap-2 rounded-xl bg-ambar px-5 py-2.5 text-sm font-extrabold text-carbon hover:brightness-95 no-print"><Sparkles size={15} /> Crear guion con esta estructura <ArrowRight size={15} /></button>
                   <CopyBtn text={template} />
                 </div>
-                <div className="mt-4 rounded-xl bg-sana/10 p-3">
-                  <button onClick={() => setWhy((v) => !v)} className="flex w-full items-center justify-between text-left">
-                    <span className="flex items-center gap-2 text-sm font-extrabold text-sana"><Lightbulb size={15} /> Por qué funciona</span>
-                    {why ? <ChevronUp size={16} className="text-slate-500" /> : <ChevronDown size={16} className="text-slate-500" />}
-                  </button>
-                  <p className={`mt-1 text-xs leading-relaxed text-slate-700 ${why ? "" : "line-clamp-2"}`}>
-                    Primero despiertas curiosidad, después prometes valor, luego entregas la historia con pruebas y finalmente das una conclusión clara. El llamado a la acción solo funciona si se siente natural y aparece después de haber entregado valor.
-                    {bestHook ? ` En tu cuenta, el hook "${bestHook.nombre}" rinde ${bestHook.lift >= 0 ? "+" : ""}${bestHook.lift}% frente a tu promedio: por eso va primero.` : ""}
-                  </p>
-                </div>
+                <button onClick={() => setHowOpen(true)} className="mt-4 flex items-center gap-2 text-sm font-bold text-sana hover:underline no-print">
+                  <HelpCircle size={15} /> ¿Cómo se hace? Ver la explicación paso a paso
+                </button>
               </div>
             )}
 
@@ -202,26 +245,44 @@ export default function FormulaAndFormatsPage({ winningFormula, abTests, categor
               <div><h2 className="text-base font-extrabold text-slate-900">Qué dicen tus experimentos</h2><p className="text-xs text-slate-500">Aprende de tus pruebas para tomar mejores decisiones.</p></div>
             </div>
             {tests.length ? (
-              <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+              <ul className="mt-4 divide-y divide-slate-100">
                 {tests.map((t) => {
-                  const winner = t.ganador === "A" ? t.optionA.label : t.optionB.label;
+                  const winner = t.ganador === "A" ? t.optionA : t.optionB;
+                  const loser = t.ganador === "A" ? t.optionB : t.optionA;
                   const tx = EXPERIMENT_TEXT[t.test] || { icon: FlaskConical, meaning: () => t.recomendacion, decision: () => "" };
                   const small = Math.min(t.optionA.count, t.optionB.count) < 3;
+                  const max = Math.max(winner.avgER, loser.avgER, 0.01);
+                  const strong = t.lift >= 10;
                   return (
-                    <div key={t.test} className="rounded-xl border border-slate-200 p-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="flex items-center gap-1.5 text-sm font-extrabold text-slate-900"><tx.icon size={14} className="text-slate-500" /> {winner}</p>
-                        <span className={`rounded-md px-2 py-0.5 text-[11px] font-extrabold ${t.lift >= 10 ? "bg-sana/15 text-sana" : "bg-slate-100 text-slate-600"}`}>+{t.lift}%{small ? " en esta muestra" : ""}</span>
+                    <li key={t.test} className="grid gap-4 py-4 lg:grid-cols-[1.3fr_1fr_1fr] lg:items-center">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600"><tx.icon size={15} /></span>
+                          <p className="text-sm font-extrabold text-slate-900">{t.test}</p>
+                          <span className={`ml-auto rounded-md px-2 py-0.5 text-xs font-extrabold ${strong ? "bg-sana/15 text-sana" : "bg-slate-100 text-slate-600"}`}>+{t.lift}%{small ? " · muestra pequeña" : ""}</span>
+                        </div>
+                        <div className="mt-2.5 space-y-1.5">
+                          {[winner, loser].map((o, i) => (
+                            <div key={o.label} className="grid grid-cols-[120px_1fr_52px] items-center gap-2 text-xs">
+                              <span className={`truncate ${i === 0 ? "font-bold text-slate-900" : "text-slate-500"}`}>{o.label}</span>
+                              <span className="h-2 overflow-hidden rounded-full bg-slate-100"><span className={`block h-full rounded-full ${i === 0 ? "bg-sana" : "bg-slate-300"}`} style={{ width: `${(o.avgER / max) * 100}%` }} /></span>
+                              <span className={`text-right font-bold ${i === 0 ? "text-sana" : "text-slate-500"}`}>{String(o.avgER).replace(".", ",")}%</span>
+                            </div>
+                          ))}
+                        </div>
                       </div>
-                      <div className="mt-2 grid grid-cols-[auto_1fr_1fr] gap-3 text-[11px]">
-                        <div><p className="text-slate-500">Resultado</p><p className="text-lg font-extrabold text-sana">+{t.lift}%</p></div>
-                        <div><p className="text-slate-500">Qué significa</p><p className="text-slate-700">{tx.meaning(winner, t.lift)}</p></div>
-                        <div><p className="text-slate-500">Decisión</p><p className="font-semibold text-slate-800">{tx.decision(winner, t.lift) || t.recomendacion}</p></div>
+                      <div className="rounded-xl bg-slate-50 px-3 py-2.5">
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Qué significa</p>
+                        <p className="mt-0.5 text-sm text-slate-700">{tx.meaning(winner.label, t.lift)}</p>
                       </div>
-                    </div>
+                      <div className={`rounded-xl px-3 py-2.5 ${strong ? "bg-sana/10" : "bg-slate-50"}`}>
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Decisión</p>
+                        <p className="mt-0.5 text-sm font-bold text-slate-900">{tx.decision(winner.label, t.lift) || t.recomendacion}</p>
+                      </div>
+                    </li>
                   );
                 })}
-              </div>
+              </ul>
             ) : (
               <p className="mt-3 text-sm text-slate-500">{abTests?.reason || "Aún no hay suficientes publicaciones para comparar."}</p>
             )}
@@ -269,6 +330,8 @@ export default function FormulaAndFormatsPage({ winningFormula, abTests, categor
           </section>
         </div>
       </div>
+
+      {howOpen && <HowModal steps={STEPS} hookEx={hookEx} formato={formato} onClose={() => setHowOpen(false)} onCreate={() => onCreate(prompts.video)} />}
 
       {/* Análisis detallado (formatos, captions, hashtags) */}
       <div className="rounded-2xl border border-slate-200 bg-white shadow-sm print-card">

@@ -70,8 +70,12 @@ export default function AudiencePage({ demographics, timing, growth, sentiment, 
   const who = [age ? `${age.key.replace("-", "–")} años` : null, country ? `principalmente en ${country.label}` : null].filter(Boolean).join(", ");
   // "Tu audiencia comparte opinión…" → "comparte opinión…" para encajar en la frase.
   const audienceSentence = dg?.audiencia ? dg.audiencia.split(".")[0].replace(/^\s*tu audiencia\s+/i, "") : "";
-  const respond = audienceSentence ? audienceSentence.charAt(0).toLowerCase() + audienceSentence.slice(1) : likes?.length ? `responden a ${likes.join(", ")}` : "responden a contenido claro y fácil de compartir";
+  const respondFull = audienceSentence ? audienceSentence.charAt(0).toLowerCase() + audienceSentence.slice(1) : likes?.length ? `responden a ${likes.join(", ")}` : "responden a contenido claro y fácil de compartir";
+  // Para el título: sin paréntesis y cortado en la primera coma si es largo.
+  const short = respondFull.replace(/\s*\([^)]*\)/g, "").split(/,| cuando | o /)[0].trim();
+  const respond = short.length > 60 ? `${short.slice(0, 57).trim()}…` : short;
   const phrase = who ? `Adultos de ${who}, que ${respond}.` : `Una audiencia que ${respond}.`;
+  const interests = topCats.length ? topCats.map((c) => c.nombre.toLowerCase()).join(", ") : likes?.length ? likes.join(", ") : "lo que tu cuenta hace mejor";
   const personaName = gender[0]?.key === "F" ? "Ana" : "Andrés";
   const personaAge = age ? Math.round((parseInt(age.key) + (parseInt(age.key.split("-")[1]) || parseInt(age.key) + 8)) / 2) : null;
 
@@ -103,27 +107,32 @@ export default function AudiencePage({ demographics, timing, growth, sentiment, 
   return (
     <div className="space-y-5">
       {/* En una frase + persona */}
-      <section className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm print-card lg:grid-cols-[1.4fr_1fr]">
+      <section className="grid gap-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm print-card lg:grid-cols-[1.2fr_1fr] lg:items-center">
         <div>
           <p className="flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-marca text-slate-500"><Users size={14} /> Tu audiencia, en una frase</p>
-          <h1 className="mt-2 text-2xl font-extrabold leading-snug text-slate-900">{phrase}</h1>
-          <p className="mt-2 text-[15px] text-slate-600">No necesitas hablarle a todo el mundo: crea contenido claro, con contexto y una conclusión que valga la pena guardar.</p>
+          <h1 className="mt-2 text-xl font-extrabold leading-snug text-slate-900 lg:text-[22px]">{phrase}</h1>
+          {audienceSentence && short !== respondFull && (
+            <p className="mt-2 text-sm leading-relaxed text-slate-600"><strong className="text-slate-800">Cómo responde:</strong> {respondFull}.</p>
+          )}
+          <p className="mt-2 text-xs text-slate-500">No necesitas hablarle a todo el mundo: crea contenido claro, con contexto y una conclusión que valga la pena guardar.</p>
         </div>
-        <div className="flex flex-col gap-3 sm:flex-row lg:flex-col xl:flex-row">
-          <div className="flex-1 rounded-xl border border-slate-200 bg-marfil/60 p-4">
-            <p className="text-sm font-extrabold text-slate-900">Persona principal <span className="font-normal text-slate-500">(representativa)</span></p>
-            <div className="mt-2 flex gap-3">
-              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-ambar/25 text-ambar-dark"><UserRound size={28} /></span>
-              <div className="min-w-0 text-xs text-slate-700">
-                <p className="text-sm font-extrabold text-slate-900">{personaName}{personaAge ? `, ${personaAge} años` : ""}{city ? ` · ${city.label}` : ""}</p>
-                <p className="mt-1"><strong>Intereses:</strong> {topCats.length ? topCats.map((c) => c.nombre.toLowerCase()).join(", ") : likes?.length ? likes.join(", ") : "lo que tu cuenta hace mejor"}.</p>
-                <p className="mt-0.5"><strong>Comportamiento:</strong> {respond}.</p>
-              </div>
+        <div>
+          <div className="rounded-xl border border-slate-200 bg-marfil/60 p-4">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-extrabold uppercase tracking-wide text-slate-500">Persona principal</p>
+              <span className="text-[10px] text-slate-400">representativa, no real</span>
             </div>
-            <p className="mt-2 flex items-center gap-1 text-[10px] text-slate-500"><Info size={11} /> Es un perfil representativo de tu audiencia, no una persona real.</p>
+            <div className="mt-2 flex items-center gap-3">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ambar/25 text-ambar-dark"><UserRound size={22} /></span>
+              <p className="text-base font-extrabold text-slate-900">{personaName}{personaAge ? `, ${personaAge} años` : ""}{city ? ` · ${city.label}` : ""}</p>
+            </div>
+            <dl className="mt-3 grid gap-2 text-xs sm:grid-cols-2">
+              <div className="rounded-lg bg-white px-3 py-2"><dt className="font-bold text-slate-800">Intereses</dt><dd className="mt-0.5 line-clamp-2 text-slate-600">{interests}</dd></div>
+              <div className="rounded-lg bg-white px-3 py-2"><dt className="font-bold text-slate-800">Comportamiento</dt><dd className="mt-0.5 line-clamp-2 text-slate-600">{respondFull}</dd></div>
+            </dl>
           </div>
-          <button onClick={() => onCreate(createPrompt)} className="flex shrink-0 items-center justify-center gap-2 rounded-xl bg-ambar px-4 py-3 text-sm font-extrabold text-carbon hover:brightness-95 no-print xl:self-center">
-            <Lightbulb size={16} /> Usar esta audiencia en una idea
+          <button onClick={() => onCreate(createPrompt)} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-ambar px-4 py-2.5 text-sm font-extrabold text-carbon hover:brightness-95 no-print">
+            <Lightbulb size={16} /> Usar esta audiencia en una idea <ArrowRight size={15} />
           </button>
         </div>
       </section>

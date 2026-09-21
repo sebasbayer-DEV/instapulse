@@ -211,7 +211,7 @@ export const MOCK_REPORT = {
           tonoYVoz: "Hablas rápido, directo y con humor ácido. Cuando tomas partido la audiencia comenta el doble; cuando suenas neutral, el video se siente genérico.",
           audiencia: "Tu audiencia comparte opinión y guarda lo útil. Los compartidos se van a política; los guardados, a los tips. Los likes sin guardados del humor indican entretenimiento de paso.",
           fortalezas: [
-            { titulo: "Hooks de negación", detalle: "Los videos que abren con 'nadie te dice…' logran 8,1% de engagement, 49% más que tu promedio.", postIds: ["demo-0", "demo-4", "demo-8"] },
+            { titulo: "Hooks de negación", detalle: "Los videos que abren con 'nadie te dice…' logran 8,1% de engagement, 49% más que tu promedio (p. ej., demo-0 con 1.434 guardados).", postIds: ["demo-0", "demo-4", "demo-8"] },
             { titulo: "Opinión de actualidad", detalle: "Política y elecciones: 8,7% de engagement y el mayor alcance de toda la cuenta.", postIds: ["demo-0", "demo-1", "demo-2"] },
             { titulo: "Cercanía local", detalle: "Las referencias a Bogotá suben el engagement 33%: la audiencia se reconoce.", postIds: ["demo-3", "demo-4"] },
           ],

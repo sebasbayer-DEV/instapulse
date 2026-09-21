@@ -4,7 +4,7 @@
 import { useMemo, useState } from "react";
 import { Target, Lightbulb, Mic2, Users, BarChart3, AlertTriangle, Trophy, ArrowRight, ArrowUpRight, ArrowDownRight, Sparkles, ListChecks, Bookmark, Play, Layers, Flag } from "lucide-react";
 import { findingMetric, signalFor, levelFor, fmtPct, thumbOf } from "../../lib/derived.js";
-import Emphasis from "./Emphasis.jsx";
+import Emphasis, { simplify } from "./Emphasis.jsx";
 
 // Métrica de un hallazgo dicha en palabras: cuánto engagement frente al
 // promedio y a cuánta gente llega frente a un post típico.
@@ -46,6 +46,7 @@ function Thumb({ post, className = "h-[72px] w-[100px]" }) {
 }
 
 function SignalColumn({ icon: Icon, tone, title, items, postsById, stats, positive, onExplore, names }) {
+  // postsById también alimenta los chips de publicaciones dentro del detalle.
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm print-card">
       <div className="mb-3 flex items-center justify-between gap-2">
@@ -75,7 +76,7 @@ function SignalColumn({ icon: Icon, tone, title, items, postsById, stats, positi
                     </>
                   );
                 })()}
-                <p className="mt-1 text-xs leading-snug text-slate-600"><Emphasis text={f.detalle} names={names} /></p>
+                <p className="mt-1 text-xs leading-snug text-slate-600"><Emphasis text={f.detalle} names={names} postsById={postsById} /></p>
               </div>
             </li>
           );
@@ -199,8 +200,8 @@ export default function AiDiagnosis({ categorization, posts = [], stats, deepCon
             <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-ambar/20 text-ambar-dark"><Target size={28} /></span>
             <div className="min-w-0">
               <p className="text-[11px] font-extrabold uppercase tracking-marca text-ambar-dark">Hallazgo principal</p>
-              <h1 className="mt-1 text-2xl font-extrabold leading-tight text-slate-900">{d.veredicto}</h1>
-              {(d.subtitulo || d.proximoMes?.enfoque) && <p className="mt-1 text-lg text-slate-600">{d.subtitulo || d.proximoMes.enfoque}</p>}
+              <h1 className="mt-1 text-2xl font-extrabold leading-tight text-slate-900">{simplify(d.veredicto)}</h1>
+              {(d.subtitulo || d.proximoMes?.enfoque) && <p className="mt-1 text-lg text-slate-600">{simplify(d.subtitulo || d.proximoMes.enfoque)}</p>}
             </div>
           </div>
           <div className="flex shrink-0 gap-2 no-print">
@@ -217,7 +218,7 @@ export default function AiDiagnosis({ categorization, posts = [], stats, deepCon
                 <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-ambar text-[11px] font-extrabold text-carbon">{i + 1}</span>
                 <p className="text-[14px] leading-relaxed text-slate-700">
                   {pt.titulo && <strong className="mr-1 font-extrabold text-slate-900">{pt.titulo}:</strong>}
-                  <Emphasis text={pt.texto} names={names} />
+                  <Emphasis text={pt.texto} names={names} postsById={postsById} />
                 </p>
               </li>
             ))}
@@ -227,11 +228,11 @@ export default function AiDiagnosis({ categorization, posts = [], stats, deepCon
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <div className="rounded-xl bg-marfil p-3">
             <p className="flex items-center gap-1.5 text-sm font-bold text-slate-900"><Mic2 size={14} /> Tono y voz</p>
-            <p className="mt-1 text-sm text-slate-600"><Emphasis text={d.tonoYVoz} names={names} /></p>
+            <p className="mt-1 text-sm text-slate-600"><Emphasis text={d.tonoYVoz} names={names} postsById={postsById} /></p>
           </div>
           <div className="rounded-xl bg-marfil p-3">
             <p className="flex items-center gap-1.5 text-sm font-bold text-slate-900"><Users size={14} /> Tu audiencia</p>
-            <p className="mt-1 text-sm text-slate-600"><Emphasis text={d.audiencia} names={names} /></p>
+            <p className="mt-1 text-sm text-slate-600"><Emphasis text={d.audiencia} names={names} postsById={postsById} /></p>
           </div>
         </div>
       </section>
@@ -281,7 +282,7 @@ export default function AiDiagnosis({ categorization, posts = [], stats, deepCon
                   <p className="text-sm font-extrabold text-slate-900">
                     {r.accion} <span className={`ml-1 rounded-md px-1.5 py-0.5 align-middle text-[10px] font-extrabold uppercase ${PRIORITY[r.prioridad] || PRIORITY.baja}`}>{r.prioridad}</span>
                   </p>
-                  <p className="mt-1 text-xs leading-snug text-slate-600"><Emphasis text={r.porQue} names={names} /></p>
+                  <p className="mt-1 text-xs leading-snug text-slate-600"><Emphasis text={r.porQue} names={names} postsById={postsById} /></p>
                   <p className="mt-1 flex items-center gap-1 text-xs font-bold text-sana"><ArrowUpRight size={12} /> {r.impactoEsperado}</p>
                   <div className="mt-2 flex gap-2 no-print">
                     <button onClick={() => onGoToPlan(i)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">Ver detalle</button>

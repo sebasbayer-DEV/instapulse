@@ -8,6 +8,7 @@ import { Target, ListChecks, Calendar, Play, ChevronDown, ChevronUp, MoreHorizon
 import { usePlanState } from "../../lib/planState.js";
 import { effortDistribution, WHEN } from "../../lib/derived.js";
 import { isAutoEnabled, setAutoEnabled } from "../../lib/aiSchedule.js";
+import Emphasis from "./Emphasis.jsx";
 
 const PRIORITY = {
   alta: { label: "Prioridad alta", chip: "bg-quemada/15 text-quemada" },
@@ -16,7 +17,7 @@ const PRIORITY = {
 };
 const FILTERS = [["todas", "Todas"], ["semana", "Esta semana"], ["proximas", "Próximas"], ["despues", "Después"]];
 
-function ActionRow({ i, r, plan, open, onToggle, initial, onAddToPlanner, onEvidence, onMenu }) {
+function ActionRow({ i, r, plan, open, onToggle, initial, onAddToPlanner, onEvidence, onMenu, names, postsById }) {
   const status = plan.statusOf(i);
   const done = status === "hecha";
   const p = PRIORITY[r.prioridad] || PRIORITY.baja;
@@ -66,7 +67,7 @@ function ActionRow({ i, r, plan, open, onToggle, initial, onAddToPlanner, onEvid
             </div>
             <div className="md:border-l md:border-slate-200 md:pl-4">
               <p className="text-sm font-bold text-slate-900">Notas</p>
-              <p className="mt-1.5 text-sm leading-relaxed text-slate-700">{r.porQue}</p>
+              <p className="mt-1.5 text-sm leading-relaxed text-slate-700"><Emphasis text={r.porQue} names={names} postsById={postsById} /></p>
               {r.ejemplo && <p className="mt-2 rounded-lg bg-white px-3 py-2 text-sm italic text-slate-700">“{r.ejemplo}”</p>}
             </div>
           </div>
@@ -114,7 +115,9 @@ function Donut({ data }) {
   );
 }
 
-export default function ActionPlanPage({ categorization, username, igUserId, isDemo, onRun, view = "lista", planItems = [], onGoToPlanner, onGoToDiagnosis, onAddToPlanner, focusIndex }) {
+export default function ActionPlanPage({ categorization, posts = [], username, igUserId, isDemo, onRun, view = "lista", planItems = [], onGoToPlanner, onGoToDiagnosis, onAddToPlanner, focusIndex }) {
+  const names = useMemo(() => [...(categorization?.categorias || []).map((c) => c.nombre), ...(categorization?.hooks || []).map((h) => h.nombre)], [categorization]);
+  const postsById = useMemo(() => Object.fromEntries(posts.map((p) => [p.id, p])), [posts]);
   const d = categorization?.diagnostico;
   const recs = useMemo(() => d?.recomendaciones || [], [d]);
   const plan = usePlanState(username, categorization?.generatedAt);
@@ -175,6 +178,7 @@ export default function ActionPlanPage({ categorization, username, igUserId, isD
         i={i} r={r} plan={plan} open={open === i} onToggle={() => setOpen(open === i ? null : i)} initial={initial}
         onAddToPlanner={onAddToPlanner} onEvidence={onGoToDiagnosis}
         onMenu={() => setOpen(open === i ? null : i)}
+        names={names} postsById={postsById}
       />
     </div>
   );
@@ -304,7 +308,7 @@ export default function ActionPlanPage({ categorization, username, igUserId, isD
               {(keep === "mantener" ? [...(d.patronesGanadores || []), ...(d.fortalezas || [])] : d.debilidades || []).slice(0, 4).map((f) => (
                 <li key={f.titulo} className="flex items-start gap-2 text-sm text-slate-800">
                   {keep === "mantener" ? <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-sana" /> : <Ban size={16} className="mt-0.5 shrink-0 text-quemada" />}
-                  <span><span className="font-semibold">{f.titulo}</span><span className="block text-xs text-slate-500">{f.detalle}</span></span>
+                  <span><span className="font-semibold">{f.titulo}</span><span className="block text-xs text-slate-500"><Emphasis text={f.detalle} names={names} postsById={postsById} /></span></span>
                 </li>
               ))}
             </ul>

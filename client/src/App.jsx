@@ -486,6 +486,7 @@ export default function App() {
               {(tab === "plan" || printing) && (
                 <ActionPlanPage
                   categorization={categorization}
+                  posts={a.posts}
                   username={profile?.username}
                   igUserId={getStoredAuth()?.igUserId}
                   isDemo={!!report.demo}
