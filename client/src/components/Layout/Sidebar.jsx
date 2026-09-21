@@ -1,11 +1,12 @@
 // Sidebar fija de navegacion (solo visible en lg+, ver App.jsx para el layout responsive).
-import { Home, ListChecks, FolderOpen, Magnet, FlaskConical, Compass, CalendarCheck, Users, LayoutGrid, LogOut, FileText, Receipt, FileSignature, Calculator, Radar } from "lucide-react";
+import { Home, Sparkles, ListChecks, FolderOpen, Magnet, FlaskConical, Compass, CalendarCheck, Users, LayoutGrid, LogOut, FileText, Receipt, FileSignature, Calculator, Radar } from "lucide-react";
 // Lockup invertido del manual (p.04): monograma + nombre en blanco, para
 // fondos carbon. No se repite el nombre en texto al lado — el lockup ya lo dice.
 import lockupBlanco from "../../assets/lockup-blanco.png";
 
 export const NAV_ITEMS = [
   { id: "diagnostico", label: "Resumen", icon: Home },
+  { id: "diagnostico_ia", label: "Diagnóstico IA", icon: Sparkles },
   { id: "plan", label: "Plan de acción", icon: ListChecks },
   { id: "categorias", label: "Categorías", icon: FolderOpen },
   { id: "hooks", label: "Hooks", icon: Magnet },

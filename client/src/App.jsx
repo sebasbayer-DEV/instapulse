@@ -378,8 +378,8 @@ export default function App() {
             }}
             onViewResults={() => {
               closeAiModal();
-              setTab("diagnostico");
-              setTimeout(() => document.getElementById("diagnostico-ia")?.scrollIntoView({ behavior: "smooth", block: "start" }), 100);
+              setTab("diagnostico_ia");
+              window.scrollTo({ top: 0, behavior: "smooth" });
             }}
           />
         )}
@@ -431,7 +431,10 @@ export default function App() {
                           veredicto de la IA, por qué. */}
                       {a.contentIntelligence?.categorization?.diagnostico?.veredicto && (
                         <button
-                          onClick={() => document.getElementById("diagnostico-ia")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+                          onClick={() => {
+                            setTab("diagnostico_ia");
+                            window.scrollTo({ top: 0, behavior: "smooth" });
+                          }}
                           className="mt-4 block w-full rounded-xl bg-marfil p-3 text-left transition hover:bg-ambar/10"
                         >
                           <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-marca text-ambar-dark">
@@ -495,14 +498,6 @@ export default function App() {
                     />
                   </div>
 
-                  {/* Diagnostico profundo con IA */}
-                  <AiDiagnosis
-                    categorization={a.contentIntelligence?.categorization}
-                    posts={a.posts}
-                    isDemo={!!report.demo}
-                    onRun={aiRunning ? null : () => runAiJob("analysis")}
-                  />
-
                   {/* Fila 2: crecimiento + alcance + indicadores clave */}
                   <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
                     <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:col-span-2">
@@ -533,6 +528,20 @@ export default function App() {
                     </Card>
                   </div>
                 </div>
+              )}
+
+              {/* === DIAGNOSTICO IA: el analisis profundo completo === */}
+              {(tab === "diagnostico_ia" || printing) && (
+                <AiDiagnosis
+                  categorization={a.contentIntelligence?.categorization}
+                  posts={a.posts}
+                  isDemo={!!report.demo}
+                  onRun={aiRunning ? null : () => runAiJob("analysis")}
+                  onGoToPlan={() => {
+                    setTab("plan");
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
+                />
               )}
 
               {/* === PLAN DE ACCION: recomendaciones claras del analisis profundo === */}

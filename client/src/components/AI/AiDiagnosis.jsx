@@ -1,7 +1,7 @@
 // Diagnóstico profundo de la cuenta (salida de /api/categorize v2): veredicto,
 // fortalezas/debilidades/patrones con posts de evidencia, oportunidades,
 // recomendaciones priorizadas y el foco del próximo mes.
-import { ThumbsUp, ThumbsDown, Trophy, Compass, ListChecks, Target, Mic2, Users, Sparkles } from "lucide-react";
+import { ThumbsUp, ThumbsDown, Trophy, Compass, ListChecks, Target, Mic2, Users, Sparkles, ArrowRight } from "lucide-react";
 import { formatLastRun } from "../../lib/aiSchedule.js";
 
 const PRIORITY = {
@@ -54,7 +54,7 @@ function FindingList({ icon: Icon, title, tone, items, postsById }) {
   );
 }
 
-export default function AiDiagnosis({ categorization, posts = [], onRun, isDemo }) {
+export default function AiDiagnosis({ categorization, posts = [], onRun, isDemo, onGoToPlan }) {
   const d = categorization?.diagnostico;
 
   if (!d) {
@@ -119,9 +119,16 @@ export default function AiDiagnosis({ categorization, posts = [], onRun, isDemo 
       <div className="grid gap-4 lg:grid-cols-3">
         {/* Recomendaciones priorizadas */}
         <div className="rounded-xl border border-slate-200 bg-white p-4 print-card lg:col-span-2">
-          <h3 className="mb-3 flex items-center gap-2 text-sm font-extrabold text-slate-900">
-            <ListChecks size={16} /> Qué hacer, en orden
-          </h3>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
+              <ListChecks size={16} /> Qué hacer, en orden
+            </h3>
+            {onGoToPlan && (
+              <button onClick={onGoToPlan} className="flex items-center gap-1 text-xs font-bold text-ambar-dark hover:underline no-print">
+                Ver plan de acción paso a paso <ArrowRight size={13} />
+              </button>
+            )}
+          </div>
           <ol className="space-y-3">
             {(d.recomendaciones || []).map((r, i) => (
               <li key={r.accion} className="flex gap-3">
