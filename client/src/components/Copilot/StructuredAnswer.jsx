@@ -130,7 +130,7 @@ function Collapsible({ icon: I, title, badge, children }) {
   );
 }
 
-export default function StructuredAnswer({ st, messageId, onSave, onSchedule, onAsk, onCopied, scheduled }) {
+export default function StructuredAnswer({ st, messageId, onSave, onSchedule, onAsk, onCopied, scheduled, rationaleClass = "xl:hidden" }) {
   const [tab, setTab] = useState("guion");
   const [view, setView] = useState("escaleta");
   const [editing, setEditing] = useState(false);
@@ -167,7 +167,7 @@ export default function StructuredAnswer({ st, messageId, onSave, onSchedule, on
             {cur.plan.centralIdea && <p className="mt-1.5 text-xs text-slate-600"><strong>Idea central:</strong> {cur.plan.centralIdea}</p>}
             {/* En pantallas sin el panel "Tu copiloto", el porqué va aquí. */}
             {cur.plan.rationale?.length > 0 && (
-              <ul className="mt-1.5 space-y-0.5 2xl:hidden">
+              <ul className={`mt-1.5 space-y-0.5 ${rationaleClass}`}>
                 {cur.plan.rationale.map((r) => <li key={r} className="flex gap-1.5 text-[11px] text-slate-500"><CheckCircle2 size={12} className="mt-0.5 shrink-0 text-sana" />{r}</li>)}
               </ul>
             )}

@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Send, Trash2, Sparkles, Loader2, Target, Users, MessageCircle, FlaskConical, ListChecks, Plus, MessageSquare, Pencil, X, Globe, Brain,
   Search, Check, CheckCircle2, ChevronDown, ChevronUp, Calendar, Clock, BarChart3, Lightbulb, Scissors, Flame, FileText, SlidersHorizontal,
-  ShieldCheck, Rocket, Clapperboard, RotateCcw, CalendarPlus, Copy,
+  ShieldCheck, Rocket, Clapperboard, RotateCcw, CalendarPlus, Copy, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen,
 } from "lucide-react";
 import { getChat, sendChat, resetChat, addChatMessageToPlan, newConversation, renameConversation, deleteConversation, updateChatMessage } from "../lib/api.js";
 import { timeAgo } from "../lib/timeAgo.js";
@@ -18,6 +18,11 @@ import Toast from "./Layout/Toast.jsx";
 
 
 const WEB_KEY = "instapulse:copilot-web";
+// Paneles laterales plegables: la preferencia queda en el navegador.
+const PANELS_KEY = "instapulse:copilot-panels";
+function readPanels() {
+  try { return { left: true, right: true, ...JSON.parse(localStorage.getItem(PANELS_KEY) || "{}") }; } catch { return { left: true, right: true }; }
+}
 const DAY_INDEX = { domingo: 0, lunes: 1, martes: 2, "miércoles": 3, miercoles: 3, jueves: 4, viernes: 5, "sábado": 6, sabado: 6 };
 
 // Próxima fecha de un día de la semana (hoy cuenta), como la calcula el servidor.
@@ -136,6 +141,12 @@ export default function StrategyChat({ demo, onGoToPlanner, prefill, onPrefillCo
   const [pendingSchedule, setPendingSchedule] = useState(null);
   const [scheduled, setScheduled] = useState({}); // messageId -> texto
   const [toast, setToast] = useState(null);
+  const [panels, setPanels] = useState(readPanels);
+  const togglePanel = (side) => setPanels((p) => {
+    const next = { ...p, [side]: !p[side] };
+    try { localStorage.setItem(PANELS_KEY, JSON.stringify(next)); } catch { /* sin storage */ }
+    return next;
+  });
   const endRef = useRef(null);
   const inputRef = useRef(null);
   const sentPrefill = useRef(null);
@@ -286,16 +297,29 @@ export default function StrategyChat({ demo, onGoToPlanner, prefill, onPrefillCo
 
   return (
     <div className="flex h-[calc(100vh-7.5rem)] min-h-[620px] flex-col gap-3">
-      <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[230px_1fr] 2xl:grid-cols-[250px_1fr_290px]">
-        {/* Conversaciones */}
-        <aside className="hidden min-h-0 flex-col rounded-2xl border border-slate-200 bg-white shadow-sm lg:flex no-print">
-          <div className="flex items-center justify-between px-4 pt-4">
+      <div className="flex min-h-0 flex-1 gap-3">
+        {/* Conversaciones (plegable) */}
+        {!panels.left && (
+          <aside className="hidden w-12 shrink-0 flex-col items-center gap-2 rounded-2xl border border-slate-200 bg-white py-3 shadow-sm lg:flex no-print">
+            <button onClick={() => togglePanel("left")} title="Mostrar conversaciones" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><PanelLeftOpen size={17} /></button>
+            <button onClick={startNew} title="Nuevo chat" className="rounded-lg bg-ambar p-2 text-carbon hover:brightness-95"><Plus size={16} /></button>
+            <span className="mt-1 h-px w-6 bg-slate-100" />
+            {conversations.slice(0, 6).map((c) => (
+              <button key={c.id} onClick={() => openConversation(c.id)} title={c.title} className={`rounded-lg p-2 ${c.id === activeId ? "bg-ambar/15 text-ambar-dark" : "text-slate-400 hover:bg-slate-100 hover:text-slate-700"}`}><MessageSquare size={15} /></button>
+            ))}
+          </aside>
+        )}
+        <aside className={`${panels.left ? "lg:flex" : ""} hidden min-h-0 w-[244px] shrink-0 flex-col rounded-2xl border border-slate-200 bg-white shadow-sm no-print`}>
+          <div className="flex items-center justify-between gap-2 px-4 pt-4">
             <p className="text-sm font-extrabold text-slate-900">Conversaciones</p>
             <button onClick={startNew} className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-ambar px-2.5 py-1.5 text-xs font-extrabold text-carbon hover:brightness-95"><Plus size={13} /> Nuevo chat</button>
           </div>
-          <div className="relative mx-4 mt-3">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar conversación" className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-8 pr-3 text-xs focus:border-ambar focus:outline-none" />
+          <div className="mx-4 mt-3 flex items-center gap-1.5">
+            <div className="relative min-w-0 flex-1">
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar conversación" className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-8 pr-3 text-xs focus:border-ambar focus:outline-none" />
+            </div>
+            <button onClick={() => togglePanel("left")} title="Ocultar conversaciones" className="shrink-0 rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800"><PanelLeftClose size={16} /></button>
           </div>
           <div className="mt-3 flex-1 overflow-y-auto px-2 pb-3">
             {conversations.length === 0 && <p className="px-2 py-3 text-xs text-slate-500">Tus conversaciones quedan guardadas aquí.</p>}
@@ -331,7 +355,7 @@ export default function StrategyChat({ demo, onGoToPlanner, prefill, onPrefillCo
         </aside>
 
         {/* Conversación */}
-        <section className="flex min-h-0 flex-col rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <section className="flex min-h-0 min-w-0 flex-1 flex-col rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="border-b border-slate-100 px-5 py-3">
             <div className="flex items-center gap-2">
               {editingTitle && active ? (
@@ -409,7 +433,7 @@ export default function StrategyChat({ demo, onGoToPlanner, prefill, onPrefillCo
                           <GuidedSetup setup={st.guidedSetup} active={isLast && !sending} onSubmit={send} onAuto={() => send("Hazlo por mí: decide tú con mis datos y genera el guion.")} />
                         )}
                         {st.mode === "structured_answer" && (
-                          <StructuredAnswer st={st} messageId={m.id} scheduled={scheduled[m.id]} onSave={saveEdit} onAsk={send} onCopied={(t) => setToast({ message: t })} onSchedule={(id, cur) => setPendingSchedule({ id, st: cur })} />
+                          <StructuredAnswer st={st} messageId={m.id} rationaleClass={panels.right ? "xl:hidden" : ""} scheduled={scheduled[m.id]} onSave={saveEdit} onAsk={send} onCopied={(t) => setToast({ message: t })} onSchedule={(id, cur) => setPendingSchedule({ id, st: cur })} />
                         )}
                       </>
                     ) : (
@@ -447,10 +471,23 @@ export default function StrategyChat({ demo, onGoToPlanner, prefill, onPrefillCo
           {error && <p className="px-5 pb-2 text-xs text-quemada">⚠️ {error}</p>}
         </section>
 
-        {/* Tu copiloto */}
-        <aside className="hidden min-h-0 flex-col gap-3 overflow-y-auto 2xl:flex no-print">
+        {/* Tu copiloto (plegable) */}
+        {!panels.right && (
+          <aside className="hidden w-12 shrink-0 flex-col items-center gap-2 rounded-2xl border border-slate-200 bg-white py-3 shadow-sm xl:flex no-print">
+            <button onClick={() => togglePanel("right")} title="Mostrar Tu copiloto" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><PanelRightOpen size={17} /></button>
+            <span className="mt-1 h-px w-6 bg-slate-100" />
+            {steps.map((s, i) => (
+              <span key={s} title={s} className={`flex h-7 w-7 items-center justify-center rounded-full text-[11px] font-extrabold ${i < current ? "bg-sana text-white" : i === current ? "bg-ambar text-carbon" : "border border-slate-300 text-slate-400"}`}>{i < current ? <Check size={13} /> : i + 1}</span>
+            ))}
+            <span className="mt-auto" title="Nada se publica sin tu aprobación"><ShieldCheck size={16} className="text-sana" /></span>
+          </aside>
+        )}
+        <aside className={`${panels.right ? "xl:flex" : ""} hidden min-h-0 w-[290px] shrink-0 flex-col gap-3 overflow-y-auto no-print`}>
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <p className="mb-3 text-base font-extrabold text-slate-900">Tu copiloto</p>
+            <div className="mb-3 flex items-center justify-between">
+              <p className="text-base font-extrabold text-slate-900">Tu copiloto</p>
+              <button onClick={() => togglePanel("right")} title="Ocultar panel" className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"><PanelRightClose size={16} /></button>
+            </div>
             <Stepper steps={steps} current={current} />
           </div>
 
