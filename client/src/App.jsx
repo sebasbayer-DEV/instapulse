@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from "react";
-import { FileText, LayoutGrid } from "lucide-react";
+import { FileText, LayoutGrid, Sparkles } from "lucide-react";
 import { fetchReport, transcribeReels, categorizeContent, generateIdeas, analyzeSentiment, completeOAuthLogin } from "./lib/api.js";
 import { MOCK_REPORT } from "./lib/mock.js";
 import { getStoredAuth, clearStoredAuth } from "./lib/auth.js";
@@ -20,6 +20,7 @@ import DeepAnalysis from "./components/DeepAnalysis.jsx";
 import AiActionsBar from "./components/AI/AiActionsBar.jsx";
 import AiRunModal from "./components/AI/AiRunModal.jsx";
 import AiDiagnosis from "./components/AI/AiDiagnosis.jsx";
+import AiRunningBanner from "./components/AI/AiRunningBanner.jsx";
 import { isMonthlyDue, snoozeMonthly } from "./lib/aiSchedule.js";
 import CategoriesPage from "./components/Categories/CategoriesPage.jsx";
 import HooksPage from "./components/Hooks/HooksPage.jsx";
@@ -183,7 +184,7 @@ export default function App() {
   // Transcribir, analizar o ambos (mensual). El modal muestra el avance;
   // si el usuario lo cierra, la corrida sigue y el modal vuelve al terminar.
   const runAiJob = useCallback(async (kind) => {
-    setAiJob({ kind, phase: "running", minStep: 0 });
+    setAiJob({ kind, phase: "running", minStep: 0, startedAt: Date.now() });
     setAiModalOpen(true);
     const lines = [];
     try {
@@ -334,6 +335,11 @@ export default function App() {
           ideating={ideating}
           onIdeas={handleIdeas}
           onPrint={handlePrint}
+          banner={
+            aiJob?.phase === "running" && !aiModalOpen ? (
+              <AiRunningBanner job={aiJob} onOpen={() => setAiModalOpen(true)} />
+            ) : null
+          }
         />
 
         <MobileNav activeTab={tab} onTabChange={setTab} />
@@ -399,6 +405,22 @@ export default function App() {
                         <InfoTooltip text="Índice 0-100 calculado con tu engagement rate, reach rate, guardados y compartidos, comparados contra cuentas de tu tamaño. Más bajo es más sano." />
                       </div>
                       <Gauge value={a.burnIndex} zone={a.zone} diagnosis={a.diagnosis} />
+                      {/* El medidor dice cómo está la cuenta (números); el
+                          veredicto de la IA, por qué. */}
+                      {a.contentIntelligence?.categorization?.diagnostico?.veredicto && (
+                        <button
+                          onClick={() => document.getElementById("diagnostico-ia")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+                          className="mt-4 block w-full rounded-xl bg-marfil p-3 text-left transition hover:bg-ambar/10"
+                        >
+                          <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-marca text-ambar-dark">
+                            <Sparkles size={11} /> Por qué, según la IA
+                          </span>
+                          <span className="mt-1 block text-xs font-semibold leading-snug text-slate-800">
+                            {a.contentIntelligence.categorization.diagnostico.veredicto}
+                          </span>
+                          <span className="mt-1 block text-[11px] font-semibold text-ambar-dark no-print">Ver diagnóstico completo →</span>
+                        </button>
+                      )}
                     </div>
 
                     <MetricCard

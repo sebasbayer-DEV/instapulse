@@ -51,19 +51,33 @@ const TIPS = [
 
 const COUNTDOWN = 10;
 
-function useElapsed(running) {
-  const [secs, setSecs] = useState(0);
+// Segundos desde `startedAt`: así, si el modal se cierra y se reabre, el
+// reloj y los pasos siguen donde iban en vez de volver a 0.
+export function useElapsed(running, startedAt) {
+  const since = () => (startedAt ? Math.max(0, Math.floor((Date.now() - startedAt) / 1000)) : 0);
+  const [secs, setSecs] = useState(since);
   useEffect(() => {
     if (!running) return;
-    setSecs(0);
-    const t0 = Date.now();
-    const id = setInterval(() => setSecs(Math.floor((Date.now() - t0) / 1000)), 500);
+    setSecs(since());
+    const id = setInterval(() => setSecs(since()), 500);
     return () => clearInterval(id);
-  }, [running]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [running, startedAt]);
   return secs;
 }
 
-const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+export const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
+// Paso visible: el estimado por tiempo, empujado por `minStep` cuando una
+// etapa real termina; el último espera a la respuesta.
+export function currentStep(kind, secs, minStep = 0) {
+  const steps = (JOBS[kind] || JOBS.analysis).steps;
+  return Math.min(Math.max(stepFromTime(steps, secs), minStep), steps.length - 1);
+}
+
+export function jobInfo(kind) {
+  return JOBS[kind] || JOBS.analysis;
+}
 
 function stepFromTime(steps, secs) {
   let acc = 0;
@@ -75,11 +89,11 @@ function stepFromTime(steps, secs) {
 }
 
 export default function AiRunModal({ job, lastRunAt, onStart, onSnooze, onClose, onViewResults }) {
-  const { kind, phase, minStep = 0, result, error } = job;
+  const { kind, phase, minStep = 0, result, error, startedAt } = job;
   const cfg = JOBS[kind] || JOBS.analysis;
   const Icon = cfg.icon;
   const running = phase === "running";
-  const elapsed = useElapsed(running);
+  const elapsed = useElapsed(running, startedAt);
   const last = formatLastRun(lastRunAt);
 
   // Cuenta regresiva del aviso mensual: al llegar a 0 arranca solo.
@@ -98,7 +112,7 @@ export default function AiRunModal({ job, lastRunAt, onStart, onSnooze, onClose,
     }
   }, [phase, left, onStart]);
 
-  const step = phase === "done" ? cfg.steps.length : Math.min(Math.max(stepFromTime(cfg.steps, elapsed), minStep), cfg.steps.length - 1);
+  const step = phase === "done" ? cfg.steps.length : currentStep(kind, elapsed, minStep);
   const pct = phase === "done" ? 100 : Math.min(95, Math.round(((step + 0.5) / cfg.steps.length) * 100));
   const tip = TIPS[Math.floor(elapsed / 8) % TIPS.length];
 

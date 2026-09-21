@@ -30,6 +30,7 @@ export default function Header({
   ideating,
   onIdeas,
   onPrint,
+  banner,
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -118,6 +119,8 @@ export default function Header({
           )}
         </div>
       </div>
+
+      {banner && <div className="basis-full">{banner}</div>}
     </header>
   );
 }

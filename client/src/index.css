@@ -82,3 +82,13 @@ body {
 @page {
   margin: 10mm;
 }
+
+/* Barra indeterminada del letrero de IA en segundo plano. */
+@keyframes aislide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
