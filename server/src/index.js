@@ -766,6 +766,20 @@ async function buildStrategistContext(ig) {
     demographics,
     sentiment: getCachedSentiment(ig.igUserId),
     ejemplos,
+    // Insumos del análisis profundo y del resto de la app.
+    diagnostico: categorization?.diagnostico || null,
+    salud: { burnIndex: analysis.burnIndex, zone: analysis.zone, diagnosis: analysis.diagnosis },
+    winningFormula: analysis.winningFormula,
+    abTests: analysis.abTests,
+    growth: await withCache(`growth:${ig.igUserId}`, false, () =>
+      fetchGrowth({ version: GRAPH_API_VERSION, igUserId: ig.igUserId, token: ig.accessToken, currentFollowers: account.profile.followersCount }), 6 * 60 * 60 * 1000
+    ).catch(() => null),
+    plan: getPlan(ig.igUserId).filter((it) => it.estado !== "descartado").slice(0, 12),
+    topPosts: [...analysis.posts]
+      .filter((p) => p.insights?.reach)
+      .sort((a, b) => b.insights.reach - a.insights.reach)
+      .slice(0, 5)
+      .map((p) => ({ titulo: (p.caption || p.transcript || "Publicación").split("\n")[0].slice(0, 80), reach: p.insights.reach, er: p.engagementRate ?? 0 })),
   };
 }
 

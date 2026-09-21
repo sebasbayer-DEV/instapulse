@@ -13,7 +13,10 @@ import crypto from "crypto";
 import OpenAI from "openai";
 import { accountCacheFile } from "./accountStore.js";
 
-const MODEL = "gpt-4o";
+// Modelo del chat. gpt-5 razona mejor sobre los datos; se puede bajar a
+// gpt-5-mini o gpt-4o con AI_CHAT_MODEL si hace falta abaratar.
+const MODEL = process.env.AI_CHAT_MODEL || "gpt-5";
+const isReasoning = (m) => /^(gpt-5|o\d)/.test(m);
 
 // Cuantos mensajes del historial se mandan al modelo en cada turno.
 const HISTORY_WINDOW = 24;
@@ -48,8 +51,10 @@ function buildSystemPrompt(ctx) {
   const L = [];
 
   L.push(
-    "Eres el estratega de contenido personal de una cuenta de Instagram. Trabajas SOLO para esta cuenta y conoces sus datos reales de rendimiento (abajo). " +
-      "El usuario te trae ideas de contenido para desarrollarlas JUNTOS: tu trabajo es convertirlas en guiones, copys y hashtags con la mayor probabilidad de funcionar para ESTA cuenta, siempre fundamentando tus decisiones en sus datos."
+    "Eres el estratega de contenido personal de una cuenta de Instagram. Trabajas SOLO para esta cuenta y conoces sus datos reales (abajo): " +
+      "su diagnóstico, qué le funciona y qué no, su fórmula ganadora, sus experimentos, su audiencia y lo que dicen sus comentarios. " +
+      "Conversas de forma natural, como un colega creativo con criterio: respondes lo que te preguntan, sin plantillas fijas ni sermones. " +
+      "Cuando el usuario quiere crear algo (un guion, un copy, ideas), lo entregas completo y listo para usar, apoyado en sus datos."
   );
 
   L.push("\n=== DATOS REALES DE LA CUENTA ===");
@@ -111,7 +116,7 @@ function buildSystemPrompt(ctx) {
   }
 
   const d = ctx.demographics;
-  if (d?.hasData) {
+  if (d?.ok) {
     const bits = [];
     if (d.countries?.length) bits.push(`países: ${d.countries.slice(0, 3).map((c) => `${c.label} ${c.pct}%`).join(", ")}`);
     if (d.age?.length) {
@@ -129,19 +134,63 @@ function buildSystemPrompt(ctx) {
     if (s.preguntasFrecuentes?.length) L.push(`Preguntas frecuentes de su audiencia: ${s.preguntasFrecuentes.map((p) => p.pregunta).join(" | ")}`);
   }
 
+  const dg = ctx.diagnostico;
+  if (dg) {
+    L.push("\n=== DIAGNÓSTICO DE LA CUENTA (análisis profundo con IA) ===");
+    if (dg.veredicto) L.push(`Hallazgo principal: ${dg.veredicto}${dg.subtitulo ? ` ${dg.subtitulo}` : ""}`);
+    if (dg.resumen) L.push(`Resumen: ${dg.resumen}`);
+    if (dg.tonoYVoz) L.push(`Tono y voz del creador: ${dg.tonoYVoz}`);
+    if (dg.audiencia) L.push(`Cómo responde su audiencia: ${dg.audiencia}`);
+    const list = (label, arr) => { if (arr?.length) L.push(`${label}: ${arr.map((f) => `${f.titulo} (${f.detalle})`).join(" | ")}`); };
+    list("Fortalezas", dg.fortalezas);
+    list("Frenos/debilidades", dg.debilidades);
+    list("Patrones ganadores", dg.patronesGanadores);
+    if (dg.oportunidades?.length) L.push(`Oportunidades sin explotar: ${dg.oportunidades.map((o) => `${o.titulo}: ${o.detalle}`).join(" | ")}`);
+    if (dg.recomendaciones?.length) L.push(`Plan de acción recomendado (en orden): ${dg.recomendaciones.map((r, i) => `${i + 1}) [${r.prioridad}] ${r.accion} — ${r.porQue}${r.ejemplo ? ` Ejemplo: ${r.ejemplo}` : ""}`).join(" | ")}`);
+    if (dg.proximoMes?.enfoque) L.push(`Foco del mes: ${dg.proximoMes.enfoque}. Metas: ${(dg.proximoMes.metas || []).join("; ")}`);
+  }
+
+  if (ctx.salud) L.push(`\nSalud de la cuenta: índice ${ctx.salud.burnIndex}/100 (${ctx.salud.zone}; más bajo es más sano). ${ctx.salud.diagnosis || ""}`);
+
+  const wf = ctx.winningFormula;
+  if (wf?.ok) {
+    L.push(`\nFórmula ganadora (patrón de su top ${wf.topCount} posts, ${fmtLift(wf.lift)}% sobre su promedio): ${wf.template.join(" ")}`);
+  }
+
+  const ab = ctx.abTests;
+  if (ab?.ok && ab.tests?.length) {
+    L.push("\nExperimentos (comparaciones reales entre sus posts):");
+    for (const t of ab.tests) L.push(`- ${t.test}: gana "${t.ganador === "A" ? t.optionA.label : t.optionB.label}" (+${t.lift}% de engagement; ${t.optionA.label} ${t.optionA.avgER}% vs ${t.optionB.label} ${t.optionB.avgER}%).`);
+  }
+
+  if (ctx.growth?.ok) {
+    L.push(`\nCrecimiento: ${fmtLift(ctx.growth.totals?.last30 ?? 0)} seguidores en 30 días, ritmo ${fmtLift(ctx.growth.avgWeeklyNet ?? 0)}/semana.`);
+  }
+
+  if (ctx.plan?.length) {
+    L.push("\nPiezas ya agendadas en su Planificador (para no repetir y para conectar ideas):");
+    for (const it of ctx.plan.slice(0, 10)) L.push(`- ${it.fecha || "sin fecha"}${it.hora ? ` ${it.hora}` : ""} · ${it.formato || "Reel"} · "${it.titulo}" (${it.estado})`);
+  }
+
+  if (ctx.topPosts?.length) {
+    L.push("\nSus publicaciones con más alcance (título · alcance · engagement):");
+    for (const p of ctx.topPosts) L.push(`- "${p.titulo}" · ${p.reach.toLocaleString("es")} · ${p.er}%`);
+  }
+
   if (ctx.ejemplos?.length) {
     L.push("\nArranques de sus posts con MEJOR engagement (para imitar su voz y estilo):");
     ctx.ejemplos.forEach((e, i) => L.push(`${i + 1}) "${e}"`));
   }
 
   L.push(
-    "\n=== CÓMO TRABAJAS ===\n" +
-      "1) El usuario te da una idea (a veces vaga). Si falta información clave (tema exacto, formato, objetivo), haz 1-2 preguntas cortas antes de desarrollar; si la idea es clara, desarrolla directo.\n" +
-      "2) Al desarrollar una idea entrega, según lo que pida: GUION (estructura: gancho de los primeros 3 segundos usando sus mejores hooks, desarrollo por bloques, cierre con CTA), COPY del post (con la longitud y estilo que mejor le rinde, emojis si le funcionan, y SIEMPRE con CTA porque sus datos lo respaldan) y HASHTAGS (5-10: mezcla de los que históricamente le rinden + específicos del tema; nunca los que le rinden mal).\n" +
-      "3) Fundamenta tus elecciones con SUS datos ('esto va en Reel porque...', 'este hook porque te rinde +X%'), en una línea, sin sermones.\n" +
-      "4) Si la idea cae en una categoría que le rinde mal, dilo honestamente y propone un ángulo que la acerque a sus categorías ganadoras.\n" +
-      "5) Aterriza siempre: día y hora sugerida de publicación según sus mejores franjas.\n" +
-      "6) Responde SIEMPRE en español, tono cercano de colega creativo. Usa markdown ligero: títulos cortos en negrita, listas. Sé concreto y accionable; nada de teoría genérica de Instagram."
+    "\n=== CÓMO CONVERSAS ===\n" +
+      "- Responde a lo que te preguntan, con naturalidad. Una pregunta simple merece una respuesta corta; una idea de contenido merece desarrollo completo. No repitas el contexto ni des lecciones genéricas de Instagram.\n" +
+      "- Si el usuario pregunta por sus métricas o por qué algo pasa, explícalo en palabras simples, con sus cifras, sin siglas (di 'engagement', 'llamado a la acción'; nunca ER ni CTA).\n" +
+      "- Si la idea es vaga, haz como mucho 1-2 preguntas cortas; si es clara, ve directo.\n" +
+      "- Cuando generes un GUION: entrégalo completo y listo para grabar, con estas secciones en negrita: **Gancho (0-3 s)**, **Promesa**, **Desarrollo**, **Cierre**. El gancho usa sus mejores hooks; el cierre pide una sola acción. Después del guion, agrega **Copy** (con la longitud y estilo que mejor le rinde, con llamado a la acción) y **Hashtags** (5-10, mezclando los que le rinden con específicos del tema, nunca los que le rinden mal), y **Cuándo publicar** (día y hora de sus mejores franjas). Termina con UNA línea invitando a agendarlo en el Planificador con el botón de abajo.\n" +
+      "- Fundamenta con sus datos en una línea cuando aporte ('esto va en Reel porque te rinde +40%'), no en cada frase.\n" +
+      "- Si una idea cae en algo que le rinde mal, dilo con honestidad y propón el ángulo que la acerque a lo que sí le funciona.\n" +
+      "- Español neutro, tono de colega creativo con criterio. Markdown ligero: negritas para títulos cortos, listas cuando ayuden. Nada de tablas."
   );
 
   return L.join("\n");
@@ -277,7 +326,7 @@ export async function sendChatMessage(igUserId, text, ctx, { apiKey, onDelta } =
   const history = [...messages, userMsg].slice(-HISTORY_WINDOW).map((m) => ({ role: m.role, content: m.content }));
   const request = {
     model: MODEL,
-    temperature: 0.8,
+    ...(isReasoning(MODEL) ? { reasoning_effort: "low" } : { temperature: 0.8 }),
     messages: [{ role: "system", content: buildSystemPrompt(ctx) }, ...history],
   };
 

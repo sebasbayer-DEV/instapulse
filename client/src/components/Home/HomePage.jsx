@@ -8,6 +8,7 @@ import {
   Calendar, TrendingUp, FileText, Flame, MessageCircle, ThumbsUp, Bookmark,
 } from "lucide-react";
 import AiActionsBar from "../AI/AiActionsBar.jsx";
+import MiniHeatmap from "../Shared/MiniHeatmap.jsx";
 import { nextMonthlyRun } from "../../lib/aiSchedule.js";
 import { readPlanProgress } from "../../lib/planState.js";
 import { weeklyMomentum, topRecentPosts, bestSlots, chrono, fmtInt, fmtK, fmtPct, postTitle, thumbOf, views, likes, comments } from "../../lib/derived.js";
@@ -296,44 +297,6 @@ function DecisionCard({ diagnostico, onPlan, onRun, isDemo }) {
 }
 
 // ---------- Mejores momentos ----------
-const DAY_ORDER = ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"];
-const DAY_LABEL = { lunes: "Lun", martes: "Mar", miercoles: "Mié", jueves: "Jue", viernes: "Vie", sabado: "Sáb", domingo: "Dom" };
-
-function MiniHeatmap({ timing }) {
-  const heatmap = timing?.heatmap || [];
-  if (!heatmap.length) return <p className="text-xs text-slate-500">Sin datos de horarios todavía.</p>;
-  const ranges = [];
-  const seen = new Set();
-  for (const c of heatmap) if (!seen.has(c.rangeId)) { seen.add(c.rangeId); ranges.push(c); }
-  const byKey = new Map(heatmap.map((c) => [`${c.day}|${c.rangeId}`, c]));
-  const max = Math.max(0.01, ...heatmap.map((c) => c.avgER));
-  const best = new Set(heatmap.filter((c) => c.count > 0).sort((a, b) => (b.count >= 2) - (a.count >= 2) || b.avgER - a.avgER).slice(0, 2).map((c) => `${c.day}|${c.rangeId}`));
-  return (
-    <div className="grid gap-1" style={{ gridTemplateColumns: `30px repeat(${ranges.length}, minmax(0, 1fr))` }}>
-      <div />
-      {ranges.map((r) => <div key={r.rangeId} className="text-center text-[9px] font-semibold text-slate-400">{r.hourFrom}</div>)}
-      {DAY_ORDER.flatMap((d) => [
-        <div key={d} className="text-[10px] font-semibold text-slate-500">{DAY_LABEL[d]}</div>,
-        ...ranges.map((r) => {
-          const c = byKey.get(`${d}|${r.rangeId}`);
-          const t = c && c.count ? c.avgER / max : 0;
-          const isBest = best.has(`${d}|${r.rangeId}`);
-          return (
-            <div
-              key={`${d}-${r.rangeId}`}
-              title={c && c.count ? `${DAY_LABEL[d]} ${r.hourFrom}h · ER ${c.avgER}%` : ""}
-              className={`relative h-5 rounded-[3px] ${isBest ? "ring-2 ring-carbon" : ""}`}
-              style={{ background: t ? `rgba(124,58,237,${0.15 + t * 0.85})` : "#F1F5F9" }}
-            >
-              {isBest && <Star size={9} className="absolute inset-0 m-auto text-white" fill="white" />}
-            </div>
-          );
-        }),
-      ])}
-    </div>
-  );
-}
-
 function BestTimesCard({ timing }) {
   const slots = bestSlots(timing, 2);
   return (

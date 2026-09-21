@@ -90,6 +90,8 @@ export default function App() {
   const [planView, setPlanView] = useState("lista");
   const [planFocus, setPlanFocus] = useState(null);
   const [planItems, setPlanItems] = useState([]);
+  // Mensaje que otra página manda al chat ("Crear guion con esta estructura"…).
+  const [chatPrefill, setChatPrefill] = useState(null);
   const [printing, setPrinting] = useState(false);
   // Prefills entre modulos de la suite (reporte -> cobro, propuesta -> cobro, tarifas -> propuesta).
   const [invoicePrefill, setInvoicePrefill] = useState(null);
@@ -223,7 +225,7 @@ export default function App() {
 
   // Piezas del Planificador para el "siguiente hito" del plan de acción.
   useEffect(() => {
-    if (tab !== "plan" || !report || report.demo) return;
+    if ((tab !== "plan" && tab !== "estrategia") || !report || report.demo) return;
     getPlan().then(setPlanItems).catch(() => setPlanItems([]));
   }, [tab, report]);
 
@@ -283,6 +285,10 @@ export default function App() {
     setTab(t);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
+  const goToChat = (prompt) => {
+    setChatPrefill(prompt);
+    goTo("estrategia");
+  };
   const goToPlan = (index) => {
     setPlanFocus(typeof index === "number" ? index : null);
     goTo("plan");
@@ -313,11 +319,15 @@ export default function App() {
 
   // Header por pestaña.
   const lastAnalysis = formatLastRun(categorization?.generatedAt);
+  const OVERVIEW_SEGMENTS = [{ id: "diagnostico", label: "Resumen" }, { id: "formula", label: "Rendimiento" }, { id: "audiencia", label: "Audiencia" }];
   const PAGES = {
+    formula: { title: "Fórmula y formatos", subtitle: "Lo que mejor te rinde y cómo repetirlo.", segments: OVERVIEW_SEGMENTS, activeSegment: "formula", onSegment: goTo },
+    audiencia: { title: "Audiencia", subtitle: "Quién te sigue y cómo crear contenido para ellos.", segments: OVERVIEW_SEGMENTS, activeSegment: "audiencia", onSegment: goTo },
+    estrategia: { title: "Estrategia", subtitle: "Tu estratega de contenido con IA, con todos tus datos a la mano." },
     diagnostico: {
       title: greeting(profile?.username),
       subtitle: "Esto es lo más importante de tu cuenta hoy.",
-      segments: [{ id: "diagnostico", label: "Resumen" }, { id: "formula", label: "Rendimiento" }, { id: "audiencia", label: "Audiencia" }],
+      segments: OVERVIEW_SEGMENTS,
       activeSegment: "diagnostico",
       onSegment: goTo,
     },
@@ -504,20 +514,37 @@ export default function App() {
                 <FormulaAndFormatsPage
                   winningFormula={a.winningFormula}
                   abTests={a.abTests}
-                  categorization={a.contentIntelligence?.categorization}
+                  categorization={categorization}
                   deepContent={a.deepContent}
                   timing={a.contentIntelligence?.timing}
-                  onGoToIdeas={() => setTab("planificador")}
-                  onGoToHooks={() => setTab("hooks")}
-                  onGoToTimes={() => setTab("audiencia")}
+                  stats={a.stats}
+                  onCreate={goToChat}
+                  onGoToPlanner={() => goTo("planificador")}
+                  onGoToHooks={() => goTo("hooks")}
+                  onGoToTimes={() => goTo("audiencia")}
                 />
               )}
 
               {/* === ESTRATEGIA: solo el chat con tu estratega IA === */}
               {(tab === "estrategia" || printing) && (
-                <Card title="✨ Tu estratega de contenido">
-                  <StrategyChat demo={!!report.demo} onGoToPlanner={() => setTab("planificador")} />
-                </Card>
+                <StrategyChat
+                  demo={!!report.demo}
+                  onGoToPlanner={() => goTo("planificador")}
+                  prefill={chatPrefill}
+                  onPrefillConsumed={() => setChatPrefill(null)}
+                  knows={{
+                    temas: categorization?.categorias?.length || 0,
+                    hooks: categorization?.hooks?.length || 0,
+                    diagnostico: !!categorization?.diagnostico,
+                    formula: !!a.winningFormula?.ok,
+                    audiencia: !!a.demographics?.ok,
+                    comentarios: !!a.sentiment?.ok,
+                    plan: planItems.length,
+                    focoMes: categorization?.diagnostico?.proximoMes?.enfoque,
+                    mejorTema: [...(categorization?.categorias || [])].sort((x, y) => y.lift - x.lift)[0]?.nombre,
+                    pregunta: a.sentiment?.preguntasFrecuentes?.[0]?.pregunta,
+                  }}
+                />
               )}
 
               {/* === PLANIFICADOR === */}
@@ -532,10 +559,13 @@ export default function App() {
                   timing={a.contentIntelligence?.timing}
                   growth={a.growth}
                   sentiment={a.sentiment}
+                  categorization={categorization}
                   followersCount={profile?.followersCount}
                   onAnalyzeSentiment={handleSentiment}
                   sentimenting={sentimenting}
                   demo={!!report.demo}
+                  onCreate={goToChat}
+                  onGoToPlanner={() => goTo("planificador")}
                 />
               )}
 
