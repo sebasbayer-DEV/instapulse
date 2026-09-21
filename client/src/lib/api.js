@@ -151,18 +151,35 @@ export async function deletePlanItem(id) {
 }
 
 // --- Chat de estrategia ---
-export async function getChat() {
-  const res = await apiFetch("/api/chat");
+export async function getChat(conversationId) {
+  const res = await apiFetch(`/api/chat${conversationId ? `?conversation=${encodeURIComponent(conversationId)}` : ""}`);
   const body = await res.json().catch(() => ({}));
-  return body.messages || [];
+  return { messages: body.messages || [], conversations: body.conversations || [], activeId: body.activeId || null };
+}
+// Conversaciones guardadas del chat.
+export async function listConversations() {
+  const res = await apiFetch("/api/chat/conversations");
+  return res.json().catch(() => ({ conversations: [] }));
+}
+export async function newConversation() {
+  const res = await apiFetch("/api/chat/conversations", { method: "POST" });
+  return res.json().catch(() => ({}));
+}
+export async function renameConversation(id, title) {
+  const res = await apiFetch(`/api/chat/conversations/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title }) });
+  return res.json().catch(() => ({}));
+}
+export async function deleteConversation(id) {
+  const res = await apiFetch(`/api/chat/conversations/${id}`, { method: "DELETE" });
+  return res.json().catch(() => ({}));
 }
 // Manda un turno y recibe la respuesta en streaming (SSE). onDelta se invoca
 // con cada fragmento de texto; devuelve {reply, messages} al terminar.
-export async function sendChat(message, onDelta) {
+export async function sendChat(message, onDelta, { conversationId, onStatus } = {}) {
   const res = await apiFetch("/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message }),
+    body: JSON.stringify({ message, conversationId }),
   });
 
   // Errores previos al stream (config faltante, etc.) llegan como JSON normal.
@@ -195,6 +212,7 @@ export async function sendChat(message, onDelta) {
         continue;
       }
       if (data.error) throw new Error(data.error);
+      if (data.status && onStatus) onStatus(data.status);
       if (data.delta && onDelta) onDelta(data.delta);
       if (data.done) final = data;
     }
@@ -205,7 +223,7 @@ export async function sendChat(message, onDelta) {
 export async function resetChat() {
   const res = await apiFetch("/api/chat", { method: "DELETE" });
   const body = await res.json().catch(() => ({}));
-  return body.messages || [];
+  return { messages: body.messages || [], conversations: body.conversations || [], activeId: body.activeId || null };
 }
 // Agenda en el planificador la idea desarrollada en una respuesta del chat.
 export async function addChatMessageToPlan(messageId) {

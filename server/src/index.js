@@ -33,7 +33,7 @@ import { runCompetitors, getCompetitorConfig, ownCompetitorStats } from "./lib/c
 import { fetchTags } from "./lib/tags.js";
 import { predictPost } from "./lib/predict.js";
 import { getPlan, addPlanItem, updatePlanItem, deletePlanItem, importIdeas } from "./lib/planner.js";
-import { getChatMessages, clearChat, sendChatMessage, extractPlanItem, completePlanFields } from "./lib/chat.js";
+import { getChatMessages, clearChat, sendChatMessage, extractPlanItem, completePlanFields, listConversations, createConversation, renameConversation, deleteConversation, selectConversation, findAssistantMessage } from "./lib/chat.js";
 import { buildLoginUrl, exchangeCodeForToken, exchangeForLongLivedToken } from "./lib/meta-oauth.js";
 import { createState, consumeState } from "./lib/oauth-handoff.js";
 import { getBranding, setBranding } from "./lib/branding.js";
@@ -724,12 +724,24 @@ app.post("/api/predict", requireIgAuth, async (req, res) => {
 //  DELETE /api/chat  -> borra la conversacion
 // ------------------------------------------------------------
 app.get("/api/chat", requireIgAuth, (req, res) => {
-  res.json({ ok: true, messages: getChatMessages(req.ig.igUserId) });
+  const id = req.query.conversation ? String(req.query.conversation) : null;
+  const messages = id ? selectConversation(req.ig.igUserId, id) : getChatMessages(req.ig.igUserId);
+  res.json({ ok: true, messages, ...listConversations(req.ig.igUserId) });
 });
 
 app.delete("/api/chat", requireIgAuth, (req, res) => {
-  res.json({ ok: true, messages: clearChat(req.ig.igUserId) });
+  res.json({ ok: true, messages: clearChat(req.ig.igUserId), ...listConversations(req.ig.igUserId) });
 });
+
+// Conversaciones guardadas.
+app.get("/api/chat/conversations", requireIgAuth, (req, res) => res.json({ ok: true, ...listConversations(req.ig.igUserId) }));
+app.post("/api/chat/conversations", requireIgAuth, (req, res) => res.json({ ok: true, ...createConversation(req.ig.igUserId) }));
+app.patch("/api/chat/conversations/:id", requireIgAuth, (req, res) => {
+  const c = renameConversation(req.ig.igUserId, req.params.id, req.body?.title);
+  if (!c) return sendError(res, { details: { status: 404, type: "chat", message: "Conversación no encontrada.", hint: "" } });
+  res.json({ ok: true, conversation: c, ...listConversations(req.ig.igUserId) });
+});
+app.delete("/api/chat/conversations/:id", requireIgAuth, (req, res) => res.json({ ok: true, ...deleteConversation(req.ig.igUserId, req.params.id) }));
 
 // Contexto completo de la cuenta para el estratega IA (chat y completado de
 // piezas). Usa las caches; no dispara llamadas nuevas a Instagram.
@@ -819,30 +831,37 @@ app.post("/api/chat", requireIgAuth, async (req, res) => {
       details: { status: 500, type: "config_faltante", message: "No hay OPENAI_API_KEY configurada.", hint: "Ponla en server/.env como OPENAI_API_KEY." },
     });
   }
-  const { message } = req.body || {};
+  const { message, conversationId } = req.body || {};
   const ig = req.ig;
 
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
   res.setHeader("Connection", "keep-alive");
+  res.setHeader("X-Accel-Buffering", "no");
   res.flushHeaders?.();
   const sse = (obj) => res.write(`data: ${JSON.stringify(obj)}\n\n`);
+  // Latido cada 15 s: mientras el modelo razona o busca no hay texto, y sin
+  // tráfico algunos proxies cierran la conexión (la respuesta "se corta").
+  const heartbeat = setInterval(() => res.write(": ping\n\n"), 15000);
 
   try {
     const ctx = await buildStrategistContext(ig);
     const result = await sendChatMessage(ig.igUserId, message, ctx, {
       apiKey: OPENAI_API_KEY,
+      conversationId,
       onDelta: (delta) => sse({ delta }),
+      onStatus: (status) => sse({ status }),
     });
     if (!result.ok) {
       sse({ error: result.error });
     } else {
-      sse({ done: true, reply: result.reply, messages: result.messages });
+      sse({ done: true, reply: result.reply, messages: result.messages, conversationId: result.conversationId, title: result.title, truncated: result.truncated });
     }
   } catch (err) {
     console.error("\n[/api/chat] ERROR:", err.details || err.message, "\n");
     sse({ error: err.message || "Error en el chat." });
   } finally {
+    clearInterval(heartbeat);
     res.end();
   }
 });
@@ -857,7 +876,7 @@ app.post("/api/chat/plan", requireIgAuth, async (req, res) => {
   }
   const { messageId } = req.body || {};
   const ig = req.ig;
-  const msg = getChatMessages(ig.igUserId).find((m) => m.id === messageId && m.role === "assistant");
+  const msg = findAssistantMessage(ig.igUserId, messageId);
   if (!msg) {
     return sendError(res, { details: { status: 404, type: "chat", message: "Mensaje no encontrado en la conversación.", hint: "" } });
   }

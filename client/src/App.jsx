@@ -538,11 +538,18 @@ export default function App() {
                     hooks: categorization?.hooks?.length || 0,
                     diagnostico: !!categorization?.diagnostico,
                     formula: !!a.winningFormula?.ok,
-                    audiencia: !!a.demographics?.ok,
+                    audienciaOk: !!a.demographics?.ok,
+                    audiencia: (() => {
+                      const d = a.demographics;
+                      if (!d?.ok) return null;
+                      const age = [...(d.age || [])].sort((x, y) => y.value - x.value)[0];
+                      return [age ? `${age.key} años` : null, d.countries?.[0]?.label].filter(Boolean).join(" en ") || null;
+                    })(),
                     comentarios: !!a.sentiment?.ok,
                     plan: planItems.length,
                     focoMes: categorization?.diagnostico?.proximoMes?.enfoque,
                     mejorTema: [...(categorization?.categorias || [])].sort((x, y) => y.lift - x.lift)[0]?.nombre,
+                    mejorHook: [...(categorization?.hooks || [])].sort((x, y) => y.lift - x.lift)[0]?.nombre,
                     pregunta: a.sentiment?.preguntasFrecuentes?.[0]?.pregunta,
                   }}
                 />

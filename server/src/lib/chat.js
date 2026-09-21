@@ -21,24 +21,120 @@ const isReasoning = (m) => /^(gpt-5|o\d)/.test(m);
 // Cuantos mensajes del historial se mandan al modelo en cada turno.
 const HISTORY_WINDOW = 24;
 
+// Archivo: { conversations: [{ id, title, messages, createdAt, updatedAt }], activeId }.
+// Migra el formato viejo ({ messages }) a una sola conversación.
 function read(igUserId) {
+  let data;
   try {
-    return JSON.parse(fs.readFileSync(accountCacheFile(igUserId, "chat.json"), "utf8"));
+    data = JSON.parse(fs.readFileSync(accountCacheFile(igUserId, "chat.json"), "utf8"));
   } catch {
-    return { messages: [] };
+    data = {};
   }
+  if (!Array.isArray(data.conversations)) {
+    const old = Array.isArray(data.messages) ? data.messages : [];
+    const now = new Date().toISOString();
+    data = old.length
+      ? { conversations: [{ id: crypto.randomUUID(), title: titleFrom(old), messages: old, createdAt: old[0]?.at || now, updatedAt: old.at(-1)?.at || now }], activeId: null }
+      : { conversations: [], activeId: null };
+    data.activeId = data.conversations[0]?.id || null;
+  }
+  return data;
 }
 
 function write(igUserId, data) {
   fs.writeFileSync(accountCacheFile(igUserId, "chat.json"), JSON.stringify(data, null, 2));
 }
 
-export function getChatMessages(igUserId) {
-  return read(igUserId).messages || [];
+// Título: las primeras palabras del primer mensaje del usuario.
+function titleFrom(messages) {
+  const first = messages.find((m) => m.role === "user")?.content || "";
+  const t = first.replace(/\s+/g, " ").trim();
+  return t.length > 60 ? `${t.slice(0, 57).trim()}…` : t || "Nueva conversación";
 }
 
+const summary = (c) => ({ id: c.id, title: c.title, createdAt: c.createdAt, updatedAt: c.updatedAt, count: c.messages.length });
+
+export function listConversations(igUserId) {
+  const data = read(igUserId);
+  return { activeId: data.activeId, conversations: [...data.conversations].sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || "")).map(summary) };
+}
+
+function getOrCreateActive(data) {
+  let conv = data.conversations.find((c) => c.id === data.activeId);
+  if (!conv) {
+    const now = new Date().toISOString();
+    conv = { id: crypto.randomUUID(), title: "Nueva conversación", messages: [], createdAt: now, updatedAt: now };
+    data.conversations.push(conv);
+    data.activeId = conv.id;
+  }
+  return conv;
+}
+
+export function createConversation(igUserId) {
+  const data = read(igUserId);
+  // Si la activa está vacía, se reutiliza en vez de acumular chats vacíos.
+  const active = data.conversations.find((c) => c.id === data.activeId);
+  if (active && active.messages.length === 0) return { conversation: summary(active), ...listConversations(igUserId) };
+  const now = new Date().toISOString();
+  const conv = { id: crypto.randomUUID(), title: "Nueva conversación", messages: [], createdAt: now, updatedAt: now };
+  data.conversations.push(conv);
+  data.activeId = conv.id;
+  write(igUserId, data);
+  return { conversation: summary(conv), ...listConversations(igUserId) };
+}
+
+export function renameConversation(igUserId, id, title) {
+  const data = read(igUserId);
+  const conv = data.conversations.find((c) => c.id === id);
+  if (!conv) return null;
+  conv.title = String(title || "").trim().slice(0, 80) || conv.title;
+  write(igUserId, data);
+  return summary(conv);
+}
+
+export function deleteConversation(igUserId, id) {
+  const data = read(igUserId);
+  data.conversations = data.conversations.filter((c) => c.id !== id);
+  if (data.activeId === id) data.activeId = data.conversations.sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""))[0]?.id || null;
+  write(igUserId, data);
+  return listConversations(igUserId);
+}
+
+export function selectConversation(igUserId, id) {
+  const data = read(igUserId);
+  if (data.conversations.some((c) => c.id === id)) {
+    data.activeId = id;
+    write(igUserId, data);
+  }
+  return getChatMessages(igUserId);
+}
+
+// Mensajes de la conversación activa (o de una puntual).
+export function getChatMessages(igUserId, conversationId) {
+  const data = read(igUserId);
+  const conv = conversationId ? data.conversations.find((c) => c.id === conversationId) : data.conversations.find((c) => c.id === data.activeId);
+  return conv?.messages || [];
+}
+
+// Busca un mensaje del asistente en cualquier conversación (para "agendar").
+export function findAssistantMessage(igUserId, messageId) {
+  for (const c of read(igUserId).conversations) {
+    const m = c.messages.find((x) => x.id === messageId && x.role === "assistant");
+    if (m) return m;
+  }
+  return null;
+}
+
+// Vacía la conversación activa.
 export function clearChat(igUserId) {
-  write(igUserId, { messages: [] });
+  const data = read(igUserId);
+  const conv = data.conversations.find((c) => c.id === data.activeId);
+  if (conv) {
+    conv.messages = [];
+    conv.title = "Nueva conversación";
+    conv.updatedAt = new Date().toISOString();
+    write(igUserId, data);
+  }
   return [];
 }
 
@@ -190,7 +286,9 @@ function buildSystemPrompt(ctx) {
       "- Cuando generes un GUION: entrégalo completo y listo para grabar, con estas secciones en negrita: **Gancho (0-3 s)**, **Promesa**, **Desarrollo**, **Cierre**. El gancho usa sus mejores hooks; el cierre pide una sola acción. Después del guion, agrega **Copy** (con la longitud y estilo que mejor le rinde, con llamado a la acción) y **Hashtags** (5-10, mezclando los que le rinden con específicos del tema, nunca los que le rinden mal), y **Cuándo publicar** (día y hora de sus mejores franjas). Termina con UNA línea invitando a agendarlo en el Planificador con el botón de abajo.\n" +
       "- Fundamenta con sus datos en una línea cuando aporte ('esto va en Reel porque te rinde +40%'), no en cada frase.\n" +
       "- Si una idea cae en algo que le rinde mal, dilo con honestidad y propón el ángulo que la acerque a lo que sí le funciona.\n" +
-      "- Español neutro, tono de colega creativo con criterio. Markdown ligero: negritas para títulos cortos, listas cuando ayuden. Nada de tablas."
+      "- Español neutro, tono de colega creativo con criterio. Markdown ligero: negritas para títulos cortos, listas cuando ayuden. Nada de tablas.\n" +
+      "- Tienes búsqueda en internet. Úsala siempre que el contenido dependa de hechos del mundo real (historias, biografías, fechas, cifras, noticias, 'cómo murió X', 'qué pasó con Y'): busca, contrasta al menos dos fuentes y escribe con esos datos verificados; nunca inventes hechos ni fechas. No la uses para preguntas sobre la cuenta del usuario: para eso ya tienes sus datos arriba.\n" +
+      "- Si buscaste, cierra con una sección **Fuentes** con 2-4 enlaces en formato [nombre del sitio](url)."
   );
 
   return L.join("\n");
@@ -310,15 +408,36 @@ export async function completePlanFields(item, ctx, { apiKey } = {}) {
 
 // ---- Turno de chat ----
 
+// Extrae las citas (url_citation) de una respuesta de la Responses API.
+function citationsOf(response) {
+  const out = [];
+  const seen = new Set();
+  for (const item of response?.output || []) {
+    for (const part of item?.content || []) {
+      for (const a of part?.annotations || []) {
+        if (a?.type === "url_citation" && a.url && !seen.has(a.url)) {
+          seen.add(a.url);
+          out.push({ url: a.url, title: a.title || a.url });
+        }
+      }
+    }
+  }
+  return out;
+}
+
 // Si se pasa onDelta, la respuesta se genera en streaming (se invoca por cada
 // fragmento de texto); en ambos casos se persiste el turno completo al final.
-export async function sendChatMessage(igUserId, text, ctx, { apiKey, onDelta } = {}) {
+// Si el stream se corta a mitad, lo que alcanzó a llegar se guarda igual con
+// truncated:true para que el usuario pueda pedir que continúe.
+export async function sendChatMessage(igUserId, text, ctx, { apiKey, onDelta, onStatus, conversationId } = {}) {
   const content = String(text || "").trim();
   if (!content) return { ok: false, error: "Escribe un mensaje." };
   if (!apiKey) return { ok: false, error: "No hay OPENAI_API_KEY configurada en server/.env." };
 
   const data = read(igUserId);
-  const messages = data.messages || [];
+  if (conversationId && data.conversations.some((c) => c.id === conversationId)) data.activeId = conversationId;
+  const conv = getOrCreateActive(data);
+  const messages = conv.messages || [];
 
   const userMsg = { id: crypto.randomUUID(), role: "user", content: content.slice(0, 4000), at: new Date().toISOString() };
 
@@ -326,30 +445,58 @@ export async function sendChatMessage(igUserId, text, ctx, { apiKey, onDelta } =
   const history = [...messages, userMsg].slice(-HISTORY_WINDOW).map((m) => ({ role: m.role, content: m.content }));
   const request = {
     model: MODEL,
-    ...(isReasoning(MODEL) ? { reasoning_effort: "low" } : { temperature: 0.8 }),
-    messages: [{ role: "system", content: buildSystemPrompt(ctx) }, ...history],
+    instructions: buildSystemPrompt(ctx),
+    input: history,
+    tools: [{ type: "web_search" }],
+    max_output_tokens: 6000,
+    ...(isReasoning(MODEL) ? { reasoning: { effort: "low" } } : { temperature: 0.8 }),
   };
 
   let reply = "";
+  let sources = [];
+  let truncated = false;
   if (onDelta) {
-    const stream = await client.chat.completions.create({ ...request, stream: true });
-    for await (const chunk of stream) {
-      const delta = chunk.choices?.[0]?.delta?.content || "";
-      if (delta) {
-        reply += delta;
-        onDelta(delta);
+    let completed = false;
+    try {
+      const stream = await client.responses.create({ ...request, stream: true });
+      for await (const event of stream) {
+        if (event.type === "response.output_text.delta" && event.delta) {
+          reply += event.delta;
+          onDelta(event.delta);
+        } else if (event.type === "response.web_search_call.in_progress" || event.type === "response.web_search_call.searching") {
+          onStatus?.("Buscando en internet…");
+        } else if (event.type === "response.completed") {
+          completed = true;
+          sources = citationsOf(event.response);
+          if (event.response?.status === "incomplete") truncated = true;
+        } else if (event.type === "response.incomplete") {
+          truncated = true;
+        } else if (event.type === "error") {
+          throw new Error(event.error?.message || "Error del modelo.");
+        }
       }
+    } catch (err) {
+      // Con texto parcial, se conserva lo recibido; sin nada, se propaga.
+      if (!reply.trim()) throw err;
+      truncated = true;
+      console.error("[chat] stream cortado:", err.message);
     }
+    // El stream terminó sin evento final: la conexión se cerró a mitad.
+    if (!completed) truncated = true;
     reply = reply.trim();
   } else {
-    const res = await client.chat.completions.create(request);
-    reply = res.choices?.[0]?.message?.content?.trim() || "";
+    const res = await client.responses.create(request);
+    reply = (res.output_text || "").trim();
+    sources = citationsOf(res);
+    if (res.status === "incomplete") truncated = true;
   }
   if (!reply) throw new Error("El modelo no devolvió respuesta.");
 
-  const assistantMsg = { id: crypto.randomUUID(), role: "assistant", content: reply, at: new Date().toISOString() };
-  const next = [...messages, userMsg, assistantMsg];
-  write(igUserId, { messages: next });
+  const assistantMsg = { id: crypto.randomUUID(), role: "assistant", content: reply, at: new Date().toISOString(), ...(sources.length ? { sources } : {}), ...(truncated ? { truncated: true } : {}) };
+  conv.messages = [...messages, userMsg, assistantMsg];
+  if (messages.length === 0 || conv.title === "Nueva conversación") conv.title = titleFrom(conv.messages);
+  conv.updatedAt = assistantMsg.at;
+  write(igUserId, data);
 
-  return { ok: true, reply: assistantMsg, messages: next };
+  return { ok: true, reply: assistantMsg, messages: conv.messages, conversationId: conv.id, title: conv.title, truncated };
 }

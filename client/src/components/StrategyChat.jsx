@@ -1,18 +1,23 @@
 // Chat de estrategia: conversación natural con un estratega IA que conoce
-// todo lo que la app sabe de la cuenta (diagnóstico, fórmula, experimentos,
-// audiencia, comentarios, plan). Las páginas mandan aquí sus botones de
-// "crear" con un mensaje ya armado; cuando la respuesta trae un guion,
-// se ofrece agendarlo en el Planificador.
-import { useEffect, useRef, useState } from "react";
-import { Send, Trash2, Copy, Check, Sparkles, CalendarPlus, Loader2, ArrowRight, Brain, Target, Users, MessageCircle, FlaskConical, ListChecks } from "lucide-react";
-import { getChat, sendChat, resetChat, addChatMessageToPlan } from "../lib/api.js";
+// todo lo que la app sabe de la cuenta y puede buscar en internet. Guarda
+// varias conversaciones, sugiere mensajes mientras escribes, muestra las
+// fuentes cuando investigó y ofrece agendar en el Planificador cuando la
+// respuesta trae un guion. Las páginas mandan aquí sus botones de "crear".
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Send, Trash2, Copy, Check, Sparkles, CalendarPlus, Loader2, ArrowRight, Brain, Target, Users, MessageCircle, FlaskConical, ListChecks, Plus, MessageSquare, Pencil, X, Globe, PanelLeftClose, PanelLeftOpen, RotateCcw } from "lucide-react";
+import { getChat, sendChat, resetChat, addChatMessageToPlan, newConversation, renameConversation, deleteConversation } from "../lib/api.js";
+import { timeAgo } from "../lib/timeAgo.js";
 
-// Render mínimo de markdown (negritas, títulos y listas) sin dependencias.
+// Render mínimo de markdown (negritas, enlaces, títulos y listas) sin dependencias.
 function Inline({ text }) {
-  const parts = text.split(/(\*\*[^*]+\*\*)/g);
-  return parts.map((p, i) =>
-    p.startsWith("**") && p.endsWith("**") ? <strong key={i} className="font-extrabold text-slate-900">{p.slice(2, -2)}</strong> : <span key={i}>{p}</span>
-  );
+  const parts = text.split(/(\*\*[^*]+\*\*|\[[^\]]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s)]+)/g);
+  return parts.map((p, i) => {
+    if (p.startsWith("**") && p.endsWith("**")) return <strong key={i} className="font-extrabold text-slate-900">{p.slice(2, -2)}</strong>;
+    const md = p.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
+    if (md) return <a key={i} href={md[2]} target="_blank" rel="noreferrer" className="font-semibold text-blue-600 underline decoration-blue-300 hover:decoration-blue-600">{md[1]}</a>;
+    if (/^https?:\/\//.test(p)) return <a key={i} href={p} target="_blank" rel="noreferrer" className="break-all text-blue-600 underline">{p.replace(/^https?:\/\//, "").slice(0, 60)}</a>;
+    return <span key={i}>{p}</span>;
+  });
 }
 
 function Markdown({ text }) {
@@ -48,7 +53,6 @@ function Markdown({ text }) {
   return <div className="text-[14px] leading-relaxed text-slate-700">{blocks}</div>;
 }
 
-// ¿La respuesta trae un guion o una pieza lista? Entonces se ofrece agendarla.
 const looksLikeContent = (t = "") => /\*\*\s*(gancho|guion|copy|hook)/i.test(t) || /gancho\s*\(0/i.test(t);
 
 function CopyButton({ text }) {
@@ -63,7 +67,6 @@ function CopyButton({ text }) {
   );
 }
 
-// Agenda la pieza desarrollada en esta respuesta en el Planificador.
 function PlanAction({ messageId, prominent, onGoToPlanner }) {
   const [status, setStatus] = useState("idle");
   const [item, setItem] = useState(null);
@@ -107,20 +110,81 @@ function PlanAction({ messageId, prominent, onGoToPlanner }) {
   );
 }
 
+function Sources({ sources }) {
+  if (!sources?.length) return null;
+  return (
+    <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+      <p className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600"><Globe size={12} /> Fuentes consultadas</p>
+      <ul className="mt-1 space-y-0.5">
+        {sources.slice(0, 6).map((src) => (
+          <li key={src.url} className="truncate text-xs">
+            <a href={src.url} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline">{src.title || src.url}</a>
+            <span className="ml-1 text-slate-400">{(() => { try { return new URL(src.url).hostname.replace(/^www\./, ""); } catch { return ""; } })()}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+// Sugerencias mientras escribes: completan la idea con los datos de la cuenta.
+function suggestFor(input, knows) {
+  const q = input.trim().toLowerCase();
+  const tema = knows.mejorTema;
+  const hook = knows.mejorHook;
+  const aud = knows.audiencia;
+  const out = [];
+  if (!q) return out;
+  const add = (t) => { if (t && !out.includes(t) && out.length < 3) out.push(t); };
+  if (/guion|reel|video|graba/.test(q)) {
+    add(`${input.trim()} — usa mi mejor hook${hook ? ` (${hook})` : ""} y mi estructura ganadora.`);
+    if (tema) add(`${input.trim()} sobre ${tema}, mi tema que mejor rinde.`);
+    add(`${input.trim()} y dime cuándo publicarlo según mis mejores horarios.`);
+  } else if (/copy|caption|texto|pie/.test(q)) {
+    add(`${input.trim()} con la longitud y el llamado a la acción que mejor me rinden.`);
+    add(`${input.trim()} en 3 versiones: corta, media y larga.`);
+  } else if (/idea|qué publico|que publico|tema/.test(q)) {
+    add(`${input.trim()} para esta semana, basadas en lo que mejor me funciona.`);
+    if (aud) add(`${input.trim()} pensadas para ${aud}.`);
+    add(`${input.trim()} que respondan lo que más pregunta mi audiencia.`);
+  } else if (/hashtag/.test(q)) {
+    add(`${input.trim()} mezclando los que mejor me rinden con los del tema.`);
+  } else if (/por qué|porque|cómo va|como va|métrica|metrica|engagement|alcance/.test(q)) {
+    add(`${input.trim()} — explícamelo en palabras simples, sin tecnicismos.`);
+    add(`${input.trim()} y dime qué debería cambiar primero.`);
+  } else if (q.length >= 12) {
+    add(`${input.trim()} — investiga los datos en internet y cítame las fuentes.`);
+    add(`${input.trim()} y conviértelo en un guion con mi mejor hook.`);
+  }
+  return out;
+}
+
 export default function StrategyChat({ demo, onGoToPlanner, prefill, onPrefillConsumed, knows = {} }) {
   const [messages, setMessages] = useState([]);
+  const [conversations, setConversations] = useState([]);
+  const [activeId, setActiveId] = useState(null);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [streamText, setStreamText] = useState("");
+  const [status, setStatus] = useState("");
   const [error, setError] = useState(null);
   const [loaded, setLoaded] = useState(false);
+  const [panel, setPanel] = useState(true);
+  const [renaming, setRenaming] = useState(null);
+  const [renameText, setRenameText] = useState("");
   const endRef = useRef(null);
   const inputRef = useRef(null);
   const sentPrefill = useRef(null);
 
+  const applyChat = (r) => {
+    setMessages(r.messages || []);
+    setConversations(r.conversations || []);
+    setActiveId(r.activeId || null);
+  };
+
   useEffect(() => {
     if (demo) return;
-    getChat().then((m) => { setMessages(m); setLoaded(true); }).catch(() => setLoaded(true));
+    getChat().then((r) => { applyChat(r); setLoaded(true); }).catch(() => setLoaded(true));
   }, [demo]);
 
   useEffect(() => {
@@ -134,21 +198,26 @@ export default function StrategyChat({ demo, onGoToPlanner, prefill, onPrefillCo
     setInput("");
     setSending(true);
     setStreamText("");
+    setStatus("");
     setMessages((prev) => [...prev, { id: `tmp-${Date.now()}`, role: "user", content }]);
     try {
-      const r = await sendChat(content, (delta) => setStreamText((t) => t + delta));
+      const r = await sendChat(content, (delta) => { setStatus(""); setStreamText((t) => t + delta); }, { conversationId: activeId, onStatus: setStatus });
       setMessages(r.messages);
+      if (r.conversationId) setActiveId(r.conversationId);
+      // Refresca títulos/fechas de la lista.
+      getChat(r.conversationId).then((c) => setConversations(c.conversations || [])).catch(() => {});
     } catch (e) {
       setError(e.message);
+      // Recupera lo que alcanzó a llegar (el servidor lo guarda como truncado).
+      getChat(activeId).then(applyChat).catch(() => {});
     } finally {
       setSending(false);
       setStreamText("");
+      setStatus("");
       inputRef.current?.focus();
     }
   };
 
-  // Mensaje que viene de otra página ("Crear guion con esta estructura"…):
-  // se manda solo, una vez, cuando el historial ya cargó.
   useEffect(() => {
     if (!prefill || !loaded || demo || sentPrefill.current === prefill) return;
     sentPrefill.current = prefill;
@@ -157,130 +226,211 @@ export default function StrategyChat({ demo, onGoToPlanner, prefill, onPrefillCo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefill, loaded, demo]);
 
+  const suggestions = useMemo(() => suggestFor(input, knows), [input, knows]);
+
   if (demo) {
     return (
       <section className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm print-card">
         <Sparkles size={28} className="mx-auto text-ambar" />
         <p className="mt-3 text-lg font-extrabold text-slate-900">Tu estratega trabaja con datos reales</p>
-        <p className="mx-auto mt-1 max-w-md text-sm text-slate-600">Sal del modo demo para conversar con él: conoce tu diagnóstico, tu fórmula, tu audiencia y tus comentarios, y convierte cualquier idea en guion, copy y hashtags.</p>
+        <p className="mx-auto mt-1 max-w-md text-sm text-slate-600">Sal del modo demo para conversar con él: conoce tu diagnóstico, tu fórmula, tu audiencia y tus comentarios, busca en internet y convierte cualquier idea en guion, copy y hashtags.</p>
       </section>
     );
   }
 
-  const clear = async () => {
-    if (!window.confirm("¿Borrar toda la conversación?")) return;
-    setMessages(await resetChat());
+  const openConversation = async (id) => {
+    if (id === activeId || sending) return;
+    applyChat(await getChat(id));
+  };
+  const startNew = async () => {
+    if (sending) return;
+    const r = await newConversation();
+    applyChat({ messages: [], conversations: r.conversations, activeId: r.activeId });
+    inputRef.current?.focus();
+  };
+  const removeConversation = async (id) => {
+    if (!window.confirm("¿Borrar esta conversación?")) return;
+    const r = await deleteConversation(id);
+    if (id === activeId) applyChat(await getChat(r.activeId || undefined));
+    else setConversations(r.conversations || []);
+  };
+  const saveRename = async (id) => {
+    const r = await renameConversation(id, renameText);
+    setConversations(r.conversations || []);
+    setRenaming(null);
   };
   const onKeyDown = (e) => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
+    if (e.key === "Tab" && suggestions[0]) { e.preventDefault(); setInput(suggestions[0]); }
   };
 
   const chips = [
     knows.temas ? { icon: Target, label: `${knows.temas} temas · ${knows.hooks} hooks` } : null,
     knows.diagnostico ? { icon: Brain, label: "Diagnóstico y plan" } : null,
     knows.formula ? { icon: FlaskConical, label: "Fórmula y experimentos" } : null,
-    knows.audiencia ? { icon: Users, label: "Audiencia" } : null,
+    knows.audienciaOk ? { icon: Users, label: "Audiencia" } : null,
     knows.comentarios ? { icon: MessageCircle, label: "Comentarios" } : null,
     knows.plan ? { icon: ListChecks, label: `${knows.plan} piezas en el plan` } : null,
+    { icon: Globe, label: "Busca en internet" },
   ].filter(Boolean);
 
-  const suggestions = [
+  const starters = [
     knows.focoMes ? `Quiero avanzar en mi foco del mes: ${knows.focoMes}. ¿Por dónde empiezo esta semana?` : "¿Qué me conviene publicar esta semana y en qué formato?",
     knows.mejorTema ? `Escríbeme el guion de un Reel sobre ${knows.mejorTema} con mi mejor hook.` : "Escríbeme el guion de un Reel con mi mejor hook.",
     "Explícame en palabras simples cómo va mi cuenta y qué debería cambiar.",
-    knows.pregunta ? `Mi audiencia pregunta "${knows.pregunta}". Hazme un Reel que lo responda.` : "Tengo una idea de video; ayúdame a desarrollarla.",
+    knows.pregunta ? `Mi audiencia pregunta "${knows.pregunta}". Hazme un Reel que lo responda.` : "Investiga una historia real y conviértela en un guion con fuentes.",
   ];
 
+  const last = messages[messages.length - 1];
+
   return (
-    <section className="flex h-[calc(100vh-11rem)] min-h-[520px] flex-col rounded-2xl border border-slate-200 bg-white shadow-sm print-card">
-      {/* Cabecera: qué sabe */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-5 py-3">
-        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-ambar/20 text-ambar-dark"><Sparkles size={16} /></span>
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-extrabold text-slate-900">Tu estratega de contenido</p>
-          <p className="text-[11px] text-slate-500">Conversa como con un colega: pregunta, pide guiones o ideas. Todo se basa en tus datos.</p>
-        </div>
-        <div className="hidden flex-wrap justify-end gap-1.5 md:flex">
-          {chips.map((c) => (
-            <span key={c.label} className="flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold text-slate-600"><c.icon size={11} /> {c.label}</span>
-          ))}
-        </div>
-        {messages.length > 0 && (
-          <button onClick={clear} title="Borrar conversación" className="rounded-lg border border-slate-200 p-2 text-slate-500 hover:border-quemada/40 hover:text-quemada no-print"><Trash2 size={15} /></button>
-        )}
-      </div>
-
-      {/* Mensajes */}
-      <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
-        {messages.length === 0 && !sending && (
-          <div className="flex h-full flex-col items-center justify-center gap-4 text-center">
-            <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-carbon text-ambar"><Sparkles size={26} /></span>
-            <div>
-              <p className="text-lg font-extrabold text-slate-900">¿Qué creamos hoy?</p>
-              <p className="mx-auto mt-1 max-w-md text-sm text-slate-600">Pregúntame por tus métricas, tráeme una idea o pídeme un guion. Sé qué te funciona, quién te sigue y qué dicen tus comentarios.</p>
-            </div>
-            <div className="grid max-w-2xl gap-2 sm:grid-cols-2">
-              {suggestions.map((s) => (
-                <button key={s} onClick={() => send(s)} className="rounded-xl border border-slate-200 bg-marfil/60 px-3.5 py-2.5 text-left text-xs text-slate-700 transition hover:border-ambar hover:bg-ambar/10">{s}</button>
-              ))}
-            </div>
+    <section className="flex h-[calc(100vh-11rem)] min-h-[560px] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm print-card">
+      {/* Conversaciones guardadas */}
+      {panel && (
+        <aside className="hidden w-60 shrink-0 flex-col border-r border-slate-100 bg-marfil/40 md:flex no-print">
+          <div className="flex items-center justify-between px-3 py-3">
+            <p className="text-xs font-extrabold uppercase tracking-wide text-slate-500">Chats</p>
+            <button onClick={startNew} className="flex items-center gap-1 rounded-lg bg-carbon px-2.5 py-1.5 text-xs font-bold text-white hover:bg-accent-dark"><Plus size={13} /> Nuevo</button>
           </div>
-        )}
+          <ul className="flex-1 space-y-0.5 overflow-y-auto px-2 pb-2">
+            {conversations.length === 0 && <li className="px-2 py-3 text-xs text-slate-500">Tus conversaciones quedan guardadas aquí.</li>}
+            {conversations.map((c) => (
+              <li key={c.id} className={`group rounded-lg ${c.id === activeId ? "bg-white shadow-sm ring-1 ring-slate-200" : "hover:bg-white/70"}`}>
+                {renaming === c.id ? (
+                  <form onSubmit={(e) => { e.preventDefault(); saveRename(c.id); }} className="flex items-center gap-1 p-1.5">
+                    <input autoFocus value={renameText} onChange={(e) => setRenameText(e.target.value)} className="min-w-0 flex-1 rounded-md border border-slate-300 px-2 py-1 text-xs" />
+                    <button type="submit" className="text-sana"><Check size={14} /></button>
+                    <button type="button" onClick={() => setRenaming(null)} className="text-slate-400"><X size={14} /></button>
+                  </form>
+                ) : (
+                  <div className="flex items-start gap-2 px-2.5 py-2">
+                    <button onClick={() => openConversation(c.id)} className="min-w-0 flex-1 text-left">
+                      <span className="flex items-center gap-1.5 text-xs font-bold text-slate-800"><MessageSquare size={12} className="shrink-0 text-slate-400" /><span className="truncate">{c.title}</span></span>
+                      <span className="mt-0.5 block text-[10px] text-slate-400">{c.count ? `${Math.ceil(c.count / 2)} turnos · ` : ""}{c.updatedAt ? timeAgo(c.updatedAt) : ""}</span>
+                    </button>
+                    <span className="flex shrink-0 gap-1 opacity-0 group-hover:opacity-100">
+                      <button onClick={() => { setRenaming(c.id); setRenameText(c.title); }} title="Renombrar" className="text-slate-400 hover:text-slate-700"><Pencil size={12} /></button>
+                      <button onClick={() => removeConversation(c.id)} title="Borrar" className="text-slate-400 hover:text-quemada"><Trash2 size={12} /></button>
+                    </span>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </aside>
+      )}
 
-        {messages.map((m) => (
-          <div key={m.id} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
-            {m.role === "user" ? (
-              <div className="max-w-[80%] rounded-2xl rounded-br-md bg-carbon px-4 py-2.5 text-white"><p className="whitespace-pre-wrap text-sm leading-relaxed">{m.content}</p></div>
-            ) : (
-              <div className="flex max-w-[88%] gap-3">
-                <span className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ambar/20 text-ambar-dark"><Sparkles size={13} /></span>
-                <div className="min-w-0 rounded-2xl rounded-tl-md border border-slate-200 bg-white px-4 py-3 shadow-sm">
-                  <Markdown text={m.content} />
-                  {looksLikeContent(m.content) && <PlanAction messageId={m.id} prominent onGoToPlanner={onGoToPlanner} />}
-                  <div className="no-print mt-2 flex flex-wrap items-center gap-3">
-                    <CopyButton text={m.content} />
-                    {!looksLikeContent(m.content) && <PlanAction messageId={m.id} onGoToPlanner={onGoToPlanner} />}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Cabecera */}
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-3">
+          <button onClick={() => setPanel((v) => !v)} className="hidden rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50 md:flex no-print" title={panel ? "Ocultar chats" : "Ver chats"}>
+            {panel ? <PanelLeftClose size={15} /> : <PanelLeftOpen size={15} />}
+          </button>
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-ambar/20 text-ambar-dark"><Sparkles size={16} /></span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-extrabold text-slate-900">{conversations.find((c) => c.id === activeId)?.title || "Tu estratega de contenido"}</p>
+            <p className="text-[11px] text-slate-500">Pregunta, pide guiones o ideas. Usa tus datos y, si hace falta, busca en internet.</p>
+          </div>
+          <div className="hidden flex-wrap justify-end gap-1.5 xl:flex">
+            {chips.map((c) => (
+              <span key={c.label} className="flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold text-slate-600"><c.icon size={11} /> {c.label}</span>
+            ))}
+          </div>
+          {messages.length > 0 && (
+            <button onClick={async () => { if (window.confirm("¿Vaciar esta conversación?")) applyChat(await resetChat()); }} title="Vaciar conversación" className="rounded-lg border border-slate-200 p-2 text-slate-500 hover:border-quemada/40 hover:text-quemada no-print"><Trash2 size={15} /></button>
+          )}
+        </div>
+
+        {/* Mensajes */}
+        <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 md:px-5">
+          {messages.length === 0 && !sending && (
+            <div className="flex h-full flex-col items-center justify-center gap-4 text-center">
+              <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-carbon text-ambar"><Sparkles size={26} /></span>
+              <div>
+                <p className="text-lg font-extrabold text-slate-900">¿Qué creamos hoy?</p>
+                <p className="mx-auto mt-1 max-w-md text-sm text-slate-600">Pregúntame por tus métricas, tráeme una idea o pídeme un guion. Sé qué te funciona, quién te sigue y qué dicen tus comentarios; y si el tema lo pide, investigo en internet y te cito las fuentes.</p>
+              </div>
+              <div className="grid max-w-2xl gap-2 sm:grid-cols-2">
+                {starters.map((s) => (
+                  <button key={s} onClick={() => send(s)} className="rounded-xl border border-slate-200 bg-marfil/60 px-3.5 py-2.5 text-left text-xs text-slate-700 transition hover:border-ambar hover:bg-ambar/10">{s}</button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {messages.map((m, idx) => (
+            <div key={m.id} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
+              {m.role === "user" ? (
+                <div className="max-w-[80%] rounded-2xl rounded-br-md bg-carbon px-4 py-2.5 text-white"><p className="whitespace-pre-wrap text-sm leading-relaxed">{m.content}</p></div>
+              ) : (
+                <div className="flex max-w-[88%] gap-3">
+                  <span className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ambar/20 text-ambar-dark"><Sparkles size={13} /></span>
+                  <div className="min-w-0 rounded-2xl rounded-tl-md border border-slate-200 bg-white px-4 py-3 shadow-sm">
+                    <Markdown text={m.content} />
+                    <Sources sources={m.sources} />
+                    {m.truncated && idx === messages.length - 1 && !sending && (
+                      <button onClick={() => send("Continúa exactamente donde quedaste, sin repetir lo anterior.")} className="mt-3 flex items-center gap-2 rounded-lg border border-ambar/60 bg-ambar/10 px-3 py-2 text-xs font-bold text-ambar-dark hover:bg-ambar/20 no-print">
+                        <RotateCcw size={13} /> La respuesta se cortó · Continuar
+                      </button>
+                    )}
+                    {looksLikeContent(m.content) && <PlanAction messageId={m.id} prominent onGoToPlanner={onGoToPlanner} />}
+                    <div className="no-print mt-2 flex flex-wrap items-center gap-3">
+                      <CopyButton text={m.content} />
+                      {!looksLikeContent(m.content) && <PlanAction messageId={m.id} onGoToPlanner={onGoToPlanner} />}
+                    </div>
                   </div>
                 </div>
-              </div>
-            )}
-          </div>
-        ))}
+              )}
+            </div>
+          ))}
 
-        {sending && (
-          <div className="flex justify-start">
-            <div className="flex max-w-[88%] gap-3">
-              <span className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ambar/20 text-ambar-dark"><Sparkles size={13} /></span>
-              <div className="rounded-2xl rounded-tl-md border border-slate-200 bg-white px-4 py-3 shadow-sm">
-                {streamText ? <Markdown text={streamText} /> : (
-                  <span className="flex items-center gap-2 text-xs text-slate-500">
-                    <span className="flex gap-1">{[0, 150, 300].map((d) => <span key={d} className="h-1.5 w-1.5 animate-bounce rounded-full bg-ambar" style={{ animationDelay: `${d}ms` }} />)}</span>
-                    Revisando tus datos…
-                  </span>
-                )}
+          {sending && (
+            <div className="flex justify-start">
+              <div className="flex max-w-[88%] gap-3">
+                <span className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ambar/20 text-ambar-dark"><Sparkles size={13} /></span>
+                <div className="rounded-2xl rounded-tl-md border border-slate-200 bg-white px-4 py-3 shadow-sm">
+                  {streamText ? <Markdown text={streamText} /> : (
+                    <span className="flex items-center gap-2 text-xs text-slate-500">
+                      {status ? <Globe size={13} className="animate-pulse text-blue-600" /> : <span className="flex gap-1">{[0, 150, 300].map((d) => <span key={d} className="h-1.5 w-1.5 animate-bounce rounded-full bg-ambar" style={{ animationDelay: `${d}ms` }} />)}</span>}
+                      {status || "Revisando tus datos…"}
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
+          )}
+          <div ref={endRef} />
+        </div>
+
+        {error && <p className="px-5 text-xs text-quemada">⚠️ {error}</p>}
+
+        {/* Sugerencias mientras escribes */}
+        {suggestions.length > 0 && !sending && (
+          <div className="flex flex-wrap gap-1.5 border-t border-slate-100 px-4 pt-2.5 no-print md:px-5">
+            <span className="flex items-center text-[10px] font-bold uppercase tracking-wide text-slate-400">Sugerencias</span>
+            {suggestions.map((sug, i) => (
+              <button key={sug} onClick={() => send(sug)} className="max-w-full truncate rounded-full border border-slate-200 bg-marfil/60 px-3 py-1 text-[11px] text-slate-700 hover:border-ambar hover:bg-ambar/10" title={sug}>
+                {i === 0 ? "Tab · " : ""}{sug}
+              </button>
+            ))}
           </div>
         )}
-        <div ref={endRef} />
-      </div>
 
-      {error && <p className="px-5 text-xs text-quemada">⚠️ {error}</p>}
-
-      {/* Input */}
-      <div className="no-print flex items-end gap-2 border-t border-slate-100 px-5 py-3">
-        <textarea
-          ref={inputRef}
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={onKeyDown}
-          rows={Math.min(4, Math.max(1, input.split("\n").length))}
-          placeholder="Escribe tu idea o pregunta… (Enter para enviar, Shift+Enter salto de línea)"
-          className="min-h-[46px] flex-1 resize-none rounded-xl border border-slate-300 bg-marfil/40 px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-500 focus:border-ambar focus:outline-none"
-        />
-        <button onClick={() => send()} disabled={sending || !input.trim()} className="shrink-0 rounded-xl bg-ambar p-3 text-carbon transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-40" title="Enviar">
-          <Send size={18} />
-        </button>
+        {/* Input */}
+        <div className="no-print flex items-end gap-2 px-4 py-3 md:px-5">
+          <textarea
+            ref={inputRef}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={onKeyDown}
+            rows={Math.min(4, Math.max(1, input.split("\n").length))}
+            placeholder="Escribe tu idea o pregunta… (Enter para enviar, Shift+Enter salto de línea)"
+            className="min-h-[46px] flex-1 resize-none rounded-xl border border-slate-300 bg-marfil/40 px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-500 focus:border-ambar focus:outline-none"
+          />
+          <button onClick={() => send()} disabled={sending || !input.trim()} className="shrink-0 rounded-xl bg-ambar p-3 text-carbon transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-40" title="Enviar">
+            <Send size={18} />
+          </button>
+        </div>
       </div>
     </section>
   );
