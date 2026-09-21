@@ -33,7 +33,7 @@ import { runCompetitors, getCompetitorConfig, ownCompetitorStats } from "./lib/c
 import { fetchTags } from "./lib/tags.js";
 import { predictPost } from "./lib/predict.js";
 import { getPlan, addPlanItem, updatePlanItem, deletePlanItem, importIdeas } from "./lib/planner.js";
-import { getChatMessages, clearChat, sendChatMessage, extractPlanItem, completePlanFields, listConversations, createConversation, renameConversation, deleteConversation, selectConversation, findAssistantMessage } from "./lib/chat.js";
+import { getChatMessages, clearChat, sendChatMessage, extractPlanItem, completePlanFields, listConversations, createConversation, renameConversation, deleteConversation, selectConversation, findAssistantMessage, structuredToPlanItem, updateAssistantStructured } from "./lib/chat.js";
 import { buildLoginUrl, exchangeCodeForToken, exchangeForLongLivedToken } from "./lib/meta-oauth.js";
 import { createState, consumeState } from "./lib/oauth-handoff.js";
 import { getBranding, setBranding } from "./lib/branding.js";
@@ -742,6 +742,12 @@ app.patch("/api/chat/conversations/:id", requireIgAuth, (req, res) => {
   res.json({ ok: true, conversation: c, ...listConversations(req.ig.igUserId) });
 });
 app.delete("/api/chat/conversations/:id", requireIgAuth, (req, res) => res.json({ ok: true, ...deleteConversation(req.ig.igUserId, req.params.id) }));
+// Edición manual de una respuesta estructurada (guion, copy, publicación).
+app.patch("/api/chat/messages/:id", requireIgAuth, (req, res) => {
+  const m = updateAssistantStructured(req.ig.igUserId, req.params.id, req.body?.structured || {});
+  if (!m) return sendError(res, { details: { status: 404, type: "chat", message: "Mensaje no encontrado.", hint: "" } });
+  res.json({ ok: true, message: m });
+});
 
 // Contexto completo de la cuenta para el estratega IA (chat y completado de
 // piezas). Usa las caches; no dispara llamadas nuevas a Instagram.
@@ -831,7 +837,7 @@ app.post("/api/chat", requireIgAuth, async (req, res) => {
       details: { status: 500, type: "config_faltante", message: "No hay OPENAI_API_KEY configurada.", hint: "Ponla en server/.env como OPENAI_API_KEY." },
     });
   }
-  const { message, conversationId } = req.body || {};
+  const { message, conversationId, webSearch } = req.body || {};
   const ig = req.ig;
 
   res.setHeader("Content-Type", "text/event-stream");
@@ -849,8 +855,10 @@ app.post("/api/chat", requireIgAuth, async (req, res) => {
     const result = await sendChatMessage(ig.igUserId, message, ctx, {
       apiKey: OPENAI_API_KEY,
       conversationId,
+      webSearch: webSearch !== false,
       onDelta: (delta) => sse({ delta }),
       onStatus: (status) => sse({ status }),
+      onPreview: (preview) => sse({ preview }),
     });
     if (!result.ok) {
       sse({ error: result.error });
@@ -888,7 +896,8 @@ app.post("/api/chat/plan", requireIgAuth, async (req, res) => {
   }
 
   try {
-    const extracted = await extractPlanItem(msg.content, { apiKey: OPENAI_API_KEY });
+    // Las respuestas del copiloto ya vienen separadas: se agendan sin IA.
+    const extracted = msg.structured?.script ? structuredToPlanItem(msg.structured) : await extractPlanItem(msg.content, { apiKey: OPENAI_API_KEY });
     const prediccion = await heuristicPrediction(ig, extracted);
     const item = addPlanItem(ig.igUserId, { ...extracted, estado: "planeado", sourceMessageId: messageId, prediccion });
     console.log(`\n[/api/chat/plan] "${item.titulo}" agendado (${item.fecha || "sin fecha"} ${item.hora || ""}).`);

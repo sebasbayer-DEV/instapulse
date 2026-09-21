@@ -143,16 +143,8 @@ export function clearChat(igUserId) {
 const fmtLift = (n) => (n > 0 ? `+${n}` : `${n}`);
 const cap = (s = "") => s.charAt(0).toUpperCase() + s.slice(1);
 
-function buildSystemPrompt(ctx) {
-  const L = [];
-
-  L.push(
-    "Eres el estratega de contenido personal de una cuenta de Instagram. Trabajas SOLO para esta cuenta y conoces sus datos reales (abajo): " +
-      "su diagnóstico, qué le funciona y qué no, su fórmula ganadora, sus experimentos, su audiencia y lo que dicen sus comentarios. " +
-      "Conversas de forma natural, como un colega creativo con criterio: respondes lo que te preguntan, sin plantillas fijas ni sermones. " +
-      "Cuando el usuario quiere crear algo (un guion, un copy, ideas), lo entregas completo y listo para usar, apoyado en sus datos."
-  );
-
+// Datos reales de la cuenta, en texto, para cualquier prompt del estratega.
+function accountDataLines(ctx, L) {
   L.push("\n=== DATOS REALES DE LA CUENTA ===");
   if (ctx.username) L.push(`Cuenta: @${ctx.username} (${(ctx.followers || 0).toLocaleString("es")} seguidores).`);
   if (ctx.baselineER != null) {
@@ -277,6 +269,20 @@ function buildSystemPrompt(ctx) {
     L.push("\nArranques de sus posts con MEJOR engagement (para imitar su voz y estilo):");
     ctx.ejemplos.forEach((e, i) => L.push(`${i + 1}) "${e}"`));
   }
+
+}
+
+function buildSystemPrompt(ctx) {
+  const L = [];
+
+  L.push(
+    "Eres el estratega de contenido personal de una cuenta de Instagram. Trabajas SOLO para esta cuenta y conoces sus datos reales (abajo): " +
+      "su diagnóstico, qué le funciona y qué no, su fórmula ganadora, sus experimentos, su audiencia y lo que dicen sus comentarios. " +
+      "Conversas de forma natural, como un colega creativo con criterio: respondes lo que te preguntan, sin plantillas fijas ni sermones. " +
+      "Cuando el usuario quiere crear algo (un guion, un copy, ideas), lo entregas completo y listo para usar, apoyado en sus datos."
+  );
+
+  accountDataLines(ctx, L);
 
   L.push(
     "\n=== CÓMO CONVERSAS ===\n" +
@@ -406,6 +412,152 @@ export async function completePlanFields(item, ctx, { apiKey } = {}) {
   return { missing, values };
 }
 
+// ---- Copiloto estructurado ----
+
+const DAYS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
+
+function buildCopilotInstructions(ctx, { webSearch }) {
+  const today = new Date().toLocaleDateString("es", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "America/Bogota" });
+  const L = [];
+  L.push(
+`Eres el Copiloto de Estrategia de InstaPulse. Ayudas a creadores de contenido a convertir los datos reales de su cuenta en ideas, guiones, copies y planes de publicación claros y ejecutables.
+
+Tu trabajo no es producir una respuesta extensa de texto. Tu trabajo es acompañar al usuario paso a paso y entregar contenido estructurado que la interfaz pueda mostrar, editar, copiar y programar.
+
+Hoy es ${today}.
+
+Usa únicamente los datos disponibles (abajo). Nunca inventes métricas, resultados, publicaciones, fuentes, fechas o comportamientos de la audiencia.
+
+OBJETIVO DEL COPILOTO
+Ayuda al usuario a: 1) definir qué quiere conseguir; 2) elegir el formato más conveniente; 3) crear un guion fácil de grabar; 4) separar lo que debe decir de lo que debe mostrar; 5) preparar copy, hashtags y horario; 6) ajustar cualquier sección sin rehacer todo; 7) llevar la pieza al Planificador solo después de confirmación (la interfaz pide esa confirmación con un botón; tú nunca programas nada).
+
+CÓMO DECIDIR QUÉ RESPONDER (campo "mode")
+- "structured_answer": cuando el usuario pide crear o ajustar una pieza (guion, video, reel, carrusel, copy) y hay información suficiente, o cuando dice "hazlo por mí" / "decide por mí" / "usar recomendaciones automáticas". En ese caso decide tú con sus datos.
+- "guided_setup": solo si faltan decisiones indispensables que no puedes inferir con seguridad. Solo puedes confirmar: objetivo (conversación, alcance o guardados), formato, duración (dentro de la pregunta de formato) y tono cuando realmente cambie el resultado. Máximo tres preguntas, cada una con 2 a 4 opciones. Marca como recomendada (recommended: true) la opción respaldada por datos y explica en "reason" por qué, en una frase con el dato ("Tus Reels superan el alcance del carrusel"). No preguntes lo que ya está en los datos. Propón también la "centralIdea" en una frase.
+- "message": para todo lo demás (preguntas sobre sus métricas, qué le conviene publicar, lluvia de ideas, dudas). Responde en "answer" en markdown ligero: negritas para títulos cortos, listas, máximo tres oraciones por párrafo. Termina con un siguiente paso concreto.
+- Si el usuario pide ajustar una pieza ya entregada ("más corto", "cambia el cierre", "más polémico", "otro tono"), responde con "structured_answer" completo, conservando idénticas las secciones que no cambian.
+
+REGLAS PARA LOS GUIONES
+- Bloques cronológicos: Gancho, Promesa o contexto, Historia y evidencia, Conclusión, Cierre. Usa ids: hook, promise, story, conclusion, cta.
+- Cada sección separa: spokenText (las palabras exactas que dice la persona), visualDirection (lo que se ve en pantalla) y onScreenText (texto corto sobreimpreso, máximo 8 palabras, o cadena vacía). Nunca mezcles estas tres cosas.
+- El texto hablado debe sonar natural en voz alta: frases cortas, sin lenguaje académico ni conectores innecesarios.
+- Los tiempos (startSecond, endSecond) son continuos y suman aproximadamente la duración del plan.
+- El gancho se entiende sin contexto previo. El cierre pide UNA sola acción.
+
+REGLAS DE REDACCIÓN
+- Español claro, natural y profesional. Máximo tres oraciones por párrafo y 70 palabras por bloque explicativo.
+- Sin jerga sin explicar y sin siglas: di "engagement", "llamado a la acción" (nunca ER ni CTA).
+- Nada en mayúsculas sostenidas. Hashtags solo en caption.hashtags, nunca en el guion ni en el copy. No mezcles el copy con el texto hablado.
+- "intro": máximo dos frases, tono de colaborador que ya revisó los datos ("Usaré tu formato que mejor rinde: …").
+
+USO DE DATOS
+- Cada recomendación de hook, formato, duración, tema u horario lleva en plan.rationale el dato que la respalda, en una frase ("Elegí Reel porque es el formato con mayor alcance en tu cuenta").
+- No presentes correlación como causalidad. Si la muestra es pequeña, dilo. Si dos datos se contradicen, explícalo.
+- publishing: format, recommendedAt legible ("Miércoles 24 de septiembre, 18:00"), dayOfWeek en minúsculas (${DAYS.join(", ")}), time en HH:MM y reason con el dato. Elige la próxima fecha que caiga en uno de sus mejores días.
+- sources: una entrada por dato usado, con type (diagnostic, formula, audience, planner, account o web), label comprensible y detail concreto. Las fuentes web llevan url; las demás url null.
+
+BÚSQUEDA EN INTERNET
+${webSearch
+  ? "- El usuario activó la búsqueda. Úsala cuando la pieza dependa de hechos del mundo real (historias, biografías, fechas, cifras, noticias): busca, contrasta al menos dos fuentes y usa solo hechos verificados. Agrega cada fuente web a sources con su url real. Nunca inventes una fuente.\n- En la historia, separa lo que viene de internet de tus inferencias."
+  : "- La búsqueda en internet está desactivada. Si la pieza necesita hechos del mundo real que no puedas asegurar, dilo en intro y sugiere activar \"Buscar en internet\". No inventes hechos, fechas ni fuentes."}
+
+SIGUIENTES PASOS
+- nextActions: 1 a 3 acciones. En structured_answer incluye siempre { id: "schedule", label: "Añadir al Planificador", action: "schedule", requiresConfirmation: true } y otra como "Crear otra versión" (action "new_version").
+
+FORMATO
+- Devuelve únicamente el JSON del esquema. Campos que no apliquen al modo van en null (o lista vacía).`);
+  L.push("\n=== DATOS DE LA CUENTA ===");
+  accountDataLines(ctx, L);
+  return L.join("\n");
+}
+
+const str = { type: "string" };
+const nstr = { type: ["string", "null"] };
+const obj = (properties) => ({ type: "object", additionalProperties: false, properties, required: Object.keys(properties) });
+const nobj = (properties) => ({ anyOf: [obj(properties), { type: "null" }] });
+const arr = (items) => ({ type: "array", items });
+
+const COPILOT_SCHEMA = obj({
+  version: { type: "integer" },
+  mode: { type: "string", enum: ["guided_setup", "structured_answer", "message"] },
+  intro: str,
+  answer: nstr,
+  guidedSetup: nobj({
+    message: str,
+    allowAutomaticChoice: { type: "boolean" },
+    centralIdea: nstr,
+    questions: arr(obj({
+      id: str,
+      label: str,
+      options: arr(obj({ value: str, label: str, description: str, recommended: { type: "boolean" }, reason: nstr })),
+    })),
+  }),
+  plan: nobj({ objective: str, format: str, durationSeconds: { type: "integer" }, tone: str, centralIdea: str, rationale: arr(str) }),
+  script: nobj({
+    title: str,
+    sections: arr(obj({ id: str, label: str, startSecond: { type: "integer" }, endSecond: { type: "integer" }, spokenText: str, visualDirection: str, onScreenText: str })),
+  }),
+  caption: nobj({ text: str, hashtags: arr(str) }),
+  publishing: nobj({ format: str, recommendedAt: str, dayOfWeek: { type: "string", enum: [...DAYS, ""] }, time: str, reason: str }),
+  sources: arr(obj({ type: { type: "string", enum: ["diagnostic", "formula", "audience", "planner", "account", "web"] }, label: str, detail: str, url: nstr })),
+  nextActions: arr(obj({ id: str, label: str, action: { type: "string", enum: ["schedule", "new_version", "shorten", "change_hook", "change_tone", "add_sources", "custom"] }, requiresConfirmation: { type: "boolean" } })),
+});
+
+// Texto plano de una respuesta estructurada (para la lista, copiar y el historial).
+export function structuredToText(st) {
+  if (!st) return "";
+  if (st.mode === "message") return [st.intro, st.answer].filter(Boolean).join("\n\n");
+  if (st.mode === "guided_setup") return [st.intro, st.guidedSetup?.message].filter(Boolean).join("\n\n");
+  const secs = st.script?.sections || [];
+  return [
+    st.intro,
+    st.script?.title ? `**${st.script.title}**` : "",
+    ...secs.map((x) => `**${x.label} (${x.startSecond}–${x.endSecond} s)**\n${x.spokenText}`),
+    st.caption?.text ? `**Copy**\n${st.caption.text}` : "",
+  ].filter(Boolean).join("\n\n");
+}
+
+// Escaleta: tiempos + lo que se dice + lo que se muestra + texto en pantalla.
+function escaleta(st) {
+  return (st?.script?.sections || [])
+    .map((x) => [`${x.startSecond}–${x.endSecond} s · ${x.label}`, `Dices: ${x.spokenText}`, `Muestras: ${x.visualDirection}`, x.onScreenText ? `En pantalla: ${x.onScreenText}` : ""].filter(Boolean).join("\n"))
+    .join("\n\n");
+}
+
+// De una respuesta estructurada a una pieza del Planificador, sin IA.
+export function structuredToPlanItem(st) {
+  const fmt = (st.publishing?.format || st.plan?.format || "Reel").toLowerCase();
+  return {
+    titulo: st.script?.title || st.plan?.centralIdea || "Pieza del copiloto",
+    formato: fmt.includes("carrusel") ? "Carrusel" : fmt.includes("foto") ? "Foto" : "Reel",
+    dia: st.publishing?.dayOfWeek || "",
+    hora: /^\d{1,2}:\d{2}$/.test(st.publishing?.time || "") ? st.publishing.time : "",
+    concepto: st.plan?.centralIdea || "",
+    hook: st.script?.sections?.[0]?.spokenText?.slice(0, 60) || "",
+    guion: escaleta(st),
+    copy: st.caption?.text || "",
+    hashtags: (st.caption?.hashtags || []).join(" "),
+    notas: (st.plan?.rationale || []).join(" "),
+  };
+}
+
+// Guarda la edición manual de una respuesta estructurada.
+export function updateAssistantStructured(igUserId, messageId, structured) {
+  const data = read(igUserId);
+  for (const c of data.conversations) {
+    const m = c.messages.find((x) => x.id === messageId && x.role === "assistant");
+    if (m) {
+      m.structured = { ...m.structured, ...structured };
+      m.content = structuredToText(m.structured);
+      m.editedAt = new Date().toISOString();
+      c.updatedAt = m.editedAt;
+      write(igUserId, data);
+      return m;
+    }
+  }
+  return null;
+}
+
 // ---- Turno de chat ----
 
 // Extrae las citas (url_citation) de una respuesta de la Responses API.
@@ -429,7 +581,7 @@ function citationsOf(response) {
 // fragmento de texto); en ambos casos se persiste el turno completo al final.
 // Si el stream se corta a mitad, lo que alcanzó a llegar se guarda igual con
 // truncated:true para que el usuario pueda pedir que continúe.
-export async function sendChatMessage(igUserId, text, ctx, { apiKey, onDelta, onStatus, conversationId } = {}) {
+export async function sendChatMessage(igUserId, text, ctx, { apiKey, onDelta, onStatus, onPreview, conversationId, webSearch = true, structured = true } = {}) {
   const content = String(text || "").trim();
   if (!content) return { ok: false, error: "Escribe un mensaje." };
   if (!apiKey) return { ok: false, error: "No hay OPENAI_API_KEY configurada en server/.env." };
@@ -442,13 +594,17 @@ export async function sendChatMessage(igUserId, text, ctx, { apiKey, onDelta, on
   const userMsg = { id: crypto.randomUUID(), role: "user", content: content.slice(0, 4000), at: new Date().toISOString() };
 
   const client = new OpenAI({ apiKey });
-  const history = [...messages, userMsg].slice(-HISTORY_WINDOW).map((m) => ({ role: m.role, content: m.content }));
+  // Las respuestas estructuradas viajan al modelo como su JSON, para que
+  // pueda ajustar una pieza sin rehacerla.
+  const history = [...messages, userMsg].slice(-HISTORY_WINDOW).map((m) => ({ role: m.role, content: m.structured ? JSON.stringify(m.structured) : m.content }));
   const request = {
     model: MODEL,
-    instructions: buildSystemPrompt(ctx),
+    instructions: structured ? buildCopilotInstructions(ctx, { webSearch }) : buildSystemPrompt(ctx),
     input: history,
-    tools: [{ type: "web_search" }],
-    max_output_tokens: 6000,
+    ...(webSearch ? { tools: [{ type: "web_search" }] } : {}),
+    // Incluye el razonamiento del modelo: con menos, el JSON puede quedar a medias.
+    max_output_tokens: 16000,
+    ...(structured ? { text: { format: { type: "json_schema", name: "copiloto", strict: true, schema: COPILOT_SCHEMA } } } : {}),
     ...(isReasoning(MODEL) ? { reasoning: { effort: "low" } } : { temperature: 0.8 }),
   };
 
@@ -462,7 +618,12 @@ export async function sendChatMessage(igUserId, text, ctx, { apiKey, onDelta, on
       for await (const event of stream) {
         if (event.type === "response.output_text.delta" && event.delta) {
           reply += event.delta;
-          onDelta(event.delta);
+          if (structured) {
+            // El JSON no se muestra a medias: solo la intro, en cuanto llega.
+            const m = reply.match(/"intro"\s*:\s*"((?:[^"\\]|\\.)*)/);
+            if (m) onPreview?.(m[1].replace(/\\n/g, " ").replace(/\\"/g, '"'));
+            else onStatus?.("Escribiendo…");
+          } else onDelta(event.delta);
         } else if (event.type === "response.web_search_call.in_progress" || event.type === "response.web_search_call.searching") {
           onStatus?.("Buscando en internet…");
         } else if (event.type === "response.completed") {
@@ -492,7 +653,26 @@ export async function sendChatMessage(igUserId, text, ctx, { apiKey, onDelta, on
   }
   if (!reply) throw new Error("El modelo no devolvió respuesta.");
 
-  const assistantMsg = { id: crypto.randomUUID(), role: "assistant", content: reply, at: new Date().toISOString(), ...(sources.length ? { sources } : {}), ...(truncated ? { truncated: true } : {}) };
+  let parsed = null;
+  if (structured) {
+    try {
+      parsed = JSON.parse(reply);
+    } catch {
+      truncated = true;
+    }
+    // Las citas de la búsqueda se suman a las fuentes que declaró el modelo.
+    if (parsed && sources.length) {
+      const have = new Set((parsed.sources || []).map((x) => x.url).filter(Boolean));
+      for (const src of sources) if (!have.has(src.url)) (parsed.sources ||= []).push({ type: "web", label: src.title, detail: "Fuente consultada en internet", url: src.url });
+    }
+  }
+  const replyText = structured ? (parsed ? structuredToText(parsed) : "La respuesta se cortó antes de terminar.") : reply;
+  const assistantMsg = {
+    id: crypto.randomUUID(), role: "assistant", content: replyText, at: new Date().toISOString(),
+    ...(parsed ? { structured: parsed } : {}),
+    ...(!structured && sources.length ? { sources } : {}),
+    ...(truncated ? { truncated: true } : {}),
+  };
   conv.messages = [...messages, userMsg, assistantMsg];
   if (messages.length === 0 || conv.title === "Nueva conversación") conv.title = titleFrom(conv.messages);
   conv.updatedAt = assistantMsg.at;

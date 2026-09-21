@@ -169,17 +169,24 @@ export async function renameConversation(id, title) {
   const res = await apiFetch(`/api/chat/conversations/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title }) });
   return res.json().catch(() => ({}));
 }
+// Guarda la edición manual de una respuesta del copiloto.
+export async function updateChatMessage(id, structured) {
+  const res = await apiFetch(`/api/chat/messages/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ structured }) });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || !body.ok) throw new Error(body?.error?.message || "No se pudo guardar.");
+  return body.message;
+}
 export async function deleteConversation(id) {
   const res = await apiFetch(`/api/chat/conversations/${id}`, { method: "DELETE" });
   return res.json().catch(() => ({}));
 }
 // Manda un turno y recibe la respuesta en streaming (SSE). onDelta se invoca
 // con cada fragmento de texto; devuelve {reply, messages} al terminar.
-export async function sendChat(message, onDelta, { conversationId, onStatus } = {}) {
+export async function sendChat(message, onDelta, { conversationId, onStatus, onPreview, webSearch = true } = {}) {
   const res = await apiFetch("/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message, conversationId }),
+    body: JSON.stringify({ message, conversationId, webSearch }),
   });
 
   // Errores previos al stream (config faltante, etc.) llegan como JSON normal.
@@ -213,6 +220,7 @@ export async function sendChat(message, onDelta, { conversationId, onStatus } = 
       }
       if (data.error) throw new Error(data.error);
       if (data.status && onStatus) onStatus(data.status);
+      if (data.preview && onPreview) onPreview(data.preview);
       if (data.delta && onDelta) onDelta(data.delta);
       if (data.done) final = data;
     }

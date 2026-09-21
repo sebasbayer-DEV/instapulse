@@ -11,7 +11,7 @@ import LoadingState from "./components/Layout/LoadingState.jsx";
 import PostsPage from "./components/Posts/PostsPage.jsx";
 import HomePage from "./components/Home/HomePage.jsx";
 import Toast from "./components/Layout/Toast.jsx";
-import { greeting } from "./lib/derived.js";
+import { greeting, bestSlots } from "./lib/derived.js";
 import { formatLastRun } from "./lib/aiSchedule.js";
 import AiRunModal from "./components/AI/AiRunModal.jsx";
 import AiDiagnosis from "./components/AI/AiDiagnosis.jsx";
@@ -323,7 +323,7 @@ export default function App() {
   const PAGES = {
     formula: { title: "Fórmula y formatos", subtitle: "Lo que mejor te rinde y cómo repetirlo.", segments: OVERVIEW_SEGMENTS, activeSegment: "formula", onSegment: goTo },
     audiencia: { title: "Audiencia", subtitle: "Quién te sigue y cómo crear contenido para ellos.", segments: OVERVIEW_SEGMENTS, activeSegment: "audiencia", onSegment: goTo },
-    estrategia: { title: "Estrategia", subtitle: "Tu estratega de contenido con IA, con todos tus datos a la mano." },
+    estrategia: { title: "Estrategia", subtitle: "Tu copiloto de contenido, con todos tus datos a la mano." },
     diagnostico: {
       title: greeting(profile?.username),
       subtitle: "Esto es lo más importante de tu cuenta hoy.",
@@ -550,6 +550,7 @@ export default function App() {
                     focoMes: categorization?.diagnostico?.proximoMes?.enfoque,
                     mejorTema: [...(categorization?.categorias || [])].sort((x, y) => y.lift - x.lift)[0]?.nombre,
                     mejorHook: [...(categorization?.hooks || [])].sort((x, y) => y.lift - x.lift)[0]?.nombre,
+                    mejorHorario: (() => { const b = bestSlots(a.contentIntelligence?.timing, 1)[0]; return b ? `${b.day} ${b.hours.split(" – ")[0]}` : null; })(),
                     pregunta: a.sentiment?.preguntasFrecuentes?.[0]?.pregunta,
                   }}
                 />
