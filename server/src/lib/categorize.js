@@ -1,9 +1,12 @@
 // ============================================================
-//  Categorizacion de contenido con OpenAI (Fase 3.7).
-//  Una sola llamada al modelo agrupa TODAS las transcripciones+captions
-//  en categorias/tematicas nombradas y detecta el tipo de hook de cada
-//  post. El backend luego calcula el engagement (ER, lift) por categoria
-//  y por hook -> la parte semantica la hace el modelo, la matematica el codigo.
+//  Analisis profundo de la cuenta con OpenAI (Fase 3.7, v2).
+//  Una sola llamada al modelo lee TODAS las transcripciones+captions con
+//  sus metricas y devuelve:
+//   - categorias/tematicas y tipo de hook de cada post (clasificacion),
+//   - un diagnostico estrategico: fortalezas, debilidades, patrones
+//     ganadores con evidencia, oportunidades y un plan priorizado.
+//  El backend calcula el engagement (ER, lift, alcance) por categoria y por
+//  hook -> la parte semantica la hace el modelo, la matematica el codigo.
 //  Resultado cacheado en disco (una sola llamada por conjunto de posts).
 // ============================================================
 
@@ -12,9 +15,14 @@ import crypto from "crypto";
 import OpenAI from "openai";
 import { accountCacheFile } from "./accountStore.js";
 
-// Modelo de OpenAI. gpt-4o da buena calidad de agrupacion; puedes cambiarlo
-// por "gpt-4o-mini" (mas barato) si prefieres.
-const MODEL = "gpt-4o";
+// Modelo de razonamiento: el diagnostico necesita cruzar 50 posts con sus
+// metricas, algo que gpt-4o hacia de forma superficial. Se puede cambiar
+// con AI_ANALYSIS_MODEL (ej. "gpt-5-mini" si se quiere abaratar).
+const MODEL = process.env.AI_ANALYSIS_MODEL || "gpt-5";
+const REASONING_EFFORT = process.env.AI_ANALYSIS_EFFORT || "medium";
+
+// Sube cuando cambie el prompt o el esquema: invalida las caches viejas.
+const SCHEMA_VERSION = 2;
 
 const num = (x) => (typeof x === "number" && !isNaN(x) ? x : 0);
 const mean = (arr) => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0);
@@ -35,17 +43,24 @@ function prepare(posts) {
     .filter((p) => p.insights && typeof p.insights.reach === "number" && !p.insightsError && (p.caption || p.transcript))
     .map((p) => ({
       id: p.id,
-      tipo: p.mediaProductType,
-      er: Number((computeER(p.insights, p.likeCount, p.commentsCount) || 0).toFixed(1)),
-      caption: (p.caption || "").slice(0, 500),
+      tipo: p.mediaProductType === "REELS" ? "Reel" : p.mediaType === "CAROUSEL_ALBUM" ? "Carrusel" : p.mediaType === "VIDEO" ? "Video" : "Foto",
+      fecha: p.timestamp ? p.timestamp.slice(0, 10) : null,
+      er: Number((computeER(p.insights, p.likeCount, p.commentsCount) || 0).toFixed(2)),
+      alcance: num(p.insights.reach),
+      vistas: num(p.insights.views),
+      likes: p.insights.likes != null ? num(p.insights.likes) : num(p.likeCount),
+      comentarios: p.insights.comments != null ? num(p.insights.comments) : num(p.commentsCount),
+      guardados: num(p.insights.saved),
+      compartidos: num(p.insights.shares),
+      caption: (p.caption || "").slice(0, 800),
       // La transcripcion es lo mas valioso: le damos mas espacio.
-      transcripcion: (p.transcript || "").slice(0, 1200),
+      transcripcion: (p.transcript || "").slice(0, 3000),
     }));
 }
 
 // Hash del contenido: si los posts no cambian, se reutiliza la cache.
 function hashOf(prepared) {
-  const basis = prepared.map((p) => `${p.id}:${p.caption.length}:${p.transcripcion.length}`).join("|");
+  const basis = `v${SCHEMA_VERSION}|` + prepared.map((p) => `${p.id}:${p.caption.length}:${p.transcripcion.length}`).join("|");
   return crypto.createHash("sha256").update(basis).digest("hex").slice(0, 16);
 }
 
@@ -59,36 +74,38 @@ export function getCachedCategorization(igUserId) {
 
 // Esquema de salida estructurada que exigimos al modelo (OpenAI strict mode:
 // todos los campos required y additionalProperties:false en cada objeto).
+const str = { type: "string" };
+const obj = (properties) => ({ type: "object", additionalProperties: false, properties, required: Object.keys(properties) });
+const arr = (items) => ({ type: "array", items });
+
+const HALLAZGO = obj({ titulo: str, detalle: str, postIds: arr(str) });
+
+const DIAGNOSTICO = obj({
+  veredicto: str,
+  resumen: str,
+  tonoYVoz: str,
+  audiencia: str,
+  fortalezas: arr(HALLAZGO),
+  debilidades: arr(HALLAZGO),
+  patronesGanadores: arr(HALLAZGO),
+  oportunidades: arr(obj({ titulo: str, detalle: str })),
+  recomendaciones: arr(
+    obj({
+      prioridad: { type: "string", enum: ["alta", "media", "baja"] },
+      accion: str,
+      porQue: str,
+      impactoEsperado: str,
+    })
+  ),
+  proximoMes: obj({ enfoque: str, metas: arr(str) }),
+});
+
 const SCHEMA = {
   type: "object",
   additionalProperties: false,
   properties: {
-    categorias: {
-      type: "array",
-      items: {
-        type: "object",
-        additionalProperties: false,
-        properties: {
-          id: { type: "string" },
-          nombre: { type: "string" },
-          descripcion: { type: "string" },
-        },
-        required: ["id", "nombre", "descripcion"],
-      },
-    },
-    hooks: {
-      type: "array",
-      items: {
-        type: "object",
-        additionalProperties: false,
-        properties: {
-          id: { type: "string" },
-          nombre: { type: "string" },
-          descripcion: { type: "string" },
-        },
-        required: ["id", "nombre", "descripcion"],
-      },
-    },
+    categorias: arr(obj({ id: str, nombre: str, descripcion: str, porQueFunciona: str, recomendacion: str })),
+    hooks: arr(obj({ id: str, nombre: str, descripcion: str, ejemplo: str, recomendacion: str })),
     posts: {
       type: "array",
       items: {
@@ -102,55 +119,69 @@ const SCHEMA = {
         required: ["id", "categoriaId", "hookId"],
       },
     },
+    diagnostico: DIAGNOSTICO,
   },
-  required: ["categorias", "hooks", "posts"],
+  required: ["categorias", "hooks", "posts", "diagnostico"],
 };
 
 /**
- * Llama a OpenAI para categorizar. Devuelve el JSON crudo del modelo
- * ({ categorias, hooks, posts }).
+ * Llama a OpenAI: clasifica y diagnostica. Devuelve el JSON crudo del modelo
+ * ({ categorias, hooks, posts, diagnostico }).
  */
-async function callModel(prepared, apiKey) {
+async function callModel(prepared, apiKey, context = {}) {
   const client = new OpenAI({ apiKey });
 
-  const system =
-    "Eres un estratega de contenido de Instagram. Analizas los posts de UNA cuenta " +
-    "(captions + transcripcion del audio de los Reels) y los organizas en TEMATICAS y " +
-    "PATRONES DE HOOK reales y utiles para el creador. Respondes solo con el JSON pedido, en espanol.";
+  const instructions = [
+    "Eres un estratega senior de contenido de Instagram que audita UNA cuenta para su creador.",
+    "Lees cada post (caption + transcripcion del audio de los Reels) junto con sus metricas reales",
+    "y entregas un analisis PROFUNDO, especifico y accionable. Nada de consejos genericos del tipo",
+    "'publica con constancia' o 'usa hashtags': cada afirmacion debe salir de ESTOS datos y citar",
+    "los posts que la respaldan (por id). Compara siempre contra el promedio de la cuenta.",
+    "Escribes en espanol neutro, directo, como un consultor que le habla al creador de tu a tu.",
+    "Respondes solo con el JSON pedido.",
+  ].join(" ");
 
-  const prompt = [
-    "Aqui estan los posts de la cuenta. Cada uno trae su tipo, engagement rate (er, %), caption y la transcripcion del audio del video.",
+  const input = [
+    "CONTEXTO DE LA CUENTA (calculado por el sistema, confiable):",
+    JSON.stringify(context),
+    "",
+    "Cada post trae: tipo, fecha, er (engagement rate %), alcance, vistas, likes, comentarios, guardados, compartidos, caption y transcripcion.",
+    "Los guardados y compartidos pesan mas que los likes: indican valor y distribucion.",
     "",
     "TAREAS:",
-    "1) Define entre 5 y 8 CATEGORIAS/TEMATICAS que capturen de que trata el contenido (adaptadas a este nicho concreto; nombres cortos y claros, ej. 'Politica y elecciones', 'Futbol/Mundial', 'Viajes', 'Tecnologia/IA', 'Vida personal'). Da a cada una un id corto (slug).",
-    "2) Define entre 4 y 6 TIPOS DE HOOK segun como ARRANCAN los videos en los primeros segundos de la transcripcion (ej. 'Pregunta directa', 'Afirmacion polemica', 'Dato sorprendente', 'Historia personal', 'Negacion/intriga (nadie/nunca...)', 'Llamado a la accion'). Da a cada uno un id corto.",
-    "3) Asigna a CADA post EXACTAMENTE una categoria y un hook (por su id). Usa el id del post tal cual.",
-    "",
-    "No calcules metricas; solo clasifica. Se fiel al contenido real.",
+    "1) CATEGORIAS: define entre 5 y 8 tematicas reales de este nicho (nombres cortos, id slug). Para cada una: descripcion, porQueFunciona (o por que no, con numeros comparados al promedio) y una recomendacion concreta.",
+    "2) HOOKS: define entre 4 y 6 tipos de hook segun como ARRANCAN los videos (primeros segundos de la transcripcion). Para cada uno: descripcion, ejemplo (una frase de arranque REAL citada de un post) y recomendacion.",
+    "3) Asigna a CADA post exactamente una categoria y un hook por su id. Usa el id del post tal cual.",
+    "4) DIAGNOSTICO:",
+    "   - veredicto: una frase contundente sobre el momento de la cuenta.",
+    "   - resumen: 4-6 frases con el panorama (que funciona, que no, por que, hacia donde ir).",
+    "   - tonoYVoz: como habla el creador y como eso afecta el rendimiento.",
+    "   - audiencia: que tipo de contenido le responde la audiencia (guardados, compartidos, comentarios) y que revela eso.",
+    "   - fortalezas (3-4), debilidades (3-4) y patronesGanadores (3-5): titulo corto, detalle con cifras y postIds de evidencia.",
+    "   - oportunidades (3-4): temas, formatos o angulos que la cuenta no esta explotando y deberia.",
+    "   - recomendaciones (5-7) ordenadas por impacto, con prioridad, accion concreta, porQue (con datos) e impactoEsperado.",
+    "   - proximoMes: enfoque del mes y 3 metas medibles.",
     "",
     "POSTS (JSON):",
     JSON.stringify(prepared),
   ].join("\n");
 
-  const res = await client.chat.completions.create({
+  const res = await client.responses.create({
     model: MODEL,
-    messages: [
-      { role: "system", content: system },
-      { role: "user", content: prompt },
-    ],
-    response_format: {
-      type: "json_schema",
-      json_schema: { name: "categorizacion", strict: true, schema: SCHEMA },
-    },
+    ...(MODEL.startsWith("gpt-5") || MODEL.startsWith("o") ? { reasoning: { effort: REASONING_EFFORT } } : {}),
+    instructions,
+    input,
+    text: { format: { type: "json_schema", name: "analisis_profundo", strict: true, schema: SCHEMA } },
   });
 
-  const content = res.choices?.[0]?.message?.content;
+  const content = res.output_text;
   if (!content) throw new Error("El modelo no devolvio contenido.");
   return JSON.parse(content);
 }
 
 // Agrega el engagement por categoria y por hook (parte deterministica).
 function aggregate(prepared, model) {
+  const byId = Object.fromEntries(prepared.map((p) => [p.id, p]));
   const erById = Object.fromEntries(prepared.map((p) => [p.id, p.er]));
   const baselineER = mean(prepared.map((p) => p.er));
 
@@ -174,6 +205,7 @@ function aggregate(prepared, model) {
   }
 
   const lift = (v) => (baselineER > 0 ? Math.round((v / baselineER - 1) * 100) : 0);
+  const avgOf = (ids, key) => Math.round(mean(ids.map((id) => num(byId[id]?.[key]))));
 
   const categorias = [...catAgg.entries()]
     .map(([id, v]) => {
@@ -183,9 +215,14 @@ function aggregate(prepared, model) {
         id,
         nombre: meta.nombre,
         descripcion: meta.descripcion,
+        porQueFunciona: meta.porQueFunciona || "",
+        recomendacion: meta.recomendacion || "",
         count: v.er.length,
         avgER: Number(avgER.toFixed(2)),
         lift: lift(avgER),
+        avgReach: avgOf(v.ids, "alcance"),
+        avgSaves: avgOf(v.ids, "guardados"),
+        avgShares: avgOf(v.ids, "compartidos"),
         postIds: v.ids,
       };
     })
@@ -199,6 +236,8 @@ function aggregate(prepared, model) {
         id,
         nombre: meta.nombre,
         descripcion: meta.descripcion,
+        ejemplo: meta.ejemplo || "",
+        recomendacion: meta.recomendacion || "",
         count: v.er.length,
         avgER: Number(avgER.toFixed(2)),
         lift: lift(avgER),
@@ -207,13 +246,32 @@ function aggregate(prepared, model) {
     })
     .sort((a, b) => b.avgER - a.avgER);
 
-  return { baselineER: Number(baselineER.toFixed(2)), categorias, hooks, analyzedPosts: prepared.length, model: MODEL };
+  // Solo se conservan los postIds de evidencia que existen de verdad.
+  const validIds = (ids) => (ids || []).filter((id) => byId[id]);
+  const cleanFindings = (list) => (list || []).map((f) => ({ ...f, postIds: validIds(f.postIds) }));
+  const d = model.diagnostico || {};
+  const diagnostico = {
+    ...d,
+    fortalezas: cleanFindings(d.fortalezas),
+    debilidades: cleanFindings(d.debilidades),
+    patronesGanadores: cleanFindings(d.patronesGanadores),
+  };
+
+  return {
+    baselineER: Number(baselineER.toFixed(2)),
+    categorias,
+    hooks,
+    diagnostico,
+    analyzedPosts: prepared.length,
+    transcribedPosts: prepared.filter((p) => p.transcripcion).length,
+    model: MODEL,
+  };
 }
 
 /**
  * Punto de entrada: categoriza (con cache) y devuelve el analisis agregado.
  */
-export async function categorizeContent(igUserId, posts, { apiKey, force = false } = {}) {
+export async function categorizeContent(igUserId, posts, { apiKey, force = false, context = {} } = {}) {
   const prepared = prepare(posts);
   if (prepared.length < 4) {
     return { ok: false, error: "Muy pocos posts con texto para categorizar." };
@@ -229,10 +287,10 @@ export async function categorizeContent(igUserId, posts, { apiKey, force = false
     return { ok: false, error: "Falta OPENAI_API_KEY en el .env." };
   }
 
-  const modelOut = await callModel(prepared, apiKey);
+  const modelOut = await callModel(prepared, apiKey, context);
   const result = aggregate(prepared, modelOut);
 
-  const payload = { ok: true, hash, generatedAt: new Date().toISOString(), ...result };
+  const payload = { ok: true, version: SCHEMA_VERSION, hash, generatedAt: new Date().toISOString(), ...result };
   fs.writeFileSync(accountCacheFile(igUserId, "categorization.json"), JSON.stringify(payload, null, 2));
   return { ...payload, cached: false };
 }

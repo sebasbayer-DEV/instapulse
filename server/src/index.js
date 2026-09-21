@@ -19,7 +19,7 @@ import { graphGet } from "./lib/graph.js";
 import { withCache } from "./lib/cache.js";
 import { fetchAccountInsights, fetchMediaInsights } from "./lib/insights.js";
 import { analyze } from "../analysis/index.js";
-import { transcribeMediaBatch, transcribeMedia, getCachedTranscript, deepgramTranscribe } from "./lib/transcribe.js";
+import { transcribeMediaBatch, transcribeMedia, getCachedTranscript, deepgramTranscribe, getTranscribeMeta, saveTranscribeMeta } from "./lib/transcribe.js";
 import { categorizeContent, getCachedCategorization } from "./lib/categorize.js";
 import { generatePostInsight } from "./lib/post-insight.js";
 import { getNotes, addNote, deleteNote } from "./lib/post-notes.js";
@@ -372,6 +372,19 @@ app.get("/api/report", requireIgAuth, async (req, res) => {
     analysis.demographics = demographics;
     if (analysis.mentions) analysis.mentions.tagged = tagged;
     analysis.sentiment = getCachedSentiment(ig.igUserId); // solo si ya se corrio /api/sentiment
+
+    // Cuando se corrieron por ultima vez la transcripcion y el analisis con
+    // IA (para el letrero del home y el aviso del analisis mensual).
+    const categorization = analysis.contentIntelligence?.categorization;
+    const transcribeMeta = getTranscribeMeta(ig.igUserId);
+    analysis.aiStatus = {
+      lastTranscribeAt: transcribeMeta?.lastRunAt || null,
+      transcribedReels: media.media.filter((m) => m.transcript).length,
+      totalReels: media.media.filter((m) => m.mediaProductType === "REELS" || m.mediaType === "VIDEO").length,
+      lastAnalysisAt: categorization?.generatedAt || null,
+      analysisModel: categorization?.model || null,
+      analysisVersion: categorization?.version || 1,
+    };
     analysis.competitors = getCompetitorConfig(ig.igUserId); // solo si ya se corrio /api/competitors
 
     res.json({
@@ -420,6 +433,7 @@ app.post("/api/transcribe", requireIgAuth, async (req, res) => {
       errores: list.filter((r) => r.error).map((r) => ({ mediaId: r.mediaId, error: r.error })),
     };
 
+    saveTranscribeMeta(req.ig.igUserId, { lastRunAt: new Date().toISOString(), totalReels: summary.totalReels, transcritos: summary.transcritos });
     console.log(`\n[/api/transcribe] ${summary.transcritos}/${summary.totalReels} reels con transcripcion.`);
     res.json(summary);
   } catch (err) {
@@ -485,8 +499,28 @@ app.post("/api/categorize", requireIgAuth, async (req, res) => {
   const limit = Math.min(parseInt(req.query.limit, 10) || 50, 100);
 
   try {
-    const mediaData = await getMediaData(limit, false, req.ig); // usa transcripciones cacheadas
-    const result = await categorizeContent(req.ig.igUserId, mediaData.media, { apiKey: OPENAI_API_KEY, force });
+    const [account, mediaData] = await Promise.all([
+      getAccountData(false, req.ig),
+      getMediaData(limit, false, req.ig), // usa transcripciones cacheadas
+    ]);
+    // Contexto numerico de la cuenta: el modelo compara cada post contra esto.
+    const analysis = analyze({ account: account.profile, media: mediaData.media });
+    const context = {
+      username: account.profile.username,
+      seguidores: account.profile.followersCount,
+      publicacionesTotales: account.profile.mediaCount,
+      erPromedio: analysis.stats.avgEngagementRate,
+      rangoSanoER: analysis.benchmark?.engagementRange,
+      alcanceMedio: analysis.stats.meanReach,
+      reachRate: analysis.stats.reachRate,
+      porFormato: analysis.stats.byFormat,
+      indiceDeQuemado: analysis.burnIndex,
+      zona: analysis.zone,
+      mejoresHorarios: analysis.contentIntelligence?.timing?.recommendation || null,
+      captions: analysis.deepContent?.captions?.insights || [],
+      hashtags: analysis.deepContent?.hashtags?.recomendacion || "",
+    };
+    const result = await categorizeContent(req.ig.igUserId, mediaData.media, { apiKey: OPENAI_API_KEY, force, context });
     if (!result.ok) {
       return sendError(res, {
         details: { status: 400, type: "categorizacion", message: result.error, hint: "" },

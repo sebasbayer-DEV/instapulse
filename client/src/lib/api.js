@@ -43,8 +43,8 @@ export async function transcribeReels({ limit = 50 } = {}) {
 }
 
 // Dispara la categorizacion con IA (OpenAI). Devuelve categorias + hooks.
-export async function categorizeContent({ limit = 50 } = {}) {
-  const res = await apiFetch(`/api/categorize?limit=${limit}`, { method: "POST" });
+export async function categorizeContent({ limit = 50, force = false } = {}) {
+  const res = await apiFetch(`/api/categorize?limit=${limit}${force ? "&force=1" : ""}`, { method: "POST" });
   const body = await res.json().catch(() => ({}));
   if (!res.ok || (!body.ok && body.error)) {
     const err = new Error(body?.error?.message || "Error al categorizar.");

@@ -1,0 +1,272 @@
+// Modal de las corridas de IA (transcribir, análisis profundo o el paquete
+// mensual). El backend responde en una sola llamada, así que los pasos
+// avanzan por tiempo estimado y el último espera a la respuesta real;
+// `minStep` permite a quien lo abre empujar el avance cuando una etapa real
+// termina (ej. en el mensual, al acabar la transcripción).
+import { useEffect, useRef, useState } from "react";
+import { Mic, Sparkles, CalendarClock, Check, X, AlertTriangle, Loader2, Clock } from "lucide-react";
+import { formatLastRun, monthName } from "../../lib/aiSchedule.js";
+
+const JOBS = {
+  transcribe: {
+    icon: Mic,
+    title: "Transcribiendo tus videos",
+    steps: [
+      { label: "Trayendo tus Reels con enlaces frescos", secs: 5 },
+      { label: "Enviando el audio a Deepgram", secs: 8 },
+      { label: "Transcribiendo (los ya hechos salen de caché)", secs: 60 },
+      { label: "Actualizando tu dashboard", secs: 0 },
+    ],
+  },
+  analysis: {
+    icon: Sparkles,
+    title: "Análisis profundo con IA",
+    steps: [
+      { label: "Leyendo publicaciones, métricas y transcripciones", secs: 6 },
+      { label: "Cruzando lo que dices con tu engagement", secs: 15 },
+      { label: "La IA razona sobre temas, hooks y patrones", secs: 45 },
+      { label: "Armando diagnóstico y plan del mes", secs: 25 },
+      { label: "Actualizando tu dashboard", secs: 0 },
+    ],
+  },
+  monthly: {
+    icon: CalendarClock,
+    title: `Análisis mensual · ${monthName()}`,
+    steps: [
+      { label: "Transcribiendo tus videos nuevos", secs: 60 },
+      { label: "Leyendo publicaciones y métricas", secs: 8 },
+      { label: "La IA razona sobre temas, hooks y patrones", secs: 45 },
+      { label: "Armando diagnóstico y plan del mes", secs: 25 },
+      { label: "Actualizando tu dashboard", secs: 0 },
+    ],
+  },
+};
+
+const TIPS = [
+  "Los guardados y compartidos pesan más que los likes: dicen que tu contenido vale la pena.",
+  "Los primeros 3 segundos del Reel deciden si alguien se queda. La IA revisa cómo arrancas.",
+  "Cada hallazgo del diagnóstico cita los posts que lo respaldan: puedes abrirlos y comprobarlo.",
+  "Transcribir primero hace el análisis mucho más preciso: la IA lee lo que dices, no solo el caption.",
+];
+
+const COUNTDOWN = 10;
+
+function useElapsed(running) {
+  const [secs, setSecs] = useState(0);
+  useEffect(() => {
+    if (!running) return;
+    setSecs(0);
+    const t0 = Date.now();
+    const id = setInterval(() => setSecs(Math.floor((Date.now() - t0) / 1000)), 500);
+    return () => clearInterval(id);
+  }, [running]);
+  return secs;
+}
+
+const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
+function stepFromTime(steps, secs) {
+  let acc = 0;
+  for (let i = 0; i < steps.length - 1; i++) {
+    acc += steps[i].secs;
+    if (secs < acc) return i;
+  }
+  return steps.length - 1;
+}
+
+export default function AiRunModal({ job, lastRunAt, onStart, onSnooze, onClose, onViewResults }) {
+  const { kind, phase, minStep = 0, result, error } = job;
+  const cfg = JOBS[kind] || JOBS.analysis;
+  const Icon = cfg.icon;
+  const running = phase === "running";
+  const elapsed = useElapsed(running);
+  const last = formatLastRun(lastRunAt);
+
+  // Cuenta regresiva del aviso mensual: al llegar a 0 arranca solo.
+  const [left, setLeft] = useState(COUNTDOWN);
+  useEffect(() => {
+    if (phase !== "countdown") return;
+    setLeft(COUNTDOWN);
+    const id = setInterval(() => setLeft((n) => n - 1), 1000);
+    return () => clearInterval(id);
+  }, [phase]);
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (phase === "countdown" && left <= 0 && !autoStarted.current) {
+      autoStarted.current = true;
+      onStart();
+    }
+  }, [phase, left, onStart]);
+
+  const step = phase === "done" ? cfg.steps.length : Math.min(Math.max(stepFromTime(cfg.steps, elapsed), minStep), cfg.steps.length - 1);
+  const pct = phase === "done" ? 100 : Math.min(95, Math.round(((step + 0.5) / cfg.steps.length) * 100));
+  const tip = TIPS[Math.floor(elapsed / 8) % TIPS.length];
+
+  return (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm no-print">
+      <div className="animate-fadein w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
+        {/* Cabecera oscura con el ícono animado */}
+        <div className="relative bg-carbon px-6 pb-6 pt-7 text-white">
+          {phase !== "running" && (
+            <button
+              onClick={phase === "countdown" ? onSnooze : onClose}
+              className="absolute right-3 top-3 rounded-lg p-1.5 text-white/50 hover:bg-white/10 hover:text-white"
+              aria-label="Cerrar"
+            >
+              <X size={18} />
+            </button>
+          )}
+          <div className="relative mx-auto flex h-16 w-16 items-center justify-center">
+            {running && <span className="absolute inset-0 animate-ping rounded-full bg-ambar/30" />}
+            <span
+              className={`relative flex h-16 w-16 items-center justify-center rounded-full ${
+                phase === "done" ? "bg-sana" : phase === "error" ? "bg-quemada" : "bg-ambar"
+              } text-carbon`}
+            >
+              {phase === "done" ? (
+                <Check size={30} className="text-white" />
+              ) : phase === "error" ? (
+                <AlertTriangle size={28} className="text-white" />
+              ) : phase === "countdown" ? (
+                <span className="text-2xl font-extrabold">{Math.max(left, 0)}</span>
+              ) : (
+                <Icon size={28} />
+              )}
+            </span>
+          </div>
+          <h3 className="mt-4 text-center text-lg font-extrabold">
+            {phase === "done" ? "¡Listo!" : phase === "error" ? "Algo falló" : cfg.title}
+          </h3>
+          <p className="mt-1 text-center text-xs text-white/60">
+            {phase === "countdown" && "Es un mes nuevo: toca actualizar tu diagnóstico."}
+            {running && `Tiempo transcurrido ${mmss(elapsed)} · suele tardar 1-3 min`}
+            {phase === "done" && `${cfg.title} terminado`}
+            {phase === "error" && cfg.title}
+          </p>
+        </div>
+
+        <div className="space-y-4 p-6">
+          {phase === "countdown" && (
+            <>
+              <p className="text-sm leading-relaxed text-slate-700">
+                El primer día de cada mes InstaPulse transcribe tus videos nuevos y corre el{" "}
+                <strong>análisis profundo con IA</strong> para darte el diagnóstico y el plan de{" "}
+                {monthName().split(" ")[0].toLowerCase()}. Arranca solo en {Math.max(left, 0)} segundos.
+              </p>
+              <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
+                <div
+                  className="h-full rounded-full bg-ambar transition-[width] duration-1000 ease-linear"
+                  style={{ width: `${(Math.max(left, 0) / COUNTDOWN) * 100}%` }}
+                />
+              </div>
+              <div className="flex gap-2">
+                <button
+                  onClick={onSnooze}
+                  className="flex-1 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Más tarde
+                </button>
+                <button
+                  onClick={onStart}
+                  className="flex-1 rounded-lg bg-accent px-4 py-2.5 text-sm font-bold text-white hover:bg-accent-dark"
+                >
+                  Correr ahora
+                </button>
+              </div>
+            </>
+          )}
+
+          {(running || phase === "done") && (
+            <>
+              <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
+                <div
+                  className="h-full rounded-full bg-ambar transition-[width] duration-700 ease-out"
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+              <ol className="space-y-2.5">
+                {cfg.steps.map((s, i) => {
+                  const state = i < step ? "done" : i === step ? "active" : "todo";
+                  return (
+                    <li key={s.label} className="flex items-center gap-3 text-sm">
+                      <span
+                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+                          state === "done"
+                            ? "bg-sana text-white"
+                            : state === "active"
+                              ? "bg-ambar/20 text-ambar-dark"
+                              : "bg-slate-100 text-slate-400"
+                        }`}
+                      >
+                        {state === "done" ? <Check size={13} /> : state === "active" ? <Loader2 size={13} className="animate-spin" /> : i + 1}
+                      </span>
+                      <span className={state === "todo" ? "text-slate-400" : state === "active" ? "font-semibold text-slate-900" : "text-slate-600"}>
+                        {s.label}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ol>
+            </>
+          )}
+
+          {running && (
+            <p key={tip} className="animate-fadein rounded-lg bg-marfil px-3 py-2.5 text-xs leading-relaxed text-slate-600">
+              💡 {tip}
+            </p>
+          )}
+
+          {phase === "done" && result?.length > 0 && (
+            <ul className="space-y-1 rounded-lg bg-sana/10 px-3 py-2.5 text-xs font-semibold text-slate-700">
+              {result.map((line) => (
+                <li key={line}>✓ {line}</li>
+              ))}
+            </ul>
+          )}
+
+          {phase === "error" && (
+            <p className="rounded-lg bg-quemada/10 px-3 py-2.5 text-sm text-slate-700">{error}</p>
+          )}
+
+          {(phase === "done" || phase === "error") && (
+            <div className="flex gap-2">
+              <button
+                onClick={onClose}
+                className="flex-1 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Cerrar
+              </button>
+              {phase === "done" && kind !== "transcribe" && (
+                <button
+                  onClick={onViewResults}
+                  className="flex-1 rounded-lg bg-accent px-4 py-2.5 text-sm font-bold text-white hover:bg-accent-dark"
+                >
+                  Ver diagnóstico
+                </button>
+              )}
+              {phase === "error" && (
+                <button
+                  onClick={onStart}
+                  className="flex-1 rounded-lg bg-accent px-4 py-2.5 text-sm font-bold text-white hover:bg-accent-dark"
+                >
+                  Reintentar
+                </button>
+              )}
+            </div>
+          )}
+
+          {running && (
+            <button onClick={onClose} className="w-full text-center text-xs font-semibold text-slate-500 hover:text-slate-800">
+              Seguir en segundo plano
+            </button>
+          )}
+
+          <p className="flex items-center justify-center gap-1.5 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
+            <Clock size={11} />
+            {last ? `Última vez: ${last.relative.toLowerCase()} · ${last.absolute}` : "Es la primera vez que se corre"}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}

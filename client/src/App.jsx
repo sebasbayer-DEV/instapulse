@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { FileText, LayoutGrid } from "lucide-react";
 import { fetchReport, transcribeReels, categorizeContent, generateIdeas, analyzeSentiment, completeOAuthLogin } from "./lib/api.js";
 import { MOCK_REPORT } from "./lib/mock.js";
@@ -17,6 +17,10 @@ import PostsPage from "./components/Posts/PostsPage.jsx";
 import Problems from "./components/Problems.jsx";
 import RehabPlan from "./components/RehabPlan.jsx";
 import DeepAnalysis from "./components/DeepAnalysis.jsx";
+import AiActionsBar from "./components/AI/AiActionsBar.jsx";
+import AiRunModal from "./components/AI/AiRunModal.jsx";
+import AiDiagnosis from "./components/AI/AiDiagnosis.jsx";
+import { isMonthlyDue, snoozeMonthly } from "./lib/aiSchedule.js";
 import CategoriesPage from "./components/Categories/CategoriesPage.jsx";
 import HooksPage from "./components/Hooks/HooksPage.jsx";
 import FormulaAndFormatsPage from "./components/Formula/FormulaAndFormatsPage.jsx";
@@ -97,9 +101,12 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [demo, setDemo] = useState(false);
-  const [transcribing, setTranscribing] = useState(false);
   const [transcribeMsg, setTranscribeMsg] = useState(null);
-  const [categorizing, setCategorizing] = useState(false);
+  // Corrida de IA en curso o recien terminada: { kind: transcribe|analysis|monthly,
+  // phase: countdown|running|done|error, minStep, result, error }.
+  const [aiJob, setAiJob] = useState(null);
+  const [aiModalOpen, setAiModalOpen] = useState(false);
+  const monthlyChecked = useRef(false);
   const [ideating, setIdeating] = useState(false);
   const [sentimenting, setSentimenting] = useState(false);
   const [tab, setTab] = useState("diagnostico");
@@ -173,33 +180,57 @@ export default function App() {
     setReport(null);
   };
 
-  const handleTranscribe = async () => {
-    setTranscribing(true);
-    setTranscribeMsg("Transcribiendo tus Reels con Deepgram… esto puede tardar 1-3 min la primera vez.");
+  // Transcribir, analizar o ambos (mensual). El modal muestra el avance;
+  // si el usuario lo cierra, la corrida sigue y el modal vuelve al terminar.
+  const runAiJob = useCallback(async (kind) => {
+    setAiJob({ kind, phase: "running", minStep: 0 });
+    setAiModalOpen(true);
+    const lines = [];
     try {
-      const r = await transcribeReels({ limit: 50 });
-      setTranscribeMsg(`✅ ${r.transcritos}/${r.totalReels} Reels transcritos. Actualizando análisis…`);
-      await load({ refresh: true }); // recarga el reporte con las transcripciones
+      if (kind === "transcribe" || kind === "monthly") {
+        try {
+          const r = await transcribeReels({ limit: 50 });
+          lines.push(`${r.transcritos}/${r.totalReels} Reels transcritos (${r.nuevos} nuevos)`);
+        } catch (err) {
+          // En el mensual, sin Deepgram igual se corre el analisis (con captions).
+          if (kind === "transcribe") throw err;
+          lines.push(`Transcripción omitida: ${err.message}`);
+        }
+        setAiJob((j) => ({ ...j, minStep: 1 }));
+      }
+      if (kind === "analysis" || kind === "monthly") {
+        const r = await categorizeContent({ limit: 50, force: true });
+        lines.push(`${r.analyzedPosts} publicaciones analizadas con ${r.model}`);
+        lines.push(`${r.categorias.length} temas y ${r.hooks.length} tipos de hook`);
+        if (r.diagnostico?.recomendaciones?.length) lines.push(`${r.diagnostico.recomendaciones.length} recomendaciones priorizadas`);
+      }
+      setAiJob((j) => ({ ...j, minStep: 99 })); // ultimo paso: actualizar el dashboard
+      await load({ refresh: true });
+      setAiJob((j) => ({ ...j, phase: "done", result: lines }));
     } catch (err) {
-      setTranscribeMsg(`⚠️ ${err.message}`);
-    } finally {
-      setTranscribing(false);
+      setAiJob((j) => ({ ...j, phase: "error", error: err.message }));
     }
+    setAiModalOpen(true);
+  }, [load]);
+
+  // Analisis mensual: la primera vez que se abre la app en un mes sin
+  // analisis, aparece el aviso con cuenta regresiva (una vez por sesion).
+  useEffect(() => {
+    const status = report?.analysis?.aiStatus;
+    if (!status || report?.demo || monthlyChecked.current || aiJob) return;
+    monthlyChecked.current = true;
+    if (isMonthlyDue(status.lastAnalysisAt, getStoredAuth()?.igUserId)) {
+      setAiJob({ kind: "monthly", phase: "countdown" });
+      setAiModalOpen(true);
+    }
+  }, [report, aiJob]);
+
+  const closeAiModal = () => {
+    setAiModalOpen(false);
+    if (aiJob?.phase !== "running") setAiJob(null);
   };
 
-  const handleCategorize = async () => {
-    setCategorizing(true);
-    setTranscribeMsg("🤖 La IA está agrupando tu contenido en categorías y hooks… (unos segundos)");
-    try {
-      const r = await categorizeContent({ limit: 50 });
-      setTranscribeMsg(`✅ ${r.categorias.length} categorías y ${r.hooks.length} hooks detectados. Actualizando…`);
-      await load({ refresh: true });
-    } catch (err) {
-      setTranscribeMsg(`⚠️ ${err.message}`);
-    } finally {
-      setCategorizing(false);
-    }
-  };
+  const aiRunning = aiJob?.phase === "running" ? aiJob.kind : null;
 
   const handleIdeas = async () => {
     setIdeating(true);
@@ -296,16 +327,34 @@ export default function App() {
           onRefresh={() => load({ refresh: true })}
           demoChecked={demo}
           onToggleDemo={toggleDemo}
-          transcribing={transcribing}
-          onTranscribe={handleTranscribe}
-          categorizing={categorizing}
-          onCategorize={handleCategorize}
+          transcribing={!!aiRunning}
+          onTranscribe={() => runAiJob("transcribe")}
+          categorizing={!!aiRunning}
+          onCategorize={() => runAiJob("analysis")}
           ideating={ideating}
           onIdeas={handleIdeas}
           onPrint={handlePrint}
         />
 
         <MobileNav activeTab={tab} onTabChange={setTab} />
+
+        {aiJob && aiModalOpen && (
+          <AiRunModal
+            job={aiJob}
+            lastRunAt={aiJob.kind === "transcribe" ? a?.aiStatus?.lastTranscribeAt : a?.aiStatus?.lastAnalysisAt}
+            onStart={() => runAiJob(aiJob.kind)}
+            onSnooze={() => {
+              snoozeMonthly(getStoredAuth()?.igUserId);
+              closeAiModal();
+            }}
+            onClose={closeAiModal}
+            onViewResults={() => {
+              closeAiModal();
+              setTab("diagnostico");
+              setTimeout(() => document.getElementById("diagnostico-ia")?.scrollIntoView({ behavior: "smooth", block: "start" }), 100);
+            }}
+          />
+        )}
 
         <main className="mx-auto max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8">
           {transcribeMsg && (
@@ -333,6 +382,15 @@ export default function App() {
               {/* === RESUMEN === */}
               {(tab === "diagnostico" || printing) && (
                 <div className="space-y-6">
+                  {/* Acciones de IA a la mano, con la fecha de la ultima corrida */}
+                  <AiActionsBar
+                    aiStatus={a.aiStatus}
+                    isDemo={!!report.demo}
+                    running={aiRunning}
+                    onTranscribe={() => runAiJob("transcribe")}
+                    onAnalyze={() => runAiJob("analysis")}
+                  />
+
                   {/* Fila 1: salud de la cuenta + metric cards */}
                   <div className="grid grid-cols-1 gap-4 lg:grid-cols-7">
                     <div className="rounded-2xl border border-slate-200 bg-white shadow-sm p-5 print-card lg:col-span-2">
@@ -393,7 +451,15 @@ export default function App() {
                     />
                   </div>
 
-                  {/* Fila 2: crecimiento + alcance + análisis profundo */}
+                  {/* Diagnostico profundo con IA */}
+                  <AiDiagnosis
+                    categorization={a.contentIntelligence?.categorization}
+                    posts={a.posts}
+                    isDemo={!!report.demo}
+                    onRun={aiRunning ? null : () => runAiJob("analysis")}
+                  />
+
+                  {/* Fila 2: crecimiento + alcance + indicadores clave */}
                   <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
                     <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:col-span-2">
                       {a.growth && (
@@ -405,7 +471,7 @@ export default function App() {
                         <ReachChart posts={a.posts} />
                       </Card>
                     </div>
-                    <Card title="🔬 Análisis profundo">
+                    <Card title="🔬 Indicadores clave">
                       <DeepAnalysis indicators={a.deepAnalysis} />
                     </Card>
                   </div>

@@ -57,6 +57,19 @@ export function getCachedTranscript(igUserId, mediaId) {
   }
 }
 
+// Cuando se corrio por ultima vez la transcripcion masiva de la cuenta.
+export function getTranscribeMeta(igUserId) {
+  try {
+    return JSON.parse(fs.readFileSync(accountCacheFile(igUserId, "transcribe-meta.json"), "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+export function saveTranscribeMeta(igUserId, meta) {
+  fs.writeFileSync(accountCacheFile(igUserId, "transcribe-meta.json"), JSON.stringify(meta, null, 2));
+}
+
 function saveTranscript(igUserId, mediaId, data) {
   fs.writeFileSync(accountCacheFile(igUserId, "transcripts", `${mediaId}.json`), JSON.stringify(data, null, 2));
 }

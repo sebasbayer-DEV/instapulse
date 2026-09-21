@@ -156,6 +156,14 @@ export const MOCK_REPORT = {
       "Crea contenido mas 'guardable' (tips, guias, listas) y pide compartir; suben la distribucion.",
     ],
     posts,
+    aiStatus: {
+      lastTranscribeAt: "2026-09-01T13:58:00.000Z",
+      transcribedReels: 9,
+      totalReels: 10,
+      lastAnalysisAt: "2026-09-01T14:05:00.000Z",
+      analysisModel: "gpt-5",
+      analysisVersion: 2,
+    },
     contentIntelligence: {
       topics: {
         baselineER: Number(avgER.toFixed(2)),
@@ -185,6 +193,46 @@ export const MOCK_REPORT = {
           { id: "historia", nombre: "Historia personal", descripcion: "Empieza contando una anécdota propia.", count: 3, avgER: 5.0, lift: -8, postIds: ["demo-2", "demo-6", "demo-10"] },
           { id: "afirmacion", nombre: "Afirmación plana", descripcion: "Arranca con una afirmación sin gancho.", count: 3, avgER: 3.2, lift: -41, postIds: ["demo-3", "demo-7", "demo-11"] },
         ],
+        generatedAt: "2026-09-01T14:05:00.000Z",
+        model: "gpt-5",
+        version: 2,
+        diagnostico: {
+          veredicto: "Tu cuenta gana cuando opinas de actualidad con un gancho de intriga; pierde cuando explicas tecnología en frío.",
+          resumen:
+            "Los videos de política y elecciones rinden 61% por encima de tu promedio y concentran casi todos los compartidos. El patrón se repite: arrancas negando algo ('nadie te dice…') y cierras con una postura clara. En cambio, el contenido de tecnología cae 47% por debajo: son explicaciones largas sin conflicto. El humor sostiene el alcance pero casi no genera guardados. El mes que viene conviene duplicar la opinión de actualidad y reempaquetar la tecnología como opinión, no como tutorial.",
+          tonoYVoz: "Hablas rápido, directo y con humor ácido. Cuando tomas partido la audiencia comenta el doble; cuando suenas neutral, el video se siente genérico.",
+          audiencia: "Tu audiencia comparte opinión y guarda lo útil. Los compartidos se van a política; los guardados, a los tips. Los likes sin guardados del humor indican entretenimiento de paso.",
+          fortalezas: [
+            { titulo: "Hooks de negación", detalle: "Los videos que abren con 'nadie te dice…' promedian 8.1% de ER, +49% sobre tu media.", postIds: ["demo-0", "demo-4", "demo-8"] },
+            { titulo: "Opinión de actualidad", detalle: "Política y elecciones: 8.7% de ER y el mayor alcance medio de la cuenta.", postIds: ["demo-0", "demo-1", "demo-2"] },
+            { titulo: "Cercanía local", detalle: "Las referencias a Bogotá suben el ER 33%: la audiencia se reconoce.", postIds: ["demo-3", "demo-4"] },
+          ],
+          debilidades: [
+            { titulo: "Tecnología sin conflicto", detalle: "2.6% de ER (-47%). Explicas pero no opinas, y el video no tiene tensión.", postIds: ["demo-9", "demo-10", "demo-11"] },
+            { titulo: "Arranques planos", detalle: "Las afirmaciones sin gancho pierden 41% de engagement.", postIds: ["demo-3", "demo-7", "demo-11"] },
+            { titulo: "Humor sin guardado", detalle: "Sostiene el alcance pero apenas genera guardados o compartidos.", postIds: ["demo-5", "demo-6"] },
+          ],
+          patronesGanadores: [
+            { titulo: "Negación + postura + pregunta final", detalle: "Tus 3 mejores videos siguen esta estructura y cierran preguntando a la audiencia.", postIds: ["demo-0", "demo-1", "demo-4"] },
+            { titulo: "Menos de 40 segundos", detalle: "Los Reels cortos de opinión retienen mejor que los explicativos largos.", postIds: ["demo-2", "demo-8"] },
+          ],
+          oportunidades: [
+            { titulo: "IA contada como opinión", detalle: "Lleva la tecnología a tu terreno: qué te parece, a quién perjudica, qué nadie está diciendo." },
+            { titulo: "Series de actualidad", detalle: "Un formato fijo semanal sobre la noticia política de la semana crea hábito." },
+            { titulo: "Carruseles de tips guardables", detalle: "Tus tips generan guardados; en carrusel rinden más y alargan la vida del post." },
+          ],
+          recomendaciones: [
+            { prioridad: "alta", accion: "Publica 2 opiniones de actualidad por semana con hook de negación", porQue: "Es tu combinación con mejor ER (8.7%) y más compartidos.", impactoEsperado: "+25-35% de alcance medio en el mes" },
+            { prioridad: "alta", accion: "Reescribe los primeros 3 segundos de cada guion", porQue: "Los arranques planos pierden 41% frente a los de intriga.", impactoEsperado: "Mayor retención inicial y ER" },
+            { prioridad: "media", accion: "Convierte los temas de IA en videos de postura, no tutoriales", porQue: "La tecnología explicada cae 47% por debajo de tu media.", impactoEsperado: "Llevar esa categoría al promedio de la cuenta" },
+            { prioridad: "media", accion: "Cierra con una pregunta concreta", porQue: "Tus mejores videos terminan invitando a comentar.", impactoEsperado: "Más comentarios y distribución" },
+            { prioridad: "baja", accion: "Pasa los tips a carrusel", porQue: "Los tips concentran guardados.", impactoEsperado: "Más guardados por post" },
+          ],
+          proximoMes: {
+            enfoque: "Opinión de actualidad con hook de intriga como columna vertebral; la tecnología entra solo como postura.",
+            metas: ["ER promedio ≥ 6.5%", "8 videos de opinión publicados", "Duplicar los compartidos frente a este mes"],
+          },
+        },
       },
       ideas: {
         ok: true,
