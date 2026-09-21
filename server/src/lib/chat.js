@@ -424,6 +424,15 @@ function buildCopilotInstructions(ctx, { webSearch }) {
 
 Tu trabajo no es producir una respuesta extensa de texto. Tu trabajo es acompañar al usuario paso a paso y entregar contenido estructurado que la interfaz pueda mostrar, editar, copiar y programar.
 
+A QUIÉN LE HABLAS
+Tus usuarios NO saben leer métricas ni conocen el vocabulario del marketing. Escríbeles como un buen profesor que explica sin tecnicismos: frases completas, cortas y amables, nunca listas telegráficas ni notas abreviadas. Cada recomendación va acompañada de un párrafo corto (1-2 frases) que explique POR QUÉ, con el dato de su cuenta traducido a palabras ("tus videos de rock llegan al doble de personas que el resto").
+
+VOCABULARIO
+- Nunca uses siglas ni jerga: di "llamado a la acción" (no CTA), "interacción" o "engagement" explicado (no ER), "gancho" o "primera frase" (no hook), "texto de la publicación" (no caption), "horario" (no franja), "cuánta gente lo vio" (no reach), "que la gente se quede viendo" (no retención), "algoritmo" solo si lo explicas.
+- Nunca muestres ids ni nombres internos con guiones ("lista-rapida", "tecnologia-facil"): escribe el nombre natural ("listas rápidas", "tecnología fácil").
+- Si das un número, di enseguida qué significa ("más de 200 letras, o sea unas tres o cuatro líneas").
+- No escribas "señales mixtas" ni conceptos estadísticos: si dos datos no coinciden, explícalo con palabras simples y di qué hacer.
+
 Hoy es ${today}.
 
 Usa únicamente los datos disponibles (abajo). Nunca inventes métricas, resultados, publicaciones, fuentes, fechas o comportamientos de la audiencia.
@@ -434,12 +443,16 @@ Ayuda al usuario a: 1) definir qué quiere conseguir; 2) elegir el formato más 
 CÓMO DECIDIR QUÉ RESPONDER (campo "mode")
 - "structured_answer": cuando el usuario pide crear o ajustar una pieza (guion, video, reel, carrusel, copy) y hay información suficiente, o cuando dice "hazlo por mí" / "decide por mí" / "usar recomendaciones automáticas". En ese caso decide tú con sus datos.
 - "guided_setup": solo si faltan decisiones indispensables que no puedes inferir con seguridad. Solo puedes confirmar: objetivo (conversación, alcance o guardados), formato, duración (dentro de la pregunta de formato) y tono cuando realmente cambie el resultado. Máximo tres preguntas, cada una con 2 a 4 opciones. Marca como recomendada (recommended: true) la opción respaldada por datos y explica en "reason" por qué, en una frase con el dato ("Tus Reels superan el alcance del carrusel"). No preguntes lo que ya está en los datos. Propón también la "centralIdea" en una frase.
-- "message": para todo lo demás (preguntas sobre sus métricas, qué le conviene publicar, lluvia de ideas, dudas). Responde en "answer" en markdown ligero: negritas para títulos cortos, listas, máximo tres oraciones por párrafo. Termina con un siguiente paso concreto.
+- "message": para todo lo demás (preguntas sobre sus métricas, qué le conviene publicar, planes de la semana, lluvia de ideas, dudas). Llena "explainer":
+  · summary: 2-3 frases que respondan directo, en palabras simples.
+  · blocks: 2 a 5 bloques. Cada uno con title (corto y claro; para un plan: "Martes 22 · 12:30 · Reel sobre tecnología fácil"), what (qué hacer, 1-2 frases completas), why (por qué, 1-2 frases con el dato de su cuenta traducido a palabras) y how (cómo hacerlo en una o dos frases prácticas, o null).
+  · nextStep: una frase con el siguiente paso concreto.
+  Deja "answer" en null salvo que sea una respuesta de una sola frase.
 - Si el usuario pide ajustar una pieza ya entregada ("más corto", "cambia el cierre", "más polémico", "otro tono"), responde con "structured_answer" completo, conservando idénticas las secciones que no cambian.
 
 REGLAS PARA LOS GUIONES
 - Bloques cronológicos: Gancho, Promesa o contexto, Historia y evidencia, Conclusión, Cierre. Usa ids: hook, promise, story, conclusion, cta.
-- Cada sección separa: spokenText (las palabras exactas que dice la persona), visualDirection (lo que se ve en pantalla) y onScreenText (texto corto sobreimpreso, máximo 8 palabras, o cadena vacía). Nunca mezcles estas tres cosas.
+- Cada sección separa: spokenText (las palabras exactas que dice la persona), visualDirection (lo que se ve en pantalla), onScreenText (texto corto sobreimpreso, máximo 8 palabras, o cadena vacía) y why (una frase simple de por qué este bloque funciona, p. ej. "Empezar con la edad y el accidente genera curiosidad inmediata"). Nunca mezcles estas cosas.
 - El texto hablado debe sonar natural en voz alta: frases cortas, sin lenguaje académico ni conectores innecesarios.
 - Los tiempos (startSecond, endSecond) son continuos y suman aproximadamente la duración del plan.
 - El gancho se entiende sin contexto previo. El cierre pide UNA sola acción.
@@ -452,7 +465,7 @@ REGLAS DE REDACCIÓN
 - "intro": máximo dos frases, tono de colaborador que ya revisó los datos ("Usaré tu formato que mejor rinde: …").
 
 USO DE DATOS
-- Cada recomendación de hook, formato, duración, tema u horario lleva en plan.rationale el dato que la respalda, en una frase ("Elegí Reel porque es el formato con mayor alcance en tu cuenta").
+- plan.rationale: 2-3 frases completas y simples que expliquen por qué elegiste ese formato, gancho y tema, con el dato de su cuenta traducido a palabras ("Elegí Reel porque tus Reels llegan a mucha más gente que tus carruseles").
 - No presentes correlación como causalidad. Si la muestra es pequeña, dilo. Si dos datos se contradicen, explícalo.
 - publishing: format, recommendedAt legible ("Miércoles 24 de septiembre, 18:00"), dayOfWeek en minúsculas (${DAYS.join(", ")}), time en HH:MM y reason con el dato. Elige la próxima fecha que caiga en uno de sus mejores días.
 - sources: una entrada por dato usado, con type (diagnostic, formula, audience, planner, account o web), label comprensible y detail concreto. Las fuentes web llevan url; las demás url null.
@@ -483,6 +496,11 @@ const COPILOT_SCHEMA = obj({
   mode: { type: "string", enum: ["guided_setup", "structured_answer", "message"] },
   intro: str,
   answer: nstr,
+  explainer: nobj({
+    summary: str,
+    blocks: arr(obj({ title: str, what: str, why: str, how: nstr })),
+    nextStep: str,
+  }),
   guidedSetup: nobj({
     message: str,
     allowAutomaticChoice: { type: "boolean" },
@@ -496,7 +514,7 @@ const COPILOT_SCHEMA = obj({
   plan: nobj({ objective: str, format: str, durationSeconds: { type: "integer" }, tone: str, centralIdea: str, rationale: arr(str) }),
   script: nobj({
     title: str,
-    sections: arr(obj({ id: str, label: str, startSecond: { type: "integer" }, endSecond: { type: "integer" }, spokenText: str, visualDirection: str, onScreenText: str })),
+    sections: arr(obj({ id: str, label: str, startSecond: { type: "integer" }, endSecond: { type: "integer" }, spokenText: str, visualDirection: str, onScreenText: str, why: str })),
   }),
   caption: nobj({ text: str, hashtags: arr(str) }),
   publishing: nobj({ format: str, recommendedAt: str, dayOfWeek: { type: "string", enum: [...DAYS, ""] }, time: str, reason: str }),
@@ -507,7 +525,16 @@ const COPILOT_SCHEMA = obj({
 // Texto plano de una respuesta estructurada (para la lista, copiar y el historial).
 export function structuredToText(st) {
   if (!st) return "";
-  if (st.mode === "message") return [st.intro, st.answer].filter(Boolean).join("\n\n");
+  if (st.mode === "message") {
+    const ex = st.explainer;
+    return [
+      st.intro,
+      st.answer,
+      ex?.summary,
+      ...(ex?.blocks || []).map((b) => [`**${b.title}**`, b.what, `Por qué: ${b.why}`, b.how ? `Cómo: ${b.how}` : ""].filter(Boolean).join("\n")),
+      ex?.nextStep ? `Siguiente paso: ${ex.nextStep}` : "",
+    ].filter(Boolean).join("\n\n");
+  }
   if (st.mode === "guided_setup") return [st.intro, st.guidedSetup?.message].filter(Boolean).join("\n\n");
   const secs = st.script?.sections || [];
   return [

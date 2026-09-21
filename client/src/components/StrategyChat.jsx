@@ -9,6 +9,7 @@ import { timeAgo } from "../lib/timeAgo.js";
 import Markdown from "./Copilot/Markdown.jsx";
 import GuidedSetup from "./Copilot/GuidedSetup.jsx";
 import StructuredAnswer from "./Copilot/StructuredAnswer.jsx";
+import Explainer from "./Copilot/Explainer.jsx";
 import Toast from "./Layout/Toast.jsx";
 
 const WEB_KEY = "instapulse:copilot-web";
@@ -325,6 +326,7 @@ export default function StrategyChat({ demo, onGoToPlanner, prefill, onPrefillCo
                     <>
                       {st.intro && <p className="text-[15px] leading-relaxed text-slate-800">{st.intro}</p>}
                       {st.mode === "message" && st.answer && <Markdown text={st.answer} />}
+                      {st.mode === "message" && st.explainer && <Explainer ex={st.explainer} />}
                       {st.mode === "guided_setup" && st.guidedSetup && (
                         <GuidedSetup setup={st.guidedSetup} active={isLast && !sending} onSubmit={send} onAuto={() => send("Hazlo por mí: decide tú con mis datos y genera el guion.")} />
                       )}

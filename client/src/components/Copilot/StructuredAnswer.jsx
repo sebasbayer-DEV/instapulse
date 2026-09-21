@@ -76,7 +76,7 @@ export default function StructuredAnswer({ st, messageId, onSave, onSchedule, on
         </p>
       )}
       {plan?.rationale?.length > 0 && (
-        <p className="mt-2 text-xs leading-relaxed text-slate-600"><strong className="text-slate-800">Por qué: </strong>{plan.rationale.join(" ")}</p>
+        <p className="mt-3 border-l-2 border-ambar pl-3 text-sm leading-relaxed text-slate-600"><strong className="text-slate-800">Por qué este plan: </strong>{plan.rationale.join(" ")}</p>
       )}
 
       {/* Guion */}
@@ -93,10 +93,13 @@ export default function StructuredAnswer({ st, messageId, onSave, onSchedule, on
                 <label className="mt-1 block text-[11px] text-slate-500">En pantalla{area(s.onScreenText, (v) => setSection(i, "onScreenText", v), 1, "text-xs")}</label>
               </>
             ) : (
-              <p className="mt-1 text-xs text-slate-500">
-                <strong className="font-semibold text-slate-600">Mostrar:</strong> {s.visualDirection}
-                {s.onScreenText ? <> · <strong className="font-semibold text-slate-600">En pantalla:</strong> “{s.onScreenText}”</> : null}
-              </p>
+              <>
+                <p className="mt-1 text-xs text-slate-500">
+                  <strong className="font-semibold text-slate-600">Mostrar:</strong> {s.visualDirection}
+                  {s.onScreenText ? <> · <strong className="font-semibold text-slate-600">En pantalla:</strong> “{s.onScreenText}”</> : null}
+                </p>
+                {s.why && <p className="mt-1 text-xs italic text-slate-500">Por qué funciona: {s.why}</p>}
+              </>
             )}
           </div>
         ))}
@@ -105,7 +108,7 @@ export default function StructuredAnswer({ st, messageId, onSave, onSchedule, on
       {/* Copy */}
       {cur.caption && (
         <div className="mt-5 border-t border-slate-100 pt-4">
-          <p className="text-sm font-extrabold text-slate-900">Copy</p>
+          <p className="text-sm font-extrabold text-slate-900">Texto para la publicación</p>
           {editing
             ? area(draft.caption.text, (v) => setDraft((d) => ({ ...d, caption: { ...d.caption, text: v } })), 4)
             : <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-slate-700">{cur.caption.text}</p>}
