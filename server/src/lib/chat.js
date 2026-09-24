@@ -238,7 +238,8 @@ function accountDataLines(ctx, L) {
     if (dg.proximoMes?.enfoque) L.push(`Foco del mes: ${dg.proximoMes.enfoque}. Metas: ${(dg.proximoMes.metas || []).join("; ")}`);
   }
 
-  if (ctx.salud) L.push(`\nSalud de la cuenta: índice ${ctx.salud.burnIndex}/100 (${ctx.salud.zone}; más bajo es más sano). ${ctx.salud.diagnosis || ""}`);
+  // Misma escala que ve el usuario en el home: 100 = muy sana, 0 = quemada.
+  if (ctx.salud) L.push(`\nSalud de la cuenta: ${100 - ctx.salud.burnIndex}/100 (${ctx.salud.zone}; 100 = muy sana, 0 = quemada). ${ctx.salud.diagnosis || ""}`);
 
   const wf = ctx.winningFormula;
   if (wf?.ok) {

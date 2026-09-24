@@ -1,5 +1,6 @@
-// Termometro/gauge semicircular con 3 zonas (verde/amarillo/rojo) y aguja animada.
-// value: 0-100 (0 = sana, 100 = quemada).
+// Termometro/gauge semicircular con 3 zonas (rojo/amarillo/verde) y aguja animada.
+// value: salud 0-100 (0 = quemada, 100 = muy sana). El backend calcula el
+// "indice de quemado" al reves; quien usa el Gauge le pasa 100 - burnIndex.
 import { useCountUp } from "../lib/useCountUp.js";
 
 const R = 120; // radio
@@ -40,9 +41,9 @@ export default function Gauge({ value = 0, zone = "verde", diagnosis = "", compa
     <div className="flex flex-col items-center">
       <svg viewBox="0 0 300 205" className={`w-full overflow-visible ${compact ? "max-w-[220px]" : "max-w-md"}`}>
         {/* Zonas */}
-        <path d={arcPath(0, 33)} fill="none" stroke="#22c55e" strokeWidth="22" strokeLinecap="round" />
+        <path d={arcPath(0, 33)} fill="none" stroke="#ef4444" strokeWidth="22" strokeLinecap="round" />
         <path d={arcPath(34, 66)} fill="none" stroke="#f59e0b" strokeWidth="22" />
-        <path d={arcPath(67, 100)} fill="none" stroke="#ef4444" strokeWidth="22" strokeLinecap="round" />
+        <path d={arcPath(67, 100)} fill="none" stroke="#22c55e" strokeWidth="22" strokeLinecap="round" />
 
         {/* Aguja */}
         <line

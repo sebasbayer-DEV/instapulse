@@ -80,7 +80,7 @@ export const MOCK_REPORT = {
     insightsErrors: [],
   },
   analysis: {
-    burnIndex: 63,
+    burnIndex: 72,
     zone: "rojo",
     diagnosis: "Cuenta quemada: el alcance esta cayendo con fuerza. Necesitas un plan de rehabilitacion.",
     breakdown: {

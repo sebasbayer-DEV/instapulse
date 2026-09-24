@@ -6,7 +6,7 @@ import { useState, Fragment } from "react";
 import { AreaChart, Area, ResponsiveContainer, XAxis, YAxis, Tooltip, CartesianGrid, BarChart, Bar, Cell, ComposedChart, Line, ReferenceLine } from "recharts";
 import {
   Zap, ArrowRight, ListChecks, CheckCircle2, Users, Heart, BarChart3, Eye, Play, Sparkles, Clock, Star,
-  Activity, TrendingUp, FileText, ChevronsRight, ChevronsLeft, Flame, MessageCircle, ThumbsUp, Bookmark,
+  Activity, TrendingUp, FileText, ChevronsRight, ChevronsLeft, Info, Flame, MessageCircle, ThumbsUp, Bookmark,
 } from "lucide-react";
 import AiActionsBar from "../AI/AiActionsBar.jsx";
 import Gauge from "../Gauge.jsx";
@@ -89,11 +89,36 @@ function MomentumBanner({ momentum, onDiagnosis, onPlan }) {
 // ---------- Métricas clave ----------
 // Tarjeta de métrica. La seleccionada se pinta en carbón con detalle ámbar y
 // es la que muestra la gráfica grande de abajo.
-function Stat({ icon: Icon, tone, label, value, delta, deltaLabel, spark, color, sub, subClass, visual, selected, onSelect }) {
+// Estado en una palabra, mismo lenguaje en todas las tarjetas.
+const STATUS_CLS = {
+  bueno: "text-sana",
+  medio: "text-alerta",
+  malo: "text-quemada",
+};
+
+function InfoTip({ text, selected }) {
+  if (!text) return null;
+  return (
+    <span className="group/info absolute right-2.5 top-2.5 z-20 no-print" onClick={(e) => e.stopPropagation()}>
+      <span
+        tabIndex={0}
+        aria-label={text}
+        className={`flex h-5 w-5 items-center justify-center rounded-full ${selected ? "text-white/50 hover:text-white" : "text-slate-300 hover:text-slate-600"} focus:outline-none focus-visible:ring-2 focus-visible:ring-ambar`}
+      >
+        <Info size={14} />
+      </span>
+      <span className="pointer-events-none absolute right-0 top-6 hidden w-64 rounded-xl bg-carbon p-3 text-left text-xs font-normal leading-relaxed text-white shadow-xl group-hover/info:block group-focus-within/info:block">
+        {text}
+      </span>
+    </span>
+  );
+}
+
+function Stat({ icon: Icon, tone, label, value, delta, deltaLabel, spark, color, sub, subClass, visual, selected, onSelect, status, info }) {
   return (
     <button
       onClick={onSelect}
-      className={`flex items-center gap-3 rounded-2xl border p-4 text-left shadow-sm transition print-card ${
+      className={`relative flex items-center gap-3 rounded-2xl border p-4 text-left shadow-sm transition print-card ${
         selected ? "border-carbon bg-carbon text-white ring-2 ring-ambar/60" : "border-slate-200 bg-white hover:-translate-y-0.5 hover:border-slate-300"
       }`}
     >
@@ -103,14 +128,16 @@ function Stat({ icon: Icon, tone, label, value, delta, deltaLabel, spark, color,
           {label}
         </p>
         <p className={`mt-1 text-[26px] font-extrabold leading-none tracking-tight ${selected ? "text-white" : "text-slate-900"}`}>{value}</p>
+        {status && <p className={`mt-1 text-xs font-extrabold ${STATUS_CLS[status.tone]}`}>{status.label}</p>}
         {delta != null ? (
-          <p className={`mt-1.5 flex items-center gap-1 text-xs font-bold ${delta >= 0 ? "text-sana" : "text-quemada"}`}>
+          <p className={`mt-1 flex items-center gap-1 text-xs font-bold ${delta >= 0 ? "text-sana" : "text-quemada"}`}>
             <TrendingUp size={12} className={delta < 0 ? "rotate-180" : ""} /> {delta >= 0 ? "+" : ""}{deltaLabel ?? `${delta}%`}
           </p>
         ) : sub ? (
           <p className={`mt-1.5 text-xs ${subClass || (selected ? "text-white/60" : "text-slate-500")}`}>{sub}</p>
         ) : null}
       </div>
+      <InfoTip text={info} selected={selected} />
       <div className="w-24 shrink-0">
         {visual || <Spark data={spark} color={selected ? "#E8A33D" : color} />}
       </div>
@@ -135,6 +162,10 @@ const FACTORS = {
   hashtagRepetition: "Hashtags repetidos",
 };
 
+// La salud que ve el usuario va de 0 (quemada) a 100 (muy sana): es el
+// inverso del indice de quemado que calcula server/analysis.
+export const healthScore = (burnIndex) => 100 - Math.max(0, Math.min(100, burnIndex ?? 0));
+
 // Medidor chiquito para la tarjeta de metricas (mismas 3 zonas que Gauge).
 function MiniGauge({ value = 0 }) {
   const a = Math.PI * (1 - Math.max(0, Math.min(100, value)) / 100);
@@ -147,9 +178,9 @@ function MiniGauge({ value = 0 }) {
   };
   return (
     <svg viewBox="0 0 60 36" className="ml-auto h-12 w-20">
-      {arc(0, 33, "#22c55e")}
+      {arc(0, 33, "#ef4444")}
       {arc(34, 66, "#f59e0b")}
-      {arc(67, 100, "#ef4444")}
+      {arc(67, 100, "#22c55e")}
       <line x1="30" y1="30" x2={30 + 19 * Math.cos(a)} y2={30 - 19 * Math.sin(a)} stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
       <circle cx="30" cy="30" r="3" fill="currentColor" />
     </svg>
@@ -158,17 +189,19 @@ function MiniGauge({ value = 0 }) {
 
 function HealthDetail({ health, onDiagnosis }) {
   const factors = Object.entries(health?.breakdown || {}).sort((x, y) => y[1].contribution - x[1].contribution);
-  const zoneOf = (score) => (score <= 33 ? HEALTH.verde : score <= 66 ? HEALTH.amarillo : HEALTH.rojo);
+  // Cada factor tambien en escala de salud: 100 = sano.
+  const zoneOf = (h) => (h >= 67 ? HEALTH.verde : h >= 34 ? HEALTH.amarillo : HEALTH.rojo);
   // El termometro manda: centrado y grande; los factores van debajo, compactos.
   return (
     <div>
       <div className="mx-auto max-w-md">
-        <Gauge value={health?.burnIndex ?? 0} zone={health?.zone} diagnosis={health?.diagnosis} />
+        <Gauge value={healthScore(health?.burnIndex)} zone={health?.zone} diagnosis={health?.diagnosis} />
       </div>
       <p className="mb-2 mt-6 text-[11px] font-bold uppercase tracking-wide text-slate-400">Qué lo está moviendo</p>
       <ul className="grid gap-x-5 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
         {factors.map(([key, f]) => {
-          const z = zoneOf(f.score);
+          const h = 100 - f.score;
+          const z = zoneOf(h);
           return (
             <li key={key}>
               <div className="flex items-baseline justify-between gap-2 text-xs">
@@ -176,7 +209,7 @@ function HealthDetail({ health, onDiagnosis }) {
                 <span className={`text-[11px] font-bold ${z.text}`}>{z.label}</span>
               </div>
               <div className="mt-1 h-1 overflow-hidden rounded-full bg-slate-100">
-                <div className={`h-full rounded-full ${z.bar}`} style={{ width: `${Math.max(4, f.score)}%` }} />
+                <div className={`h-full rounded-full ${z.bar}`} style={{ width: `${Math.max(4, h)}%` }} />
               </div>
               {f.explanation && <p className="mt-1 text-[11px] leading-snug text-slate-500">{f.explanation}</p>}
             </li>
@@ -194,7 +227,7 @@ function HealthDetail({ health, onDiagnosis }) {
 
 // ---------- Crecimiento ----------
 const METRICS = {
-  salud: { label: "Salud", sub: () => "Índice de 0 a 100: más bajo es más sano. Así se calcula el tuyo.", tip: "", fmt: (v) => v },
+  salud: { label: "Salud", sub: () => "De 0 a 100: más alto es más sano. Así se calcula la tuya.", tip: "", fmt: (v) => v },
   seguidores: { label: "Seguidores", sub: (n) => `Evolución de seguidores en los últimos ${n} días.`, tip: "Seguidores", fmt: (v) => v.toLocaleString("es") },
   engagement: { label: "Engagement", sub: () => "Engagement rate de cada publicación, en orden.", tip: "Engagement", fmt: (v) => fmtPct(v) },
   reach_rate: { label: "Reach rate", sub: () => "Porcentaje de tus seguidores que vio cada publicación.", tip: "Reach rate", fmt: (v) => fmtPct(v, 1) },
@@ -598,6 +631,14 @@ export default function HomePage({ a, profile, isDemo, running, onTranscribe, on
   })();
   const last30 = a.growth?.totals?.last30;
 
+  // Una palabra por metrica. ER y reach rate vienen evaluados contra el rango
+  // sano de cuentas de este tamaño; alcance por su tendencia; seguidores por el neto.
+  const RANGE_STATUS = { excelente: { label: "Excelente", tone: "bueno" }, sano: { label: "Sano", tone: "bueno" }, bajo: { label: "Bajo", tone: "malo" } };
+  const rangeTxt = (ind) => (Array.isArray(ind?.healthyRange) ? ` Para cuentas de tu tamaño, lo sano es entre ${ind.healthyRange[0]}% y ${ind.healthyRange[1]}%.` : "");
+  const reachTrendHealth = a.breakdown?.reachTrend ? 100 - a.breakdown.reachTrend.score : null;
+  const alcanceStatus = reachTrendHealth == null ? null : reachTrendHealth >= 67 ? { label: "Sano", tone: "bueno" } : reachTrendHealth >= 34 ? { label: "Bajando", tone: "medio" } : { label: "Cayendo", tone: "malo" };
+  const seguidoresStatus = last30 == null ? null : last30 > 0 ? { label: "Creciendo", tone: "bueno" } : last30 === 0 ? { label: "Estable", tone: "medio" } : { label: "Bajando", tone: "malo" };
+
   // Columna derecha plegable (solo en pantallas anchas): da espacio a las
   // graficas. Se recuerda en este navegador.
   const [sideOpen, setSideOpen] = useState(() => {
@@ -628,11 +669,11 @@ export default function HomePage({ a, profile, isDemo, running, onTranscribe, on
       <AiActionsBar aiStatus={a.aiStatus} isDemo={isDemo} running={running} onTranscribe={onTranscribe} onAnalyze={onAnalyze} />
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        <Stat selected={metric === "salud"} onSelect={() => setMetric("salud")} icon={Activity} tone={a.zone === "verde" ? "bg-sana/15 text-sana" : a.zone === "rojo" ? "bg-quemada/10 text-quemada" : "bg-ambar/20 text-ambar-dark"} label="Salud de la cuenta" value={<>{a.burnIndex}<span className={`text-sm font-bold ${metric === "salud" ? "text-white/50" : "text-slate-400"}`}>/100</span></>} sub={(HEALTH[a.zone] || HEALTH.amarillo).label} subClass={`font-extrabold ${(HEALTH[a.zone] || HEALTH.amarillo).text}`} visual={<span className={metric === "salud" ? "text-white" : "text-slate-800"}><MiniGauge value={a.burnIndex} /></span>} />
-        <Stat selected={metric === "seguidores"} onSelect={() => setMetric("seguidores")} icon={Users} tone="bg-blue-50 text-blue-600" label="Seguidores" value={fmtInt(profile?.followersCount)} delta={last30 != null ? last30 : null} deltaLabel={last30 != null ? `${fmtInt(Math.abs(last30))} en 30 días` : null} spark={followersSpark.length > 1 ? followersSpark : ordered.map((p) => p.insights.reach)} color="#2563EB" />
-        <Stat selected={metric === "engagement"} onSelect={() => setMetric("engagement")} icon={Heart} tone="bg-red-50 text-red-500" label="Engagement" value={fmtPct(a.stats.avgEngagementRate)} delta={erIndicator?.trendPct} spark={ordered.map((p) => p.engagementRate ?? 0)} color="#2563EB" />
-        <Stat selected={metric === "reach_rate"} onSelect={() => setMetric("reach_rate")} icon={BarChart3} tone="bg-blue-50 text-blue-600" label="Reach rate" value={fmtPct(a.stats.reachRate * 100)} delta={reachIndicator?.trendPct} spark={profile?.followersCount ? ordered.map((p) => (p.insights.reach / profile.followersCount) * 100) : []} color="#2563EB" />
-        <Stat selected={metric === "alcance"} onSelect={() => setMetric("alcance")} icon={Eye} tone="bg-blue-50 text-blue-600" label="Alcance medio" value={fmtInt(a.stats.meanReach)} sub="por publicación" spark={ordered.map((p) => p.insights.reach)} color="#2563EB" />
+        <Stat selected={metric === "salud"} onSelect={() => setMetric("salud")} icon={Activity} tone={a.zone === "verde" ? "bg-sana/15 text-sana" : a.zone === "rojo" ? "bg-quemada/10 text-quemada" : "bg-ambar/20 text-ambar-dark"} label="Salud de la cuenta" value={<>{healthScore(a.burnIndex)}<span className={`text-sm font-bold ${metric === "salud" ? "text-white/50" : "text-slate-400"}`}>/100</span></>} sub={(HEALTH[a.zone] || HEALTH.amarillo).label} subClass={`font-extrabold ${(HEALTH[a.zone] || HEALTH.amarillo).text}`} visual={<span className={metric === "salud" ? "text-white" : "text-slate-800"}><MiniGauge value={healthScore(a.burnIndex)} info="Resume en un número de 0 a 100 cómo está tu cuenta: tendencia y tasa de alcance, engagement, guardados y compartidos, constancia al publicar y hashtags. 100 = muy sana; menos de 34 = quemada." /></span>} />
+        <Stat selected={metric === "seguidores"} onSelect={() => setMetric("seguidores")} icon={Users} tone="bg-blue-50 text-blue-600" label="Seguidores" value={fmtInt(profile?.followersCount)} delta={last30 != null ? last30 : null} deltaLabel={last30 != null ? `${fmtInt(Math.abs(last30))} en 30 días` : null} spark={followersSpark.length > 1 ? followersSpark : ordered.map((p) => p.insights.reach)} color="#2563EB" status={seguidoresStatus} info="Tus seguidores hoy y cuántos ganaste o perdiste en los últimos 30 días." />
+        <Stat selected={metric === "engagement"} onSelect={() => setMetric("engagement")} icon={Heart} tone="bg-red-50 text-red-500" label="Engagement" value={fmtPct(a.stats.avgEngagementRate)} delta={erIndicator?.trendPct} spark={ordered.map((p) => p.engagementRate ?? 0)} color="#2563EB" status={RANGE_STATUS[erIndicator?.status]} info={`De las personas que vieron tus publicaciones, qué porcentaje interactuó (me gusta, comentarios, guardados o compartidos).${rangeTxt(erIndicator)}`} />
+        <Stat selected={metric === "reach_rate"} onSelect={() => setMetric("reach_rate")} icon={BarChart3} tone="bg-blue-50 text-blue-600" label="Reach rate" value={fmtPct(a.stats.reachRate * 100)} delta={reachIndicator?.trendPct} spark={profile?.followersCount ? ordered.map((p) => (p.insights.reach / profile.followersCount) * 100) : []} color="#2563EB" status={RANGE_STATUS[reachIndicator?.status]} info={`Qué porcentaje de tus seguidores alcanza, en promedio, cada publicación.${rangeTxt(reachIndicator)}`} />
+        <Stat selected={metric === "alcance"} onSelect={() => setMetric("alcance")} icon={Eye} tone="bg-blue-50 text-blue-600" label="Alcance medio" value={fmtInt(a.stats.meanReach)} sub="por publicación" spark={ordered.map((p) => p.insights.reach)} color="#2563EB" status={alcanceStatus} info="Cuántas cuentas distintas ven, en promedio, cada publicación. El estado dice si tu alcance reciente viene subiendo o cayendo frente a tus publicaciones anteriores." />
       </div>
 
       <div className={`grid gap-5 ${sideOpen ? "xl:grid-cols-5" : "xl:grid-cols-[minmax(0,1fr)_64px]"}`}>

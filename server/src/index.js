@@ -20,7 +20,7 @@ import { graphGet } from "./lib/graph.js";
 import { withCache } from "./lib/cache.js";
 import { fetchAccountInsights, fetchMediaInsights } from "./lib/insights.js";
 import { analyze } from "../analysis/index.js";
-import { transcribeMediaBatch, transcribeMedia, getCachedTranscript, deepgramTranscribe, getTranscribeMeta, saveTranscribeMeta } from "./lib/transcribe.js";
+import { transcribeMediaBatch, transcribeMedia, getCachedTranscript, transcriptText, deepgramTranscribe, getTranscribeMeta, saveTranscribeMeta } from "./lib/transcribe.js";
 import { categorizeContent, getCachedCategorization } from "./lib/categorize.js";
 import { generatePostInsight } from "./lib/post-insight.js";
 import { getNotes, addNote, deleteNote } from "./lib/post-notes.js";
@@ -310,7 +310,7 @@ async function getMediaData(limit, refresh, ig, allowStale = false) {
           permalink: m.permalink,
           thumbnailUrl: m.thumbnail_url || null,
           mediaUrl: m.media_url || null, // URL del video (para transcribir); expira
-          transcript: getCachedTranscript(ig.igUserId, m.id)?.transcript || "", // si ya se transcribio
+          transcript: transcriptText(getCachedTranscript(ig.igUserId, m.id)), // voz, o descripcion visual si no hay
           insights: ins.values,
           insightsUsedMetrics: ins.usedMetrics,
           insightsError: ins.error,
@@ -462,7 +462,7 @@ app.post("/api/transcribe", requireIgAuth, quota("transcripcion"), async (req, r
   try {
     // Usa URLs frescas (las media_url expiran): refresco forzado del listado.
     const mediaData = await getMediaData(limit, true, req.ig);
-    const results = await transcribeMediaBatch(req.ig.igUserId, mediaData.media, DEEPGRAM_API_KEY, { concurrency: 3, force });
+    const results = await transcribeMediaBatch(req.ig.igUserId, mediaData.media, DEEPGRAM_API_KEY, { concurrency: 3, force, openaiKey: OPENAI_API_KEY });
 
     const list = Object.values(results);
     const summary = {
@@ -508,7 +508,7 @@ app.post("/api/transcribe/:mediaId", requireIgAuth, quota("transcripcion"), asyn
     if (!media) {
       return sendError(res, { details: { status: 404, type: "media", message: "Publicación no encontrada.", hint: "" } });
     }
-    const result = await transcribeMedia({ igUserId: req.ig.igUserId, mediaId: media.id, mediaUrl: media.mediaUrl, apiKey: DEEPGRAM_API_KEY, force });
+    const result = await transcribeMedia({ igUserId: req.ig.igUserId, mediaId: media.id, mediaUrl: media.mediaUrl, apiKey: DEEPGRAM_API_KEY, force, caption: media.caption, thumbnailUrl: media.thumbnailUrl, openaiKey: OPENAI_API_KEY });
     if (result.error) {
       return sendError(res, { details: { status: 400, type: "transcripcion", message: result.error, hint: "" } });
     }

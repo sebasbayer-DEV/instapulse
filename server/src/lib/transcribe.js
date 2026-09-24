@@ -7,7 +7,52 @@
 // ============================================================
 
 import fs from "fs";
+import OpenAI from "openai";
 import { accountCacheFile } from "./accountStore.js";
+
+// ------------------------------------------------------------
+//  Plan B cuando el video no se puede transcribir (sin voz, solo musica,
+//  o Deepgram falla): la IA lee el copy y mira la portada del Reel para
+//  deducir de que trata. Se guarda como visualSummary junto al transcript.
+// ------------------------------------------------------------
+const VISUAL_MODEL = process.env.AI_VISUAL_MODEL || "gpt-4o-mini";
+const MIN_WORDS = 6; // menos que esto es musica/ruido, no un guion
+
+const words = (t) => (t || "").trim().split(/\s+/).filter(Boolean).length;
+
+async function describeVisual({ caption, imageUrl, apiKey }) {
+  if (!apiKey || (!caption && !imageUrl)) return null;
+  const client = new OpenAI({ apiKey });
+  const content = [
+    {
+      type: "text",
+      text:
+        "Este Reel de Instagram no tiene voz transcribible. Con el copy y la portada, describe en 2-3 frases en español " +
+        "de qué trata el video: tema, formato (tutorial, humor, opinión, detrás de cámaras, producto, etc.) y el gancho " +
+        "visual o de texto que se ve. No inventes datos que no se vean.\n\n" +
+        `Copy: "${(caption || "(sin copy)").replace(/\s+/g, " ").slice(0, 800)}"`,
+    },
+  ];
+  if (imageUrl) content.push({ type: "image_url", image_url: { url: imageUrl, detail: "low" } });
+  try {
+    const res = await client.chat.completions.create({ model: VISUAL_MODEL, messages: [{ role: "user", content }], max_tokens: 220 });
+    return res.choices?.[0]?.message?.content?.trim() || null;
+  } catch (err) {
+    console.error("[transcribe] descripción visual falló:", err.message);
+    return null;
+  }
+}
+
+/**
+ * Texto que representa al video para los análisis: la transcripción si hay
+ * voz, si no la descripción visual (marcada, para que la IA sepa el origen).
+ */
+export function transcriptText(t) {
+  if (!t) return "";
+  if (words(t.transcript) >= MIN_WORDS) return t.transcript;
+  if (t.visualSummary) return `[Video sin voz transcribible — descripción por copy y portada] ${t.visualSummary}`;
+  return t.transcript || "";
+}
 
 const DG_ENDPOINT =
   "https://api.deepgram.com/v1/listen?language=es&model=nova-2&smart_format=true&punctuate=true";
@@ -78,19 +123,31 @@ function saveTranscript(igUserId, mediaId, data) {
  * Transcribe un Reel. Si ya esta en cache, la devuelve sin llamar a Deepgram.
  * @returns { mediaId, transcript, confidence, duration, cached, error? }
  */
-export async function transcribeMedia({ igUserId, mediaId, mediaUrl, apiKey, force = false }) {
+export async function transcribeMedia({ igUserId, mediaId, mediaUrl, apiKey, force = false, caption = "", thumbnailUrl = null, openaiKey = null }) {
+  const withVisual = async (data) => {
+    if (words(data.transcript) >= MIN_WORDS || data.visualSummary || !openaiKey) return data;
+    const visualSummary = await describeVisual({ caption, imageUrl: thumbnailUrl, apiKey: openaiKey });
+    return visualSummary ? { ...data, visualSummary, visualAt: new Date().toISOString() } : data;
+  };
+
   if (!force) {
     const hit = getCachedTranscript(igUserId, mediaId);
-    if (hit) return { ...hit, cached: true };
+    if (hit) {
+      // Transcripciones viejas que quedaron vacias (musica): se completan con
+      // la descripcion visual sin volver a pagar Deepgram.
+      const upgraded = await withVisual(hit);
+      if (upgraded !== hit) saveTranscript(igUserId, mediaId, upgraded);
+      return { ...upgraded, transcript: transcriptText(upgraded), cached: true };
+    }
   }
-
   if (!apiKey) {
     return { mediaId, transcript: "", error: "Falta DEEPGRAM_API_KEY en el .env.", cached: false };
   }
   if (!mediaUrl) {
     return { mediaId, transcript: "", error: "Este media no tiene media_url (¿es imagen?).", cached: false };
   }
-
+  let data;
+  let dgError = null;
   try {
     const res = await fetch(DG_ENDPOINT, {
       method: "POST",
@@ -101,36 +158,36 @@ export async function transcribeMedia({ igUserId, mediaId, mediaUrl, apiKey, for
       body: JSON.stringify({ url: mediaUrl }),
     });
     const body = await res.json().catch(() => ({}));
-
     if (!res.ok || body.err_code || body.error) {
-      return {
+      dgError = body.err_msg || body.error || body.reason || `Deepgram HTTP ${res.status}`;
+      data = { mediaId, transcript: "", transcribedAt: new Date().toISOString(), deepgramError: dgError };
+    } else {
+      const alt = body?.results?.channels?.[0]?.alternatives?.[0];
+      data = {
         mediaId,
-        transcript: "",
-        error: body.err_msg || body.error || body.reason || `Deepgram HTTP ${res.status}`,
-        cached: false,
+        transcript: alt?.transcript || "",
+        confidence: alt?.confidence ?? null,
+        duration: body?.metadata?.duration ?? null,
+        transcribedAt: new Date().toISOString(),
       };
     }
-
-    const alt = body?.results?.channels?.[0]?.alternatives?.[0];
-    const data = {
-      mediaId,
-      transcript: alt?.transcript || "",
-      confidence: alt?.confidence ?? null,
-      duration: body?.metadata?.duration ?? null,
-      transcribedAt: new Date().toISOString(),
-    };
-    saveTranscript(igUserId, mediaId, data); // cache en disco
-    return { ...data, cached: false };
   } catch (err) {
-    return { mediaId, transcript: "", error: `Fallo de red con Deepgram: ${err.message}`, cached: false };
+    dgError = `Fallo de red con Deepgram: ${err.message}`;
+    data = { mediaId, transcript: "", transcribedAt: new Date().toISOString(), deepgramError: dgError };
   }
+
+  data = await withVisual(data);
+  // Con error de Deepgram y sin plan B no se guarda: se reintenta la proxima vez.
+  if (dgError && !data.visualSummary) return { mediaId, transcript: "", error: dgError, cached: false };
+  saveTranscript(igUserId, mediaId, data); // cache en disco
+  return { ...data, transcript: transcriptText(data), cached: false };
 }
 
 /**
  * Transcribe una lista de Reels con concurrencia limitada (para no saturar).
  * Solo procesa REELS/VIDEO con media_url; el resto se ignora.
  */
-export async function transcribeMediaBatch(igUserId, mediaList, apiKey, { concurrency = 3, force = false } = {}) {
+export async function transcribeMediaBatch(igUserId, mediaList, apiKey, { concurrency = 3, force = false, openaiKey = null } = {}) {
   const targets = mediaList.filter(
     (m) => m.mediaUrl && (m.mediaProductType === "REELS" || m.mediaType === "VIDEO")
   );
@@ -147,6 +204,9 @@ export async function transcribeMediaBatch(igUserId, mediaList, apiKey, { concur
         mediaUrl: m.mediaUrl,
         apiKey,
         force,
+        caption: m.caption,
+        thumbnailUrl: m.thumbnailUrl,
+        openaiKey,
       });
     }
   }
