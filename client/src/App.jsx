@@ -214,6 +214,24 @@ export default function App() {
     load({ useDemo: true });
   };
 
+  // Menu negro de la izquierda recogible (solo iconos). Se recuerda por navegador.
+  const [navCollapsed, setNavCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem("ip_nav_collapsed") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const toggleNav = () =>
+    setNavCollapsed((c) => {
+      try {
+        localStorage.setItem("ip_nav_collapsed", c ? "0" : "1");
+      } catch {
+        /* sin storage: solo no se recuerda */
+      }
+      return !c;
+    });
+
   const handleLogout = () => {
     clearStoredAuth();
     setAuthed(false);
@@ -448,9 +466,9 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <Sidebar activeTab={tab} onTabChange={setTab} username={profile?.username} onLogout={handleLogout} branding={demo ? null : branding} />
+      <Sidebar activeTab={tab} onTabChange={setTab} username={profile?.username} onLogout={handleLogout} branding={demo ? null : branding} collapsed={navCollapsed} onToggle={toggleNav} />
 
-      <div className="lg:pl-60">
+      <div className={`transition-[padding] duration-200 ${navCollapsed ? "lg:pl-16" : "lg:pl-60"}`}>
         <Header
           profile={profile}
           isDemo={!!report?.demo}

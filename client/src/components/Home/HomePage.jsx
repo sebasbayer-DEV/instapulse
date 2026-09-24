@@ -2,14 +2,13 @@
 // (plegadas), métricas clave con la salud de la cuenta primero, crecimiento,
 // la decisión que la IA recomienda, mejores horarios, avance del plan, el top
 // de contenido y, al final, el impulso de la semana.
-import { useState, Fragment } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AreaChart, Area, ResponsiveContainer, XAxis, YAxis, Tooltip, CartesianGrid, BarChart, Bar, Cell, ComposedChart, Line, ReferenceLine } from "recharts";
 import {
   Zap, ArrowRight, ListChecks, CheckCircle2, Users, Heart, BarChart3, Eye, Play, Sparkles, Clock, Star,
-  Activity, TrendingUp, FileText, ChevronsRight, ChevronsLeft, Info, Flame, MessageCircle, ThumbsUp, Bookmark,
+  Activity, TrendingUp, FileText, Info, Flame, MessageCircle, ThumbsUp, Bookmark,
 } from "lucide-react";
 import AiActionsBar from "../AI/AiActionsBar.jsx";
-import Gauge from "../Gauge.jsx";
 import MiniHeatmap from "../Shared/MiniHeatmap.jsx";
 import { readPlanProgress } from "../../lib/planState.js";
 import { weeklyMomentum, topRecentPosts, bestSlots, chrono, fmtInt, fmtK, fmtPct, postTitle, thumbOf, views, likes, comments } from "../../lib/derived.js";
@@ -191,18 +190,74 @@ function MiniGauge({ value = 0 }) {
   );
 }
 
+// Color segun la salud, por zona y con tono que se mueve dentro de ella:
+// quemada = rojos, en alerta = ambar/naranja, sana = verdes (mas intenso cuanto mas sana).
+const healthColor = (h) => {
+  const v = Math.max(0, Math.min(100, h));
+  if (v < 34) return `hsl(${Math.round(v * 0.45)}, 78%, 50%)`;
+  if (v < 67) return `hsl(${Math.round(28 + (v - 34) * 0.6)}, 88%, 47%)`;
+  return `hsl(${Math.round(100 + (v - 67) * 1.2)}, 62%, ${Math.round(44 - (v - 67) * 0.15)}%)`;
+};
+
+// Anillo de salud: se llena animado hasta el puntaje y cambia de tono con el estado.
+function HealthRing({ value }) {
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setShown(value));
+    return () => cancelAnimationFrame(id);
+  }, [value]);
+  const R = 42;
+  const C = 2 * Math.PI * R;
+  const color = healthColor(value);
+  return (
+    <div className="relative h-28 w-28 shrink-0">
+      <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
+        <circle cx="50" cy="50" r={R} fill="none" stroke="#EEF2F7" strokeWidth="10" />
+        <circle
+          cx="50"
+          cy="50"
+          r={R}
+          fill="none"
+          stroke={color}
+          strokeWidth="10"
+          strokeLinecap="round"
+          strokeDasharray={C}
+          strokeDashoffset={C * (1 - shown / 100)}
+          style={{ transition: "stroke-dashoffset 1.3s cubic-bezier(.2,.8,.2,1)" }}
+        />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <span className="text-3xl font-extrabold leading-none text-slate-900">{value}</span>
+        <span className="text-[11px] font-semibold text-slate-400">/100</span>
+      </div>
+    </div>
+  );
+}
+
 function HealthDetail({ health, onDiagnosis }) {
+  const factorsRef = useRef(null);
+  const score = healthScore(health?.burnIndex);
+  const zone = HEALTH[health?.zone] || HEALTH.amarillo;
   const factors = Object.entries(health?.breakdown || {}).sort((x, y) => y[1].contribution - x[1].contribution);
   // Cada factor tambien en escala de salud: 100 = sano.
   const zoneOf = (h) => (h >= 67 ? HEALTH.verde : h >= 34 ? HEALTH.amarillo : HEALTH.rojo);
-  // El termometro manda: centrado y grande; los factores van debajo, compactos.
+  const pill = health?.zone === "verde" ? "bg-sana/15 text-sana" : health?.zone === "rojo" ? "bg-quemada/10 text-quemada" : "bg-alerta/15 text-alerta";
   return (
     <div>
-      {/* Del mismo alto que las demas graficas de esta tarjeta (~240px). */}
-      <div className="mx-auto max-w-[300px]">
-        <Gauge value={healthScore(health?.burnIndex)} zone={health?.zone} diagnosis={health?.diagnosis} compact />
+      <div className="flex flex-wrap items-center gap-5">
+        <HealthRing value={score} />
+        <div className="min-w-0 flex-1">
+          <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-extrabold uppercase tracking-wide ${pill}`}>{zone.label}</span>
+          {health?.diagnosis && <p className="mt-2 text-sm text-slate-700">{health.diagnosis}</p>}
+          <button
+            onClick={() => factorsRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })}
+            className="mt-1.5 flex items-center gap-1 text-xs font-bold text-blue-600 hover:underline no-print"
+          >
+            Cómo se calcula <ArrowRight size={13} />
+          </button>
+        </div>
       </div>
-      <p className="mb-2 mt-6 text-[11px] font-bold uppercase tracking-wide text-slate-400">Qué lo está moviendo</p>
+      <p ref={factorsRef} className="mb-2 mt-5 text-[11px] font-bold uppercase tracking-wide text-slate-400">Qué lo está moviendo</p>
       <ul className="grid gap-x-5 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
         {factors.map(([key, f]) => {
           const h = 100 - f.score;
@@ -214,7 +269,7 @@ function HealthDetail({ health, onDiagnosis }) {
                 <span className={`text-[11px] font-bold ${z.text}`}>{z.label}</span>
               </div>
               <div className="mt-1 h-1 overflow-hidden rounded-full bg-slate-100">
-                <div className={`h-full rounded-full ${z.bar}`} style={{ width: `${Math.max(4, h)}%` }} />
+                <div className="h-full rounded-full" style={{ width: `${Math.max(4, h)}%`, background: healthColor(h) }} />
               </div>
               {f.explanation && <p className="mt-1 text-[11px] leading-snug text-slate-500">{f.explanation}</p>}
             </li>
@@ -593,32 +648,6 @@ function TopContent({ posts, meanReach, onAll }) {
   );
 }
 
-// Riel del panel lateral plegado: lo que hay adentro, y un toque lo abre.
-function SideRail({ onOpen }) {
-  const items = [
-    { icon: Sparkles, label: "Decisión recomendada por IA" },
-    { icon: Clock, label: "Mejores momentos para publicar" },
-    { icon: ListChecks, label: "Avance del plan" },
-  ];
-  return (
-    <div className="hidden xl:block no-print">
-      <button
-        onClick={onOpen}
-        title="Mostrar panel"
-        className="sticky top-24 flex w-16 flex-col items-center gap-4 rounded-2xl bg-carbon py-4 text-white shadow-sm transition hover:brightness-110"
-      >
-        <ChevronsLeft size={18} className="text-ambar" />
-        {items.map(({ icon: Icon, label }) => (
-          <span key={label} title={label} className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/10">
-            <Icon size={17} />
-          </span>
-        ))}
-        <span className="mt-1 text-[10px] font-bold tracking-wide text-white/60 [writing-mode:vertical-rl]">Mostrar panel</span>
-      </button>
-    </div>
-  );
-}
-
 // ---------- Página ----------
 export default function HomePage({ a, profile, isDemo, running, onTranscribe, onAnalyze, setTab }) {
   const [metric, setMetric] = useState("salud");
@@ -644,23 +673,6 @@ export default function HomePage({ a, profile, isDemo, running, onTranscribe, on
   const alcanceStatus = reachTrendHealth == null ? null : reachTrendHealth >= 67 ? { label: "Sano", tone: "bueno" } : reachTrendHealth >= 34 ? { label: "Bajando", tone: "medio" } : { label: "Cayendo", tone: "malo" };
   const seguidoresStatus = last30 == null ? null : last30 > 0 ? { label: "Creciendo", tone: "bueno" } : last30 === 0 ? { label: "Estable", tone: "medio" } : { label: "Bajando", tone: "malo" };
 
-  // Columna derecha plegable (solo en pantallas anchas): da espacio a las
-  // graficas. Se recuerda en este navegador.
-  const [sideOpen, setSideOpen] = useState(() => {
-    try {
-      return localStorage.getItem("ip_home_side") !== "0";
-    } catch {
-      return true;
-    }
-  });
-  const toggleSide = (open) => {
-    setSideOpen(open);
-    try {
-      localStorage.setItem("ip_home_side", open ? "1" : "0");
-    } catch {
-      /* sin storage: solo no se recuerda */
-    }
-  };
   const sideCards = (
     <>
       <DecisionCard diagnostico={diagnostico} onPlan={() => setTab("plan")} onRun={running ? null : onAnalyze} isDemo={isDemo} />
@@ -681,31 +693,12 @@ export default function HomePage({ a, profile, isDemo, running, onTranscribe, on
         <Stat selected={metric === "alcance"} onSelect={() => setMetric("alcance")} icon={Eye} tone="bg-blue-50 text-blue-600" label="Alcance medio" value={fmtInt(a.stats.meanReach)} sub="por publicación" spark={ordered.map((p) => p.insights.reach)} color="#2563EB" status={alcanceStatus} info="Cuántas cuentas distintas ven, en promedio, cada publicación. El estado dice si tu alcance reciente viene subiendo o cayendo frente a tus publicaciones anteriores." />
       </div>
 
-      <div className={`grid gap-5 ${sideOpen ? "xl:grid-cols-5" : "xl:grid-cols-[minmax(0,1fr)_64px]"}`}>
-        <div className={`space-y-5 ${sideOpen ? "xl:col-span-3" : ""}`}>
+      <div className="grid gap-5 xl:grid-cols-5">
+        <div className="space-y-5 xl:col-span-3">
           <GrowthCard growth={a.growth} posts={a.posts} stats={a.stats} profile={profile} mode={metric} setMode={setMetric} strongest={strongest} health={{ burnIndex: a.burnIndex, zone: a.zone, diagnosis: a.diagnosis, breakdown: a.breakdown }} onDiagnosis={() => setTab("diagnostico_ia")} />
           <TopContent posts={a.posts} meanReach={a.stats.meanReach} onAll={() => setTab("publicaciones")} />
         </div>
-        {sideOpen ? (
-          <div className="space-y-5 xl:col-span-2">
-            <div className="hidden items-center justify-between rounded-2xl bg-carbon px-4 py-2.5 text-white xl:flex no-print">
-              <span className="text-xs font-bold uppercase tracking-wide text-white/60">Panel lateral</span>
-              <button
-                onClick={() => toggleSide(false)}
-                className="flex items-center gap-1.5 rounded-full bg-ambar px-3.5 py-1.5 text-xs font-extrabold text-carbon transition hover:brightness-105"
-              >
-                Ocultar y ampliar gráficas <ChevronsRight size={15} />
-              </button>
-            </div>
-            {sideCards}
-          </div>
-        ) : (
-          <Fragment>
-            {/* En pantallas chicas las columnas se apilan: ahi no se oculta nada. */}
-            <div className="space-y-5 xl:hidden">{sideCards}</div>
-            <SideRail onOpen={() => toggleSide(true)} />
-          </Fragment>
-        )}
+        <div className="space-y-5 xl:col-span-2">{sideCards}</div>
       </div>
 
       {/* Lectura de la semana + salud de la cuenta: al final, despues de los numeros. */}
