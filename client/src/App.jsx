@@ -5,7 +5,7 @@ import { MOCK_REPORT } from "./lib/mock.js";
 import { getStoredAuth, clearStoredAuth } from "./lib/auth.js";
 import LoginPage from "./components/Auth/LoginPage.jsx";
 import Sidebar, { MobileNav, NAV_ITEMS } from "./components/Layout/Sidebar.jsx";
-import { routePath } from "./lib/basePath.js";
+import { routePath, appUrl } from "./lib/basePath.js";
 import Header from "./components/Layout/Header.jsx";
 import LoadingState from "./components/Layout/LoadingState.jsx";
 import PostsPage from "./components/Posts/PostsPage.jsx";
@@ -781,9 +781,14 @@ export default function App() {
                 />
               )}
 
-              <p className="pb-6 text-center text-xs text-slate-600">
-                Generado {new Date(report.generatedAt).toLocaleString("es")} · InstaPulse
-              </p>
+              <footer className="pb-6 text-center text-xs text-slate-600 no-print">
+                <p>Generado {new Date(report.generatedAt).toLocaleString("es")} · InstaPulse</p>
+                <p className="mt-2 flex flex-wrap justify-center gap-x-4 gap-y-1">
+                  <a href={appUrl("/privacidad")} className="font-semibold text-slate-500 hover:text-slate-900 hover:underline">Política de privacidad</a>
+                  <a href={appUrl("/terminos")} className="font-semibold text-slate-500 hover:text-slate-900 hover:underline">Términos de servicio</a>
+                  <a href={appUrl("/eliminar-datos")} className="font-semibold text-slate-500 hover:text-slate-900 hover:underline">Eliminar mis datos</a>
+                </p>
+              </footer>
             </div>
           )}
         </main>
