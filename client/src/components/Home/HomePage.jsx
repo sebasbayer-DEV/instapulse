@@ -8,16 +8,11 @@ import {
   Calendar, TrendingUp, FileText, Flame, MessageCircle, ThumbsUp, Bookmark,
 } from "lucide-react";
 import AiActionsBar from "../AI/AiActionsBar.jsx";
+import Gauge from "../Gauge.jsx";
 import MiniHeatmap from "../Shared/MiniHeatmap.jsx";
 import { nextMonthlyRun } from "../../lib/aiSchedule.js";
 import { readPlanProgress } from "../../lib/planState.js";
 import { weeklyMomentum, topRecentPosts, bestSlots, chrono, fmtInt, fmtK, fmtPct, postTitle, thumbOf, views, likes, comments } from "../../lib/derived.js";
-
-const HEALTH = {
-  verde: { label: "Cuenta saludable", chip: "bg-sana/15 text-sana", dot: "bg-sana" },
-  amarillo: { label: "Cuenta en alerta", chip: "bg-ambar/20 text-ambar-dark", dot: "bg-ambar" },
-  rojo: { label: "Cuenta quemada", chip: "bg-quemada/15 text-quemada", dot: "bg-quemada" },
-};
 
 function Spark({ data, color, height = 44 }) {
   if (!data || data.length < 2) return null;
@@ -42,7 +37,6 @@ function Spark({ data, color, height = 44 }) {
 // ---------- Impulso de la semana ----------
 function MomentumBanner({ momentum, zone, burnIndex, diagnosis, onDiagnosis, onPlan }) {
   const m = momentum;
-  const h = HEALTH[zone] || HEALTH.amarillo;
   const cat = m.topCategory;
   const title = m.gained ? "Tu cuenta ganó impulso esta semana." : "Tu cuenta perdió impulso esta semana.";
   const hasCat = cat && cat.lift > 0;
@@ -58,7 +52,7 @@ function MomentumBanner({ momentum, zone, burnIndex, diagnosis, onDiagnosis, onP
       : `Tus últimas publicaciones alcanzaron ${Math.abs(m.pct)}% menos cuentas que las anteriores. Revisa el diagnóstico para saber qué cambiar.`;
 
   return (
-    <section className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm print-card lg:grid-cols-[1.25fr_1fr_0.8fr]">
+    <section className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm print-card lg:grid-cols-[1.2fr_0.9fr_1fr]">
       <div className="flex gap-4">
         <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-ambar text-carbon">
           <Zap size={26} />
@@ -88,18 +82,11 @@ function MomentumBanner({ momentum, zone, burnIndex, diagnosis, onDiagnosis, onP
         </div>
       </div>
 
+      {/* Salud de la cuenta: el termometro de siempre (0 = sana, 100 = quemada). */}
       <div className="rounded-xl border border-slate-200 bg-marfil/60 p-4">
-        <div className="flex items-center justify-between gap-2">
-          <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm font-bold ${h.chip}`}>
-            <span className={`h-2 w-2 rounded-full ${h.dot}`} /> {h.label}
-          </span>
-          <span className="text-right leading-none" title="Índice de salud: más bajo es más sano">
-            <span className="text-2xl font-extrabold text-slate-900">{burnIndex}</span>
-            <span className="text-xs font-semibold text-slate-400">/100</span>
-          </span>
-        </div>
-        <p className="mt-2 text-xs leading-relaxed text-slate-600">{diagnosis}</p>
-        <p className="mt-3 flex items-center gap-1.5 border-t border-slate-200 pt-2 text-[11px] font-semibold text-slate-600">
+        <p className="text-center text-xs font-bold uppercase tracking-wide text-slate-500">Salud de tu cuenta</p>
+        <Gauge value={burnIndex} zone={zone} diagnosis={diagnosis} compact />
+        <p className="mt-3 flex items-center justify-center gap-1.5 border-t border-slate-200 pt-2 text-[11px] font-semibold text-slate-600">
           <Calendar size={12} /> Próximo análisis automático · {nextMonthlyRun()}
         </p>
       </div>
@@ -406,8 +393,6 @@ export default function HomePage({ a, profile, isDemo, running, onTranscribe, on
     <div className="space-y-5">
       <AiActionsBar aiStatus={a.aiStatus} isDemo={isDemo} running={running} onTranscribe={onTranscribe} onAnalyze={onAnalyze} />
 
-      <MomentumBanner momentum={momentum} zone={a.zone} burnIndex={a.burnIndex} diagnosis={a.diagnosis} onDiagnosis={() => setTab("diagnostico_ia")} onPlan={() => setTab("plan")} />
-
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <Stat selected={metric === "seguidores"} onSelect={() => setMetric("seguidores")} icon={Users} tone="bg-blue-50 text-blue-600" label="Seguidores" value={fmtInt(profile?.followersCount)} delta={last30 != null ? last30 : null} deltaLabel={last30 != null ? `${fmtInt(Math.abs(last30))} en 30 días` : null} spark={followersSpark.length > 1 ? followersSpark : ordered.map((p) => p.insights.reach)} color="#2563EB" />
         <Stat selected={metric === "engagement"} onSelect={() => setMetric("engagement")} icon={Heart} tone="bg-red-50 text-red-500" label="Engagement" value={fmtPct(a.stats.avgEngagementRate)} delta={erIndicator?.trendPct} spark={ordered.map((p) => p.engagementRate ?? 0)} color="#2563EB" />
@@ -427,6 +412,9 @@ export default function HomePage({ a, profile, isDemo, running, onTranscribe, on
           <PlanProgressCard categorization={categorization} username={profile?.username} onPlan={() => setTab("plan")} />
         </div>
       </div>
+
+      {/* Lectura de la semana + salud de la cuenta: al final, despues de los numeros. */}
+      <MomentumBanner momentum={momentum} zone={a.zone} burnIndex={a.burnIndex} diagnosis={a.diagnosis} onDiagnosis={() => setTab("diagnostico_ia")} onPlan={() => setTab("plan")} />
     </div>
   );
 }

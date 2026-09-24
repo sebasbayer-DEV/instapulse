@@ -1,7 +1,10 @@
 // Barra del home con las dos acciones de IA, en dos pasos: transcribir los
 // videos y generar el análisis. Cada una dice en qué va (Reels transcritos,
 // último análisis) y cuándo toca el análisis automático.
-import { Mic, Sparkles, Loader2, ArrowRight, BrainCircuit } from "lucide-react";
+// Va plegada por defecto: arriba del home manda lo que la gente viene a ver
+// (las métricas); este panel se abre cuando se quiere correr la IA.
+import { useEffect, useState } from "react";
+import { Mic, Sparkles, Loader2, ArrowRight, BrainCircuit, ChevronDown } from "lucide-react";
 import { nextMonthlyRun } from "../../lib/aiSchedule.js";
 import { timeAgo } from "../../lib/timeAgo.js";
 
@@ -22,17 +25,49 @@ export default function AiActionsBar({ aiStatus, isDemo, running, onTranscribe, 
   const busyA = running === "analysis" || running === "monthly";
   const lastAnalysis = s.lastAnalysisAt ? timeAgo(s.lastAnalysisAt).toLowerCase() : "nunca";
 
+  // Abierto/cerrado se recuerda en este navegador; si hay una corrida de IA
+  // en curso se abre solo para ver el progreso.
+  const [open, setOpen] = useState(() => {
+    try {
+      return localStorage.getItem("ip_ai_panel_open") === "1";
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    if (running) setOpen(true);
+  }, [running]);
+  const toggle = () => {
+    setOpen((o) => {
+      try {
+        localStorage.setItem("ip_ai_panel_open", o ? "0" : "1");
+      } catch {
+        /* sin storage: solo no se recuerda */
+      }
+      return !o;
+    });
+  };
+
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm no-print">
-      <div className="mb-4 flex items-center gap-3">
-        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+    <section className="rounded-2xl border border-slate-200 bg-white shadow-sm no-print">
+      <button onClick={toggle} aria-expanded={open} className="flex w-full items-center gap-3 p-5 text-left">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
           <BrainCircuit size={22} />
         </span>
-        <div>
+        <div className="min-w-0 flex-1">
           <h2 className="text-lg font-extrabold text-slate-900">Inteligencia de tu cuenta</h2>
-          <p className="text-sm text-slate-500">Primero transcribe tus videos; después la IA analiza lo que dices, no solo el caption.</p>
+          <p className="truncate text-sm text-slate-500">
+            {open
+              ? "Primero transcribe tus videos; después la IA analiza lo que dices, no solo el caption."
+              : `${total ? `${done} de ${total} Reels transcritos` : "Sin Reels transcritos"} · último análisis ${lastAnalysis}`}
+          </p>
         </div>
-      </div>
+        {running && <Loader2 size={16} className="shrink-0 animate-spin text-ambar-dark" />}
+        <ChevronDown size={20} className={`shrink-0 text-slate-400 transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+
+      {open && (
+      <div className="animate-fadein px-5 pb-5">
 
       <div className="flex flex-col items-stretch gap-3 lg:flex-row lg:items-center">
         {/* Paso 1: transcribir */}
@@ -94,6 +129,8 @@ export default function AiActionsBar({ aiStatus, isDemo, running, onTranscribe, 
           </button>
         </div>
       </div>
+      </div>
+      )}
     </section>
   );
 }

@@ -31,14 +31,14 @@ const ZONE_LABEL = {
   rojo: { text: "QUEMADA", color: "text-quemada", glow: "#ef4444" },
 };
 
-export default function Gauge({ value = 0, zone = "verde", diagnosis = "" }) {
+export default function Gauge({ value = 0, zone = "verde", diagnosis = "", compact = false }) {
   const animated = useCountUp(value, { duration: 1400, decimals: 1 });
   const needle = polar(valueToAngle(animated));
   const label = ZONE_LABEL[zone] || ZONE_LABEL.verde;
 
   return (
     <div className="flex flex-col items-center">
-      <svg viewBox="0 0 300 180" className="w-full max-w-md overflow-visible">
+      <svg viewBox="0 0 300 205" className={`w-full overflow-visible ${compact ? "max-w-[220px]" : "max-w-md"}`}>
         {/* Zonas */}
         <path d={arcPath(0, 33)} fill="none" stroke="#22c55e" strokeWidth="22" strokeLinecap="round" />
         <path d={arcPath(34, 66)} fill="none" stroke="#f59e0b" strokeWidth="22" />
@@ -57,17 +57,15 @@ export default function Gauge({ value = 0, zone = "verde", diagnosis = "" }) {
         />
         <circle cx={CX} cy={CY} r="9" fill="#0f172a" />
 
-        {/* Numero grande */}
-        <text x={CX} y={110} textAnchor="middle" className="fill-slate-900" fontSize="40" fontWeight="800">
+        {/* Numero grande: debajo del eje, para que la aguja nunca lo tape. */}
+        <text x={CX} y={196} textAnchor="middle" className="fill-slate-900" fontSize="34" fontWeight="800">
           {Math.round(animated)}
-        </text>
-        <text x={CX} y={132} textAnchor="middle" className="fill-slate-500" fontSize="12">
-          / 100
+          <tspan className="fill-slate-400" fontSize="13" fontWeight="600" dx="3">/100</tspan>
         </text>
       </svg>
 
-      <div className={`mt-1 animate-fadein text-2xl font-extrabold tracking-wide ${label.color}`}>{label.text}</div>
-      {diagnosis && <p className="mt-2 max-w-lg animate-fadein text-center text-slate-600">{diagnosis}</p>}
+      <div className={`mt-1 animate-fadein font-extrabold tracking-wide ${compact ? "text-lg" : "text-2xl"} ${label.color}`}>{label.text}</div>
+      {diagnosis && <p className={`mt-2 max-w-lg animate-fadein text-center text-slate-600 ${compact ? "text-xs leading-relaxed" : ""}`}>{diagnosis}</p>}
     </div>
   );
 }
