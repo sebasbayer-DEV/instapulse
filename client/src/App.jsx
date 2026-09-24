@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { useLang, tx, locale } from "./lib/i18n.js";
 import { RefreshCw } from "lucide-react";
 import { fetchReport, transcribeReels, categorizeContent, generateIdeas, analyzeSentiment, completeOAuthLogin, getPlan, addPlanItem } from "./lib/api.js";
-import { MOCK_REPORT } from "./lib/mock.js";
+import { getMockReport } from "./lib/mock.js";
 import { getStoredAuth, clearStoredAuth } from "./lib/auth.js";
 import LoginPage from "./components/Auth/LoginPage.jsx";
 import Sidebar, { MobileNav, NAV_ITEMS } from "./components/Layout/Sidebar.jsx";
@@ -77,7 +77,7 @@ const navLabel = (id) => NAV_ITEMS.find((n) => n.id === id)?.label;
 
 export default function App() {
   // Re-render de toda la app al cambiar de idioma (los textos usan tx()).
-  useLang();
+  const lang = useLang();
   const [authed, setAuthed] = useState(() => !!getStoredAuth());
   const [oauthResult, setOauthResult] = useState(null); // {accessToken, pages} tras login con Facebook
   const [oauthError, setOauthError] = useState(null);
@@ -97,6 +97,11 @@ export default function App() {
   const [aiJob, setAiJob] = useState(null);
   const [aiModalOpen, setAiModalOpen] = useState(false);
   const monthlyChecked = useRef(false);
+  // En modo demo los datos de ejemplo tambien cambian de idioma.
+  useEffect(() => {
+    if (demo) setReport(getMockReport());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lang]);
   const [ideating, setIdeating] = useState(false);
   const [sentimenting, setSentimenting] = useState(false);
   const [tab, setTab] = useState("diagnostico");
@@ -176,7 +181,7 @@ export default function App() {
   const load = useCallback(async ({ refresh = false, useDemo = demo } = {}) => {
     setError(null);
     if (useDemo) {
-      setReport(MOCK_REPORT);
+      setReport(getMockReport());
       return;
     }
     // Con datos ya en pantalla, "Actualizar datos" tambien corre por detras.
