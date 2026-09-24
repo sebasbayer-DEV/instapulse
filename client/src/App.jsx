@@ -303,7 +303,7 @@ export default function App() {
     try {
       if (kind === "transcribe" || kind === "monthly") {
         try {
-          const r = await transcribeReels({ limit: rangeRef.current });
+          const r = await transcribeReels({ limit: 50 }); // la IA siempre sobre las ultimas 50 (recomendado)
           lines.push(`${r.transcritos}/${r.totalReels} Reels transcritos (${r.nuevos} nuevos)`);
         } catch (err) {
           // En el mensual, sin Deepgram igual se corre el analisis (con captions).
@@ -313,7 +313,7 @@ export default function App() {
         setAiJob((j) => ({ ...j, minStep: 1 }));
       }
       if (kind === "analysis" || kind === "monthly") {
-        const r = await categorizeContent({ limit: rangeRef.current, force: true });
+        const r = await categorizeContent({ limit: 50, force: true });
         lines.push(`${r.analyzedPosts} publicaciones analizadas con ${r.model}`);
         lines.push(`${r.categorias.length} temas y ${r.hooks.length} tipos de hook`);
         if (r.diagnostico?.recomendaciones?.length) lines.push(`${r.diagnostico.recomendaciones.length} recomendaciones priorizadas`);
@@ -358,7 +358,7 @@ export default function App() {
     setIdeating(true);
     setTranscribeMsg("💡 Generando tu plan de contenido de 2 semanas con IA…");
     try {
-      const r = await generateIdeas({ limit: rangeRef.current });
+      const r = await generateIdeas({ limit: 50 });
       setTranscribeMsg(`✅ Plan generado: ${r.calendario.length} ideas. Actualizando…`);
       await load({ refresh: true });
     } catch (err) {
@@ -598,6 +598,7 @@ export default function App() {
                   onTranscribe={() => runAiJob("transcribe")}
                   onAnalyze={() => runAiJob("analysis")}
                   setTab={goTo}
+                  range={range}
                 />
               )}
 

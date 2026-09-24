@@ -276,15 +276,19 @@ async function getAccountData(refresh, ig, allowStale = false) {
 
 // Periodo de analisis que elige el usuario en el selector de fechas:
 //  - "50" (por defecto, recomendado): las ultimas N publicaciones (max 100).
-//  - "30d" | "90d" | "180d" | "365d": todas las publicaciones de ese rango.
+//  - "7d" | "30d" | "90d" | "180d" | "365d": todas las publicaciones de ese rango.
+//  - "2026-07-01_2026-08-15": rango personalizado (fechas inclusive).
 // Se acepta ?range= (nuevo) o ?limit= (compatibilidad).
-const RANGE_DAYS = new Set([30, 90, 180, 365]);
+const RANGE_DAYS = new Set([7, 30, 90, 180, 365]);
 const MAX_RANGE_POSTS = 400; // tope de seguridad para cuentas que publican muchisimo
+const MAX_SCAN_PAGES = 30; // hasta ~3000 publicaciones recorridas buscando un rango viejo
 
 function rangeSpec(query = {}) {
   const r = String(query.range || "");
   const m = /^(\d+)d$/.exec(r);
   if (m && RANGE_DAYS.has(Number(m[1]))) return `${m[1]}d`;
+  const c = /^(\d{4}-\d{2}-\d{2})_(\d{4}-\d{2}-\d{2})$/.exec(r);
+  if (c && !Number.isNaN(Date.parse(c[1])) && !Number.isNaN(Date.parse(c[2])) && c[1] <= c[2]) return r;
   const n = parseInt(r || query.limit, 10);
   return Math.min(Number.isFinite(n) && n > 0 ? n : 50, 100);
 }
@@ -307,17 +311,29 @@ async function mapLimit(items, limit, fn) {
 
 const MEDIA_FIELDS = "id,media_type,media_product_type,timestamp,caption,like_count,comments_count,permalink,thumbnail_url,media_url";
 
+// Limites [desde, hasta] en ms de un spec de fechas, o null si es "ultimas N".
+function rangeBounds(spec) {
+  if (typeof spec !== "string") return null;
+  const c = /^(\d{4}-\d{2}-\d{2})_(\d{4}-\d{2}-\d{2})$/.exec(spec);
+  // Fechas del usuario en hora Colombia (UTC-5): de 00:00 del inicio a 23:59 del final.
+  if (c) return [Date.parse(`${c[1]}T00:00:00-05:00`), Date.parse(`${c[2]}T23:59:59-05:00`)];
+  const days = parseInt(spec, 10);
+  return days ? [Date.now() - days * 24 * 60 * 60 * 1000, Date.now()] : null;
+}
+
 async function listMedia(spec, ig) {
-  const days = typeof spec === "string" ? parseInt(spec, 10) : null;
-  if (!days) {
+  const bounds = rangeBounds(spec);
+  if (!bounds) {
     const list = await graphGet({ version: GRAPH_API_VERSION, path: `${ig.igUserId}/media`, params: { fields: MEDIA_FIELDS, limit: spec }, token: ig.accessToken });
     return list.data || [];
   }
-  // Rango por fechas: se pagina hasta pasar el corte (los posts vienen del mas nuevo al mas viejo).
-  const since = Date.now() - days * 24 * 60 * 60 * 1000;
+  // Rango por fechas: se pagina hasta pasar el inicio (los posts vienen del
+  // mas nuevo al mas viejo); los posteriores al final del rango se saltan.
+  const [since, until] = bounds;
   const out = [];
   let after;
-  while (out.length < MAX_RANGE_POSTS) {
+  let pages = 0;
+  while (out.length < MAX_RANGE_POSTS && pages++ < MAX_SCAN_PAGES) {
     const page = await graphGet({
       version: GRAPH_API_VERSION,
       path: `${ig.igUserId}/media`,
@@ -327,11 +343,12 @@ async function listMedia(spec, ig) {
     const items = page.data || [];
     let reachedCutoff = false;
     for (const m of items) {
-      if (Date.parse(m.timestamp) < since) {
+      const t = Date.parse(m.timestamp);
+      if (t < since) {
         reachedCutoff = true;
         break;
       }
-      out.push(m);
+      if (t <= until) out.push(m);
     }
     after = page.paging?.cursors?.after;
     if (reachedCutoff || !page.paging?.next || !items.length) break;
@@ -462,7 +479,13 @@ app.get("/api/report", requireIgAuth, async (req, res) => {
         }), 6 * 60 * 60 * 1000, { allowStale }
       ).catch((e) => ({ ok: false, error: { message: e.message } })),
     ]);
-    analysis.growth = growth;
+    // Con un periodo por fechas, la serie diaria de seguidores se recorta a
+    // ese rango (Instagram solo da 30 dias; lo que no haya, no se inventa).
+    const bounds = rangeBounds(limit);
+    analysis.growth =
+      bounds && Array.isArray(growth?.daily)
+        ? { ...growth, daily: growth.daily.filter((d) => { const t = Date.parse(`${d.date}T12:00:00-05:00`); return t >= bounds[0] && t <= bounds[1]; }) }
+        : growth;
     analysis.demographics = demographics;
     if (analysis.mentions) analysis.mentions.tagged = tagged;
     analysis.sentiment = getCachedSentiment(ig.igUserId); // solo si ya se corrio /api/sentiment
@@ -486,6 +509,7 @@ app.get("/api/report", requireIgAuth, async (req, res) => {
       generatedAt: new Date().toISOString(),
       // true si algo vino del cache vencido: el frontend dispara la actualizacion.
       stale: !!(account.stale || media.stale || growth?.stale || demographics?.stale || tagged?.stale),
+      range: limit,
       account,
       analysis,
     });

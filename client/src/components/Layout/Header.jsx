@@ -7,6 +7,7 @@ import { Calendar, RefreshCw, MoreHorizontal, Mic, Sparkles, Lightbulb, Download
 // analiza mejor); los rangos por fecha traen todas las publicaciones del periodo.
 export const RANGES = [
   { id: "50", label: "Últimas 50 publicaciones", hint: "Recomendado" },
+  { id: "7d", label: "Últimos 7 días" },
   { id: "30d", label: "Últimos 30 días" },
   { id: "90d", label: "Últimos 90 días" },
   { id: "180d", label: "Últimos 6 meses" },
@@ -22,7 +23,14 @@ function RangePicker({ range, onChange, dates, postCount, disabled }) {
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
   }, [open]);
-  const current = RANGES.find((r) => r.id === String(range)) || RANGES[0];
+  const custom = /^(\d{4}-\d{2}-\d{2})_(\d{4}-\d{2}-\d{2})$/.exec(String(range || ""));
+  const current = RANGES.find((r) => r.id === String(range)) || (custom ? { id: "custom", label: "Personalizado" } : RANGES[0]);
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
+  const [from, setFrom] = useState(custom?.[1] || "");
+  const [to, setTo] = useState(custom?.[2] || today);
+  const fmt = (d) => new Date(`${d}T12:00:00`).toLocaleDateString("es", { day: "numeric", month: "short", year: d.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric" });
+  const buttonLabel = custom ? `${fmt(custom[1])} – ${fmt(custom[2])}` : dates;
+  const validCustom = from && to && from <= to && to <= today;
   return (
     <div ref={ref} className="relative hidden sm:block">
       <button
@@ -32,7 +40,7 @@ function RangePicker({ range, onChange, dates, postCount, disabled }) {
         title={current.label}
       >
         <Calendar size={15} className="text-slate-500" />
-        {dates}
+        {buttonLabel}
         <ChevronDown size={14} className={`text-slate-400 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
       {open && (
@@ -57,8 +65,26 @@ function RangePicker({ range, onChange, dates, postCount, disabled }) {
               </button>
             );
           })}
-          <p className="border-t border-slate-100 px-3 pb-1.5 pt-2 text-[11px] leading-snug text-slate-500">
-            {postCount ? `Ahora: ${postCount} publicaciones analizadas. ` : ""}Los análisis con IA funcionan mejor con las últimas 50. Los seguidores día a día van hasta 30 días (límite de Instagram).
+          <div className={`mt-1 rounded-lg border px-3 py-2.5 ${current.id === "custom" ? "border-ambar/60 bg-ambar/5" : "border-slate-100"}`}>
+            <p className="text-xs font-bold text-slate-700">Personalizado</p>
+            <div className="mt-1.5 flex items-center gap-1.5">
+              <input type="date" value={from} max={to || today} onChange={(e) => setFrom(e.target.value)} className="min-w-0 flex-1 rounded-md border border-slate-300 px-2 py-1 text-xs" aria-label="Desde" />
+              <span className="text-xs text-slate-400">a</span>
+              <input type="date" value={to} min={from || undefined} max={today} onChange={(e) => setTo(e.target.value)} className="min-w-0 flex-1 rounded-md border border-slate-300 px-2 py-1 text-xs" aria-label="Hasta" />
+            </div>
+            <button
+              disabled={!validCustom}
+              onClick={() => {
+                setOpen(false);
+                onChange?.(`${from}_${to}`, `del ${fmt(from)} al ${fmt(to)}`);
+              }}
+              className="mt-2 w-full rounded-md bg-carbon py-1.5 text-xs font-bold text-white hover:bg-accent-dark disabled:opacity-40"
+            >
+              Ver este periodo
+            </button>
+          </div>
+          <p className="px-3 pb-1.5 pt-2 text-[11px] leading-snug text-slate-500">
+            {postCount != null ? `Ahora: ${postCount} publicaciones en el periodo. ` : ""}Los análisis con IA siempre usan tus últimas 50 publicaciones. Los seguidores día a día solo existen de los últimos 30 días (límite de Instagram).
           </p>
         </div>
       )}

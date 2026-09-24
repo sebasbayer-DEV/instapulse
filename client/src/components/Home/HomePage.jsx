@@ -263,20 +263,25 @@ function FormulaTip({ factors, score }) {
       <span
         className={`absolute left-0 top-6 z-30 w-80 rounded-xl bg-carbon p-3.5 text-left text-xs leading-relaxed text-white shadow-xl ${open ? "block" : "hidden"} group-hover/formula:block`}
       >
-        <span className="block font-bold text-ambar">Salud = 100 − índice de desgaste</span>
+        <span className="block font-bold text-ambar">Salud = suma de (salud de cada factor × su peso)</span>
         <span className="mt-1 block text-white/70">
-          Cada factor se puntúa de 0 (sano) a 100 (quemado) y pesa según su importancia. El índice es la suma de puntaje × peso.
+          Cada factor se mide de 0 (quemado) a 100 (sano) y pesa según su importancia. Los pesos suman 100%.
         </span>
         <span className="mt-2 block space-y-1">
-          {factors.map(([key, f]) => (
-            <span key={key} className="flex justify-between gap-3">
-              <span className="text-white/80">{FACTORS[key] || key} <span className="text-white/40">× {Math.round(f.weight * 100)}%</span></span>
-              <span className="tabular-nums text-white/60">{f.contribution.toLocaleString("es")}</span>
-            </span>
-          ))}
+          {factors.map(([key, f]) => {
+            const h = 100 - f.score;
+            return (
+              <span key={key} className="flex justify-between gap-3">
+                <span className="text-white/80">
+                  {FACTORS[key] || key} <span className="text-white/40">{h} × {Math.round(f.weight * 100)}%</span>
+                </span>
+                <span className="tabular-nums text-white/60">{(h * f.weight).toLocaleString("es", { maximumFractionDigits: 1 })}</span>
+              </span>
+            );
+          })}
         </span>
         <span className="mt-2 flex justify-between border-t border-white/15 pt-2 font-bold">
-          <span>Índice {Math.round(100 - score)} → salud</span>
+          <span>Salud de tu cuenta</span>
           <span className="text-ambar">{score}/100</span>
         </span>
       </span>
@@ -406,7 +411,16 @@ function ExtraChart({ mode, growth, followersData, ordered, meanReach }) {
   );
 }
 
-function GrowthCard({ growth, posts, stats, profile, mode, setMode, strongest, health, onDiagnosis }) {
+// Dias que cubre el periodo elegido (null para "ultimas N publicaciones").
+function rangeDays(range) {
+  const r = String(range || "");
+  const c = /^(\d{4}-\d{2}-\d{2})_(\d{4}-\d{2}-\d{2})$/.exec(r);
+  if (c) return Math.round((Date.parse(c[2]) - Date.parse(c[1])) / 86400000) + 1;
+  const d = /^(\d+)d$/.exec(r);
+  return d ? Number(d[1]) : null;
+}
+
+function GrowthCard({ growth, posts, stats, profile, mode, setMode, strongest, health, onDiagnosis, range }) {
   const daily = growth?.daily || [];
   const netSum = daily.reduce((s, d) => s + d.net, 0);
   let running = (growth?.currentFollowers || 0) - netSum;
@@ -424,6 +438,10 @@ function GrowthCard({ growth, posts, stats, profile, mode, setMode, strongest, h
   };
   const m = METRICS[mode] || METRICS.seguidores;
   const extra = EXTRA[mode];
+  const fmtD = (t) => new Date(t).toLocaleDateString("es", { day: "numeric", month: "short" });
+  const postsPeriod = ordered.length ? `${ordered.length} publicaciones, ${fmtD(ordered[0].timestamp)} – ${fmtD(ordered[ordered.length - 1].timestamp)}` : null;
+  // Instagram solo entrega los seguidores dia a dia de los ultimos 30 dias.
+  const followersCapped = (mode === "seguidores" || mode === "ritmo" || mode === "proyeccion") && (rangeDays(range) || 0) > 30;
   const data = series[mode] || [];
   const isPct = mode === "engagement" || mode === "reach_rate";
   const weekly = (growth?.weekly || []).map((w) => w.net);
@@ -436,7 +454,10 @@ function GrowthCard({ growth, posts, stats, profile, mode, setMode, strongest, h
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-blue-600">{mode === "salud" ? <Activity size={16} /> : <Users size={16} />}</span>
           <div>
             <h2 className="text-base font-extrabold text-slate-900">{extra ? extra.title : mode === "seguidores" ? "Crecimiento de la cuenta" : mode === "salud" ? "Salud de tu cuenta" : `${m.label} en detalle`}</h2>
-            <p className="text-xs text-slate-500">{extra ? extra.sub(growth, ordered.length) : m.sub(daily.length || 30, strongest)}</p>
+            <p className="text-xs text-slate-500">
+              {extra ? extra.sub(growth, ordered.length) : m.sub(daily.length || 30, strongest)}
+              {postsPeriod && mode !== "seguidores" && mode !== "salud" && mode !== "ritmo" && mode !== "proyeccion" && <span className="text-slate-400"> · {postsPeriod}</span>}
+            </p>
           </div>
         </div>
         <div className="flex rounded-lg bg-slate-100 p-0.5 no-print">
@@ -446,6 +467,11 @@ function GrowthCard({ growth, posts, stats, profile, mode, setMode, strongest, h
         </div>
       </div>
 
+      {followersCapped && (
+        <p className="mb-3 rounded-lg bg-ambar/10 px-3 py-2 text-xs text-slate-700">
+          <b>Instagram solo entrega los seguidores día a día de los últimos 30 días</b>, por eso esta gráfica no cubre todo el periodo. Engagement, reach rate y alcance sí muestran el periodo completo, y desde ahora InstaPulse guarda tu historial diario de seguidores para que esta gráfica vaya creciendo.
+        </p>
+      )}
       {mode === "salud" ? (
         <HealthDetail health={health} onDiagnosis={onDiagnosis} />
       ) : extra ? (
@@ -693,7 +719,7 @@ function TopContent({ posts, meanReach, onAll }) {
 }
 
 // ---------- Página ----------
-export default function HomePage({ a, profile, isDemo, running, onTranscribe, onAnalyze, setTab }) {
+export default function HomePage({ a, profile, isDemo, running, onTranscribe, onAnalyze, setTab, range = "50" }) {
   const [metric, setMetric] = useState("salud");
   const categorization = a.contentIntelligence?.categorization;
   const diagnostico = categorization?.diagnostico;
@@ -739,7 +765,7 @@ export default function HomePage({ a, profile, isDemo, running, onTranscribe, on
 
       <div className="grid gap-5 xl:grid-cols-5">
         <div className="space-y-5 xl:col-span-3">
-          <GrowthCard growth={a.growth} posts={a.posts} stats={a.stats} profile={profile} mode={metric} setMode={setMetric} strongest={strongest} health={{ burnIndex: a.burnIndex, zone: a.zone, diagnosis: a.diagnosis, breakdown: a.breakdown }} onDiagnosis={() => setTab("diagnostico_ia")} />
+          <GrowthCard range={range} growth={a.growth} posts={a.posts} stats={a.stats} profile={profile} mode={metric} setMode={setMetric} strongest={strongest} health={{ burnIndex: a.burnIndex, zone: a.zone, diagnosis: a.diagnosis, breakdown: a.breakdown }} onDiagnosis={() => setTab("diagnostico_ia")} />
           <TopContent posts={a.posts} meanReach={a.stats.meanReach} onAll={() => setTab("publicaciones")} />
         </div>
         <div className="space-y-5 xl:col-span-2">{sideCards}</div>
