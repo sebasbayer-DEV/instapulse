@@ -19,3 +19,6 @@ npm-debug.log*
 
 # Sistema
 .DS_Store
+
+# Config local de Claude Code (puede tener comandos con tokens)
+.claude/

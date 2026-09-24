@@ -356,9 +356,12 @@ export async function completeOAuthLogin(code, state) {
 }
 
 // Llama al backend. En dev, Vite hace proxy de /api al servidor Express.
-export async function fetchReport({ limit = 50, refresh = false } = {}) {
+export async function fetchReport({ limit = 50, refresh = false, stale = false } = {}) {
   const params = new URLSearchParams({ limit: String(limit) });
   if (refresh) params.set("refresh", "1");
+  // stale: aceptar los datos de la ultima vez aunque tengan mas de 24h
+  // (la respuesta trae stale:true y App.jsx actualiza por detras).
+  if (stale) params.set("stale", "1");
 
   const res = await apiFetch(`/api/report?${params.toString()}`);
   const body = await res.json().catch(() => ({}));

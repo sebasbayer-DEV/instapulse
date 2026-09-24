@@ -8,6 +8,7 @@
 // ============================================================
 
 import express from "express";
+import { createHash } from "crypto";
 import cors from "cors";
 import dotenv from "dotenv";
 import fs from "fs";
@@ -56,7 +57,7 @@ import { styleStatus, importStyleFromPosts } from "./lib/viral/profile.js";
 import { suggestTerms as suggestViralTerms, getCachedSuggestions as getCachedViralSuggestions } from "./lib/viral/suggest.js";
 import { LANGS as VIRAL_LANGS } from "./lib/viral/translate.js";
 import { MIN_VIEWS as VIRAL_MIN_VIEWS } from "./lib/viral/score.js";
-import { getBillingProfile, setBillingProfile, getInvoices, createInvoice, updateInvoice, duplicateInvoice, deleteInvoice, markInvoiceSent, addInvoiceEvent, billingTemplate } from "./lib/invoices.js";
+import { getBillingProfile, setBillingProfile, getInvoices, getInvoice, createInvoice, updateInvoice, duplicateInvoice, deleteInvoice, markInvoiceSent, addInvoiceEvent, billingTemplate } from "./lib/invoices.js";
 import { getEmailConfig, setEmailConfig, deleteEmailConfig } from "./lib/emailConfig.js";
 import { sendMail, sendTestMail } from "./lib/mailer.js";
 import {
@@ -66,7 +67,7 @@ import {
 import { getCompanies, createCompany, updateCompany, deleteCompany } from "./lib/companies.js";
 import { getCompanies as getBillingCompanies, createCompany as createBillingCompany, updateCompany as updateBillingCompany, deleteCompany as deleteBillingCompany, getCompanyById as getBillingCompanyById } from "./lib/billingCompanies.js";
 import { getDocuments, saveDocument, updateDocument, deleteDocument, readDocumentFile, MIME_EXT } from "./lib/billingDocs.js";
-import { getProposals, createProposal, updateProposal, acceptProposal, deleteProposal, duplicateProposal, markProposalViewed, markProposalSent, setProposalLink, publicProposal, DEFAULT_INTRO } from "./lib/proposals.js";
+import { getProposals, getProposal, createProposal, updateProposal, acceptProposal, deleteProposal, duplicateProposal, markProposalViewed, markProposalSent, setProposalLink, publicProposal, DEFAULT_INTRO } from "./lib/proposals.js";
 import { getProposalCompanies, createProposalCompany, updateProposalCompany, deleteProposalCompany } from "./lib/proposalCompanies.js";
 import { getProposalServices, createProposalService, updateProposalService, duplicateProposalService, deleteProposalService, deleteServicesOfCompany, SERVICE_CATEGORIES } from "./lib/proposalServices.js";
 import { writeProposalText, translateProposalContent, importProposalReference, suggestMainServices, suggestServicesFromFile, writeProposalEmail } from "./lib/proposalAi.js";
@@ -140,18 +141,50 @@ function sendError(res, err) {
 // ---- Auth por request (multi-cuenta, sin base de datos) ----
 // Cada pedido manda su propio token + ig-user-id; nunca se guardan en el
 // servidor. req.ig = { accessToken, igUserId } queda listo para las rutas.
-function requireIgAuth(req, res, next) {
+//
+// El ig-user-id NO se cree a ciegas: muchas rutas solo leen/escriben archivos
+// de esa cuenta (notas, reportes, cobros, correo...) sin tocar Instagram, asi
+// que sin verificar, cualquiera con un id ajeno entraba a sus datos. Se le
+// pregunta a Meta si ese token puede leer esa cuenta y se recuerda 10 min
+// (por hash del token, nunca el token en claro) para no repetirlo en cada pedido.
+const VERIFIED_TTL_MS = 10 * 60 * 1000;
+const verifiedPairs = new Map(); // sha256(token):igUserId -> expiresAt
+
+async function verifyIgOwnership(accessToken, igUserId) {
+  const key = `${createHash("sha256").update(accessToken).digest("hex")}:${igUserId}`;
+  const now = Date.now();
+  if ((verifiedPairs.get(key) || 0) > now) return;
+  const data = await graphGet({ version: GRAPH_API_VERSION, path: igUserId, params: { fields: "id" }, token: accessToken });
+  if (String(data.id) !== String(igUserId)) {
+    const err = new Error("El token no corresponde a esta cuenta.");
+    err.details = { status: 401, type: "token_invalido", message: err.message, hint: "Iniciá sesión de nuevo." };
+    throw err;
+  }
+  if (verifiedPairs.size > 5000) {
+    for (const [k, exp] of verifiedPairs) if (exp <= now) verifiedPairs.delete(k);
+  }
+  verifiedPairs.set(key, now + VERIFIED_TTL_MS);
+}
+
+async function requireIgAuth(req, res, next) {
   const accessToken = req.headers["x-ig-access-token"];
-  const igUserId = req.headers["x-ig-user-id"];
-  if (!accessToken || !igUserId) {
+  const igUserId = String(req.headers["x-ig-user-id"] || "");
+  if (!accessToken || !/^\d{5,25}$/.test(igUserId)) {
     return sendError(res, {
       details: {
         status: 401,
         type: "credenciales_faltantes",
         message: "Faltan credenciales de Instagram en el pedido.",
-        hint: "Iniciá sesión de nuevo pegando tu Access Token.",
+        hint: "Iniciá sesión de nuevo.",
       },
     });
+  }
+  try {
+    await verifyIgOwnership(accessToken, igUserId);
+  } catch (err) {
+    // Sin permiso sobre esa cuenta = credencial invalida para este pedido.
+    if (err.details?.status === 403) err.details = { ...err.details, status: 401 };
+    return sendError(res, err);
   }
   req.ig = { accessToken, igUserId };
   next();
@@ -208,7 +241,7 @@ app.get("/api/health", requireIgAuth, async (req, res) => {
 
 // ---- Helpers reutilizables (los usan las rutas y /api/report) ----
 
-async function getAccountData(refresh, ig) {
+async function getAccountData(refresh, ig, allowStale = false) {
   // 24h: el perfil/insights de cuenta se traen 1 vez al dia, no en cada
   // visita al dashboard — "Actualizar datos" sigue forzando refresh al toque.
   return withCache(`account:${ig.igUserId}`, refresh, async () => {
@@ -237,10 +270,10 @@ async function getAccountData(refresh, ig) {
       insights: insights.values,
       insightsErrors: insights.errors, // que metricas no estan disponibles
     };
-  }, 24 * 60 * 60 * 1000);
+  }, 24 * 60 * 60 * 1000, { allowStale });
 }
 
-async function getMediaData(limit, refresh, ig) {
+async function getMediaData(limit, refresh, ig, allowStale = false) {
   // 24h por la misma razon: los insights de cada post (hasta 100 llamadas
   // a la Graph API) no hace falta repetirlos en cada F5 de la pagina.
   return withCache(`media:${ig.igUserId}:${limit}`, refresh, async () => {
@@ -285,7 +318,7 @@ async function getMediaData(limit, refresh, ig) {
     );
 
     return { ok: true, count: medias.length, media: medias };
-  }, 24 * 60 * 60 * 1000);
+  }, 24 * 60 * 60 * 1000, { allowStale });
 }
 
 // ------------------------------------------------------------
@@ -323,13 +356,17 @@ app.get("/api/media", requireIgAuth, async (req, res) => {
 // ------------------------------------------------------------
 app.get("/api/report", requireIgAuth, async (req, res) => {
   const refresh = req.query.refresh === "1" || req.query.refresh === "true";
+  // ?stale=1: si el cache de 24h ya vencio, devuelve igual los datos de la
+  // ultima vez (marcados stale) en vez de hacer esperar al usuario. El
+  // frontend los muestra al instante y pide la version fresca por detras.
+  const allowStale = req.query.stale === "1";
   const limit = Math.min(parseInt(req.query.limit, 10) || 50, 100);
   const ig = req.ig;
 
   try {
     const [account, media] = await Promise.all([
-      getAccountData(refresh, ig),
-      getMediaData(limit, refresh, ig),
+      getAccountData(refresh, ig, allowStale),
+      getMediaData(limit, refresh, ig, allowStale),
     ]);
 
     const analysis = analyze({
@@ -352,21 +389,21 @@ app.get("/api/report", requireIgAuth, async (req, res) => {
           igUserId: ig.igUserId,
           token: ig.accessToken,
           currentFollowers: account.profile.followersCount,
-        }), 6 * 60 * 60 * 1000
+        }), 6 * 60 * 60 * 1000, { allowStale }
       ).catch((e) => ({ ok: false, error: { message: e.message } })),
       withCache(`demographics:${ig.igUserId}`, refresh, () =>
         fetchDemographics({
           version: GRAPH_API_VERSION,
           igUserId: ig.igUserId,
           token: ig.accessToken,
-        }), 6 * 60 * 60 * 1000
+        }), 6 * 60 * 60 * 1000, { allowStale }
       ).catch((e) => ({ ok: false, error: { message: e.message } })),
       withCache(`tags:${ig.igUserId}`, refresh, () =>
         fetchTags({
           version: GRAPH_API_VERSION,
           igUserId: ig.igUserId,
           token: ig.accessToken,
-        }), 6 * 60 * 60 * 1000
+        }), 6 * 60 * 60 * 1000, { allowStale }
       ).catch((e) => ({ ok: false, error: { message: e.message } })),
     ]);
     analysis.growth = growth;
@@ -391,6 +428,8 @@ app.get("/api/report", requireIgAuth, async (req, res) => {
     res.json({
       ok: true,
       generatedAt: new Date().toISOString(),
+      // true si algo vino del cache vencido: el frontend dispara la actualizacion.
+      stale: !!(account.stale || media.stale || growth?.stale || demographics?.stale || tagged?.stale),
       account,
       analysis,
     });
@@ -1112,7 +1151,8 @@ app.get("/api/diag/storage", requireIgAuth, (req, res) => {
   const cuentas = [];
   const root = path.join(DATA_DIR, "accounts");
   try {
-    for (const id of fs.readdirSync(root)) {
+    // Solo la cuenta que pregunta: listar las demas exponia los ids de todas.
+    for (const id of fs.readdirSync(root).filter((d) => d === req.ig.igUserId)) {
       const dir = path.join(root, id);
       if (!fs.statSync(dir).isDirectory()) continue;
       const leer = (f) => {
@@ -2254,6 +2294,10 @@ app.post("/api/billing/email/test", requireIgAuth, async (req, res) => {
 app.post("/api/invoices/:id/send", requireIgAuth, async (req, res) => {
   try {
     const { to, subject, message, pdfBase64, fileName, documentIds = [] } = req.body || {};
+    // Primero que la cuenta exista y sea de quien pide: si no, no sale ningun correo.
+    if (!getInvoice(req.ig.igUserId, req.params.id)) {
+      return sendError(res, { details: { status: 404, type: "cobros", message: "Cuenta de cobro no encontrada.", hint: "" } });
+    }
     if (!pdfBase64) {
       return sendError(res, { details: { status: 400, type: "cobros", message: "Falta el PDF de la cuenta de cobro.", hint: "" } });
     }
@@ -2432,7 +2476,9 @@ app.get("/api/billing/incoming-companies/public/:token", (req, res) => {
       const companies = getBillingCompanies(igUserId);
       const company = companies.find((c) => c.token === token);
       if (company) {
-        return res.json({ ok: true, company, igUserId });
+        // Solo lo que muestra el formulario publico: ni el id de la cuenta
+        // duena ni el resto del registro.
+        return res.json({ ok: true, company: { name: company.name, nit: company.nit, logo: company.logoDataUrl || null } });
       }
     }
 
@@ -2666,6 +2712,9 @@ app.post("/api/proposals/:id/send", requireIgAuth, async (req, res) => {
   try {
     const { to, cc, subject, message, pdfBase64, fileName, includeLink, requestReadReceipt } = req.body || {};
     if (!to) return sendError(res, { details: { status: 400, type: "propuestas", message: "Falta el destinatario.", hint: "" } });
+    if (!getProposal(req.ig.igUserId, req.params.id)) {
+      return sendError(res, { details: { status: 404, type: "propuestas", message: "Propuesta no encontrada.", hint: "" } });
+    }
 
     const attachments = pdfBase64 ? [{ filename: fileName || "propuesta.pdf", contentBase64: pdfBase64 }] : [];
     await sendMail(req.ig.igUserId, { to, cc, subject, text: message, attachments, requestReadReceipt: !!requestReadReceipt });
@@ -2762,13 +2811,24 @@ app.get("/api/billing-request/:token", (req, res) => {
 // Envio de una cuenta de cobro a la bandeja del receptor. Sirve para el
 // tercero sin cuenta (source=link) y para otro usuario de InstaPulse
 // (source=instapulse, detectado por los headers de auth opcionales).
-app.post("/api/billing-request/:token", (req, res) => {
+app.post("/api/billing-request/:token", async (req, res) => {
   const entry = resolveShare(req.params.token);
   if (!entry || entry.type !== "billing-inbox") {
     return sendError(res, { details: { status: 404, type: "share", message: "Este enlace no existe o fue desactivado.", hint: "" } });
   }
   try {
-    const senderIg = req.headers["x-ig-user-id"];
+    // El emisor solo cuenta como cuenta InstaPulse si su token lo demuestra;
+    // si no, el envio sigue, pero como anonimo (link).
+    let senderIg = null;
+    const hdrIg = String(req.headers["x-ig-user-id"] || "");
+    if (hdrIg && req.headers["x-ig-access-token"]) {
+      try {
+        await verifyIgOwnership(req.headers["x-ig-access-token"], hdrIg);
+        senderIg = hdrIg;
+      } catch {
+        /* token invalido: se trata como envio anonimo */
+      }
+    }
     // Un usuario logueado no puede mandarse a su propia bandeja.
     const isInstaPulse = !!senderIg && senderIg !== entry.igUserId;
     const record = createIncoming(

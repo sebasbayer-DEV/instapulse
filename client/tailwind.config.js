@@ -38,14 +38,19 @@ export default {
           dark: "#101114", // presionado / degradado de sidebar
         },
         // AMBAR de marca: monograma y detalles de enfasis, nada mas.
+        // Personalizable por cuenta (Personalizar → color de énfasis): los
+        // valores reales viven en variables CSS (index.css + lib/theme.js).
+        // Sin personalizar son los del manual: #E8A33D / #8A5A12 / #F2C179.
         ambar: {
-          DEFAULT: "#E8A33D",
+          DEFAULT: "rgb(var(--brand-accent) / <alpha-value>)",
           // Sobre marfil/blanco, el ambar puro no llega a contraste legible
           // para texto (~2.1:1). Esta variante si (~4.6:1) y se usa cuando el
           // ambar tiene que ser TEXTO, no superficie.
-          dark: "#8A5A12",
-          light: "#F2C179",
+          dark: "rgb(var(--brand-accent-dark) / <alpha-value>)",
+          light: "rgb(var(--brand-accent-light) / <alpha-value>)",
         },
+        // Fondo del menu lateral (personalizable; por defecto el carbon).
+        menu: "rgb(var(--brand-menu) / <alpha-value>)",
         marfil: "#F7F4EE",
         carbon: "#202124",
       },

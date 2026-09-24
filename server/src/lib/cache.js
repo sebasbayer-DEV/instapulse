@@ -61,11 +61,19 @@ export function cacheSet(key, value, ttlMs = DEFAULT_TTL_MS) {
  * @param {boolean} refresh si es true, ignora la cache y recalcula
  * @param {Function} fn      funcion async que produce el valor
  * @param {number} ttlMs    vigencia del cache (por defecto 24h)
+ * @param {object} opts
+ * @param {boolean} opts.allowStale si hay un valor VENCIDO en disco, lo devuelve
+ *   marcado stale:true en vez de recalcular. Es lo que permite abrir el
+ *   dashboard al instante con los datos de ayer y actualizar en segundo plano.
  */
-export async function withCache(key, refresh, fn, ttlMs = DEFAULT_TTL_MS) {
+export async function withCache(key, refresh, fn, ttlMs = DEFAULT_TTL_MS, { allowStale = false } = {}) {
   if (!refresh) {
     const hit = cacheGet(key);
     if (hit) return { ...hit, cached: true };
+    if (allowStale) {
+      const old = loadJson(igUserIdOf(key), fileNameOf(key), null);
+      if (old?.value) return { ...old.value, cached: true, stale: true };
+    }
   }
   const value = await fn();
   cacheSet(key, value, ttlMs);

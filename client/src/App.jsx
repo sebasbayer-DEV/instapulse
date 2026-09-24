@@ -16,6 +16,10 @@ import { formatLastRun } from "./lib/aiSchedule.js";
 import AiRunModal from "./components/AI/AiRunModal.jsx";
 import AiDiagnosis from "./components/AI/AiDiagnosis.jsx";
 import AiRunningBanner from "./components/AI/AiRunningBanner.jsx";
+import RefreshBanner from "./components/Layout/RefreshBanner.jsx";
+import CustomizePage from "./components/Settings/CustomizePage.jsx";
+import { getBranding } from "./lib/suiteApi.js";
+import { applyTheme, resetTheme } from "./lib/theme.js";
 import ActionPlanPage from "./components/AI/ActionPlanPage.jsx";
 import { isMonthlyDue, snoozeMonthly } from "./lib/aiSchedule.js";
 import CategoriesPage from "./components/Categories/CategoriesPage.jsx";
@@ -98,22 +102,70 @@ export default function App() {
   const [invoicePrefill, setInvoicePrefill] = useState(null);
   const [proposalPrefill, setProposalPrefill] = useState(null);
 
+  // Actualizacion en segundo plano: se muestran al instante los datos de la
+  // ultima vez y, si ya pasaron las 24h, se piden los nuevos por detras con
+  // un letrero en el header. La app se puede usar mientras tanto.
+  const [bgRefresh, setBgRefresh] = useState(null); // null | { startedAt }
+  const bgRunning = useRef(false);
+
+  const refreshInBackground = useCallback(async ({ force = false } = {}) => {
+    if (bgRunning.current) return;
+    bgRunning.current = true;
+    setBgRefresh({ startedAt: Date.now() });
+    try {
+      const fresh = await fetchReport({ limit: 50, refresh: force });
+      setReport(fresh);
+      setToast({ message: "Tus datos están al día" });
+    } catch (err) {
+      setToast({ type: "error", message: `No se pudieron actualizar los datos: ${err.message}. Sigues viendo los de la última vez.` });
+    } finally {
+      bgRunning.current = false;
+      setBgRefresh(null);
+    }
+  }, []);
+
   const load = useCallback(async ({ refresh = false, useDemo = demo } = {}) => {
     setError(null);
     if (useDemo) {
       setReport(MOCK_REPORT);
       return;
     }
+    // Con datos ya en pantalla, "Actualizar datos" tambien corre por detras.
+    if (refresh && report && !report.demo) {
+      refreshInBackground({ force: true });
+      return;
+    }
     setLoading(true);
     try {
-      const data = await fetchReport({ limit: 50, refresh });
+      const data = await fetchReport({ limit: 50, refresh, stale: !refresh });
       setReport(data);
+      if (data.stale) refreshInBackground();
     } catch (err) {
       setError(err.details || { message: err.message, hint: "Revisa que el backend este corriendo en el puerto 3001." });
     } finally {
       setLoading(false);
     }
-  }, [demo]);
+  }, [demo, report, refreshInBackground]);
+
+  // Marca de la cuenta (Personalizar): logo/nombre en el menu y colores de
+  // la app. Se carga aparte del reporte para que no dependa de Instagram.
+  const [branding, setBranding] = useState(null);
+  useEffect(() => {
+    if (!authed || demo) {
+      resetTheme();
+      return;
+    }
+    getBranding()
+      .then((b) => {
+        setBranding(b);
+        applyTheme(b);
+      })
+      .catch(() => {});
+  }, [authed, demo]);
+  useEffect(() => {
+    const name = branding?.agencyName?.trim();
+    document.title = name ? `${name} · InstaPulse by Sebas Bayer` : "InstaPulse · Sebas Bayer";
+  }, [branding]);
 
   // Carga inicial: solo si ya hay una sesion guardada (si no, se muestra el login).
   useEffect(() => {
@@ -161,6 +213,7 @@ export default function App() {
     setAuthed(false);
     setDemo(false);
     setReport(null);
+    setBranding(null);
   };
 
   // Recarga el reporte tras una corrida de IA, con reintentos silenciosos.
@@ -388,14 +441,14 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <Sidebar activeTab={tab} onTabChange={setTab} username={profile?.username} onLogout={handleLogout} />
+      <Sidebar activeTab={tab} onTabChange={setTab} username={profile?.username} onLogout={handleLogout} branding={demo ? null : branding} />
 
       <div className="lg:pl-60">
         <Header
           profile={profile}
           isDemo={!!report?.demo}
           dateRangeLabel={dateRangeLabel(a?.posts)}
-          loading={loading}
+          loading={loading || !!bgRefresh}
           onRefresh={() => load({ refresh: true })}
           demoChecked={demo}
           onToggleDemo={toggleDemo}
@@ -410,6 +463,8 @@ export default function App() {
           banner={
             aiJob?.phase === "running" && !aiModalOpen ? (
               <AiRunningBanner job={aiJob} onOpen={() => setAiModalOpen(true)} />
+            ) : bgRefresh ? (
+              <RefreshBanner startedAt={bgRefresh.startedAt} />
             ) : null
           }
         />
@@ -457,7 +512,11 @@ export default function App() {
             </div>
           )}
 
-          {loading && !report && <LoadingState />}
+          {tab === "personalizar" && (
+            <CustomizePage branding={branding} onSaved={setBranding} isDemo={demo} />
+          )}
+
+          {loading && !report && tab !== "personalizar" && <LoadingState />}
 
           {a && (
             <div className="space-y-6">

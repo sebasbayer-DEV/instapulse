@@ -1,8 +1,6 @@
 // Sidebar fija de navegacion (solo visible en lg+, ver App.jsx para el layout responsive).
-import { Home, Sparkles, ListChecks, FolderOpen, Magnet, FlaskConical, Compass, CalendarCheck, Users, LayoutGrid, LogOut, FileText, Receipt, FileSignature, Calculator, Radar } from "lucide-react";
-// Lockup invertido del manual (p.04): monograma + nombre en blanco, para
-// fondos carbon. No se repite el nombre en texto al lado — el lockup ya lo dice.
-import lockupBlanco from "../../assets/lockup-blanco.png";
+import { Home, Sparkles, ListChecks, FolderOpen, Magnet, FlaskConical, Compass, CalendarCheck, Users, LayoutGrid, LogOut, FileText, Receipt, FileSignature, Calculator, Radar, Palette } from "lucide-react";
+import { BrandMark, PoweredBy } from "../Settings/CustomizePage.jsx";
 
 export const NAV_ITEMS = [
   { id: "diagnostico", label: "Resumen", icon: Home },
@@ -21,13 +19,14 @@ export const NAV_ITEMS = [
   { id: "propuestas", label: "Propuestas", icon: FileSignature, section: "Suite" },
   { id: "cobros", label: "Cobros", icon: Receipt, section: "Suite" },
   { id: "tarifas", label: "Tarifas", icon: Calculator, section: "Suite" },
+  { id: "personalizar", label: "Personalizar", icon: Palette, section: "Cuenta" },
 ];
 
 // Navegacion movil (< lg, donde la sidebar esta oculta): barra horizontal
 // scrolleable con las mismas pestañas, debajo del header.
 export function MobileNav({ activeTab, onTabChange }) {
   return (
-    <nav className="no-print flex gap-1 overflow-x-auto border-b border-white/10 bg-carbon px-3 py-2 lg:hidden">
+    <nav className="no-print flex gap-1 overflow-x-auto border-b border-white/10 bg-menu px-3 py-2 lg:hidden">
       {NAV_ITEMS.map((item) => {
         const Icon = item.icon;
         const active = activeTab === item.id;
@@ -48,17 +47,19 @@ export function MobileNav({ activeTab, onTabChange }) {
   );
 }
 
-export default function Sidebar({ activeTab, onTabChange, username, onLogout }) {
+export default function Sidebar({ activeTab, onTabChange, username, onLogout, branding }) {
   const initial = (username || "?").charAt(0).toUpperCase();
 
   return (
-    <aside className="no-print fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-white/10 bg-carbon lg:flex">
-      {/* Marca: el lockup invertido, con su area de seguridad. El descriptor
-          del producto va debajo y en menor jerarquia — el nombre es la marca,
-          InstaPulse es lo que hace. */}
+    <aside className="no-print fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-white/10 bg-menu lg:flex">
+      {/* Marca: la de la cuenta si la personalizó (Personalizar), si no el
+          lockup invertido de Sebas Bayer. La firma de producto va siempre
+          debajo y no se puede quitar. */}
       <div className="px-5 py-6">
-        <img src={lockupBlanco} alt="Sebas Bayer" className="h-6 w-auto" />
-        <div className="mt-2 pl-0.5 text-[10px] tracking-marca text-marfil/40">INSTAPULSE</div>
+        <BrandMark logo={branding?.logoDataUrl} name={branding?.agencyName} />
+        <div className="mt-2 pl-0.5">
+          <PoweredBy />
+        </div>
       </div>
 
       {/* Navegacion */}

@@ -6,6 +6,15 @@ html {
   color-scheme: light;
 }
 
+/* Colores de marca personalizables (ver lib/theme.js). Canales RGB sueltos
+   para que Tailwind pueda aplicar opacidad (bg-ambar/15). */
+:root {
+  --brand-accent: 232 163 61; /* #E8A33D */
+  --brand-accent-dark: 138 90 18; /* #8A5A12 */
+  --brand-accent-light: 242 193 121; /* #F2C179 */
+  --brand-menu: 32 33 36; /* #202124 */
+}
+
 body {
   margin: 0;
   font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
