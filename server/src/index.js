@@ -73,6 +73,7 @@ import { getProposalServices, createProposalService, updateProposalService, dupl
 import { writeProposalText, translateProposalContent, importProposalReference, suggestMainServices, suggestServicesFromFile, writeProposalEmail } from "./lib/proposalAi.js";
 import { getSuggestions, replacePendingSuggestions, setSuggestionStatus, deleteSuggestionsOfCompany } from "./lib/proposalSuggestions.js";
 import { resolveShare } from "./lib/shareIndex.js";
+import { quota, getUsage } from "./lib/quota.js";
 import { rememberFbUser, deleteIgAccount, deleteFbUser, getDeletionRequest, parseSignedRequest } from "./lib/dataDeletion.js";
 import * as rateFormula from "./config/rateFormula.js";
 
@@ -444,7 +445,7 @@ app.get("/api/report", requireIgAuth, async (req, res) => {
 //  Transcribe (con Deepgram) el audio de todos los Reels y lo cachea
 //  en disco. La primera vez tarda; luego usa cache. Idempotente.
 // ------------------------------------------------------------
-app.post("/api/transcribe", requireIgAuth, async (req, res) => {
+app.post("/api/transcribe", requireIgAuth, quota("transcripcion"), async (req, res) => {
   if (!DEEPGRAM_API_KEY) {
     return sendError(res, {
       details: {
@@ -487,7 +488,7 @@ app.post("/api/transcribe", requireIgAuth, async (req, res) => {
 //  Transcribe un solo video (detalle de publicacion). Reusa
 //  transcribeMedia() con una media_url fresca.
 // ------------------------------------------------------------
-app.post("/api/transcribe/:mediaId", requireIgAuth, async (req, res) => {
+app.post("/api/transcribe/:mediaId", requireIgAuth, quota("transcripcion"), async (req, res) => {
   if (!DEEPGRAM_API_KEY) {
     return sendError(res, {
       details: {
@@ -524,7 +525,7 @@ app.post("/api/transcribe/:mediaId", requireIgAuth, async (req, res) => {
 //  Usa OpenAI para agrupar transcripciones+captions en categorias
 //  y tipos de hook. Requiere haber transcrito antes (para mejor calidad).
 // ------------------------------------------------------------
-app.post("/api/categorize", requireIgAuth, async (req, res) => {
+app.post("/api/categorize", requireIgAuth, quota("analisis"), async (req, res) => {
   if (!OPENAI_API_KEY) {
     return sendError(res, {
       details: {
@@ -582,7 +583,7 @@ app.post("/api/categorize", requireIgAuth, async (req, res) => {
 //  POST /api/ideas
 //  Genera ideas de contenido para 2 semanas (requiere categorizacion previa).
 // ------------------------------------------------------------
-app.post("/api/ideas", requireIgAuth, async (req, res) => {
+app.post("/api/ideas", requireIgAuth, quota("analisis"), async (req, res) => {
   if (!OPENAI_API_KEY) {
     return sendError(res, {
       details: {
@@ -638,7 +639,7 @@ app.post("/api/ideas", requireIgAuth, async (req, res) => {
 //  Resumen inteligente de UN post real (que funciono/no funciono/
 //  recomendaciones), comparado contra el promedio de la cuenta.
 // ------------------------------------------------------------
-app.post("/api/posts/:mediaId/insight", requireIgAuth, async (req, res) => {
+app.post("/api/posts/:mediaId/insight", requireIgAuth, quota("analisis"), async (req, res) => {
   if (!OPENAI_API_KEY) {
     return sendError(res, {
       details: {
@@ -688,7 +689,7 @@ app.post("/api/posts/:mediaId/insight", requireIgAuth, async (req, res) => {
 //  Trae los comentarios de los posts con mas conversacion y los
 //  analiza con IA (tono, temas, preguntas frecuentes, spam).
 // ------------------------------------------------------------
-app.post("/api/sentiment", requireIgAuth, async (req, res) => {
+app.post("/api/sentiment", requireIgAuth, quota("analisis"), async (req, res) => {
   if (!OPENAI_API_KEY) {
     return sendError(res, {
       details: { status: 500, type: "config_faltante", message: "No hay OPENAI_API_KEY configurada.", hint: "Ponla en server/.env como OPENAI_API_KEY." },
@@ -725,7 +726,7 @@ app.post("/api/sentiment", requireIgAuth, async (req, res) => {
 //  Predice el rendimiento de una idea ANTES de publicarla, usando
 //  los patrones historicos reales de la cuenta + IA.
 // ------------------------------------------------------------
-app.post("/api/predict", requireIgAuth, async (req, res) => {
+app.post("/api/predict", requireIgAuth, quota("analisis"), async (req, res) => {
   const { descripcion, formato = "Reel", tieneCTA = false, dia = null, hora = null } = req.body || {};
   const ig = req.ig;
   try {
@@ -871,7 +872,7 @@ async function heuristicPrediction(ig, { titulo, concepto, formato, dia, copy = 
 }
 
 // El turno de chat responde en streaming (SSE): eventos {delta}, {done, messages} o {error}.
-app.post("/api/chat", requireIgAuth, async (req, res) => {
+app.post("/api/chat", requireIgAuth, quota("chat"), async (req, res) => {
   if (!OPENAI_API_KEY) {
     return sendError(res, {
       details: { status: 500, type: "config_faltante", message: "No hay OPENAI_API_KEY configurada.", hint: "Ponla en server/.env como OPENAI_API_KEY." },
@@ -922,7 +923,7 @@ app.post("/api/chat", requireIgAuth, async (req, res) => {
 
 // POST /api/chat/plan {messageId}: agenda directamente en el planificador
 // la idea desarrollada en una respuesta del chat (extraccion con IA).
-app.post("/api/chat/plan", requireIgAuth, async (req, res) => {
+app.post("/api/chat/plan", requireIgAuth, quota("chat"), async (req, res) => {
   if (!OPENAI_API_KEY) {
     return sendError(res, {
       details: { status: 500, type: "config_faltante", message: "No hay OPENAI_API_KEY configurada.", hint: "Ponla en server/.env como OPENAI_API_KEY." },
@@ -1020,7 +1021,7 @@ app.post("/api/planner/import", requireIgAuth, (req, res) => {
 
 // POST /api/planner/:id/complete: la IA genera los campos que le faltan a la
 // pieza (copy, hashtags, guion, dia/hora...) en base a lo que ya tiene.
-app.post("/api/planner/:id/complete", requireIgAuth, async (req, res) => {
+app.post("/api/planner/:id/complete", requireIgAuth, quota("chat"), async (req, res) => {
   if (!OPENAI_API_KEY) {
     return sendError(res, {
       details: { status: 500, type: "config_faltante", message: "No hay OPENAI_API_KEY configurada.", hint: "Ponla en server/.env como OPENAI_API_KEY." },
@@ -1210,7 +1211,7 @@ app.get("/api/diag/storage", requireIgAuth, (req, res) => {
 // cuesta centavos y adaptar cuesta una llamada al modelo — que cada gasto
 // sea un clic suyo.
 
-app.post("/api/planner/:id/reference/transcribe", requireIgAuth, async (req, res) => {
+app.post("/api/planner/:id/reference/transcribe", requireIgAuth, quota("transcripcion"), async (req, res) => {
   try {
     const item = getPlan(req.ig.igUserId).find((p) => p.id === req.params.id);
     if (!item) {
@@ -1275,7 +1276,7 @@ app.post("/api/planner/:id/reference/transcribe", requireIgAuth, async (req, res
   }
 });
 
-app.post("/api/planner/:id/reference/adapt", requireIgAuth, async (req, res) => {
+app.post("/api/planner/:id/reference/adapt", requireIgAuth, quota("guiones"), async (req, res) => {
   try {
     const item = getPlan(req.ig.igUserId).find((p) => p.id === req.params.id);
     if (!item) {
@@ -1676,6 +1677,11 @@ app.get("/api/meta/data-deletion/:code", (req, res) => {
 // ============================================================
 
 // ---- Branding compartido de documentos ----
+// Uso de hoy de las funciones con tope (ver lib/quota.js).
+app.get("/api/usage", requireIgAuth, (req, res) => {
+  res.json({ ok: true, usage: getUsage(req.ig.igUserId) });
+});
+
 app.get("/api/branding", requireIgAuth, (req, res) => {
   res.json({ ok: true, branding: getBranding(req.ig.igUserId) });
 });
@@ -1699,7 +1705,7 @@ app.post("/api/reports/wizard/step/:step", requireIgAuth, (req, res) => {
 });
 
 // Wizard: generar fondo decorativo con IA (solo atmósfera, nunca datos)
-app.post("/api/reports/wizard/background", requireIgAuth, async (req, res) => {
+app.post("/api/reports/wizard/background", requireIgAuth, quota("imagenes"), async (req, res) => {
   try {
     const backgroundUrl = await generateBackground({ color: req.body?.color, style: req.body?.style });
     res.json({ ok: true, backgroundUrl });
@@ -1807,7 +1813,7 @@ app.get("/api/external-posts/provider", requireIgAuth, (req, res) => {
   res.json({ ok: true, provider: getActiveProvider() });
 });
 
-app.post("/api/external-posts", requireIgAuth, async (req, res) => {
+app.post("/api/external-posts", requireIgAuth, quota("viral"), async (req, res) => {
   try {
     const post = await fetchExternalPost(req.body || {});
     res.json({ ok: true, provider: getActiveProvider(), post });
@@ -1846,7 +1852,7 @@ app.get("/api/viral/config", requireIgAuth, async (req, res) => {
 
 // Términos de búsqueda recomendados a partir de lo que YA le funciona a
 // esta cuenta (categorías, hooks y hashtags con mejor engagement).
-app.get("/api/viral/suggestions", requireIgAuth, async (req, res) => {
+app.get("/api/viral/suggestions", requireIgAuth, quota("analisis", { when: (req) => req.query.force === "1" }), async (req, res) => {
   try {
     const ig = req.ig;
     const force = req.query.force === "1";
@@ -1901,7 +1907,7 @@ app.get("/api/viral/suggestions", requireIgAuth, async (req, res) => {
 // Cargar el archivo de estilo con los guiones REALES del creador, sacados
 // de las transcripciones de sus propias publicaciones. Es lo que hace que
 // los guiones adaptados dejen de sonar genéricos.
-app.post("/api/viral/style/import", requireIgAuth, async (req, res) => {
+app.post("/api/viral/style/import", requireIgAuth, quota("viral"), async (req, res) => {
   try {
     const max = Math.min(Number(req.body?.max) || 30, 30);
     const media = await getMediaData(50, false, req.ig);
@@ -1941,7 +1947,7 @@ app.get("/api/viral/catalog", requireIgAuth, (req, res) => {
 // Mide el catálogo de verdad: trae una muestra de cada hashtag y cuenta
 // cuántos videos son virales Y adaptables. Gasta créditos — por eso es
 // explícito y se puede acotar a una categoría o a lo que falta medir.
-app.post("/api/viral/catalog/measure", requireIgAuth, async (req, res) => {
+app.post("/api/viral/catalog/measure", requireIgAuth, quota("viral"), async (req, res) => {
   const ig = req.ig;
   if (!acquireViralLock(ig.igUserId)) {
     return sendError(res, {
@@ -1984,7 +1990,7 @@ app.post("/api/viral/quote", requireIgAuth, (req, res) => {
 });
 
 // Busqueda completa. Cacheada 24h; ?refresh=1 la fuerza (y gasta creditos).
-app.post("/api/viral/search", requireIgAuth, async (req, res) => {
+app.post("/api/viral/search", requireIgAuth, quota("viral"), async (req, res) => {
   try {
     const out = await viralSearch(req.ig.igUserId, req.body || {}, {
       openaiKey: OPENAI_API_KEY,
@@ -2019,7 +2025,7 @@ app.get("/api/viral/searches", requireIgAuth, (req, res) => {
 
 // Reabrir una búsqueda guardada. SOLO desde caché: si ya no está, devuelve
 // 409 y la UI ofrece volver a correrla — nunca gasta sin que se lo pidan.
-app.post("/api/viral/searches/:id/open", requireIgAuth, async (req, res) => {
+app.post("/api/viral/searches/:id/open", requireIgAuth, quota("viral"), async (req, res) => {
   try {
     const guardada = getViralSearch(req.ig.igUserId, req.params.id);
     if (!guardada) {
@@ -2056,7 +2062,7 @@ app.delete("/api/viral/searches", requireIgAuth, (req, res) => {
 // El video se busca primero en la busqueda cacheada; si no esta (cache
 // vencida), se acepta el que manda el cliente pero validando que la URL sea
 // de Instagram o TikTok — nunca se le pide al proveedor una url arbitraria.
-app.post("/api/viral/adapt", requireIgAuth, async (req, res) => {
+app.post("/api/viral/adapt", requireIgAuth, quota("guiones"), async (req, res) => {
   try {
     const { params, videoId, item: clientItem, save = true } = req.body || {};
 
@@ -2143,7 +2149,7 @@ app.patch("/api/viral/ideas/:id", requireIgAuth, (req, res) => {
 
 // Revisión con IA: el creador edita a mano y pide otra pasada. Sólo cambia
 // lo que pide — sus ediciones no se "mejoran" por las suyas.
-app.post("/api/viral/ideas/:id/revise", requireIgAuth, async (req, res) => {
+app.post("/api/viral/ideas/:id/revise", requireIgAuth, quota("guiones"), async (req, res) => {
   try {
     const idea = getViralIdea(req.ig.igUserId, req.params.id);
     if (!idea) {
@@ -2617,7 +2623,7 @@ app.delete("/api/proposal-services/:id", requireIgAuth, (req, res) => {
 app.get("/api/proposal-suggestions", requireIgAuth, (req, res) => {
   res.json({ ok: true, suggestions: getSuggestions(req.ig.igUserId, req.query.companyId || null) });
 });
-app.post("/api/proposal-suggestions/analyze", requireIgAuth, async (req, res) => {
+app.post("/api/proposal-suggestions/analyze", requireIgAuth, quota("propuestas"), async (req, res) => {
   try {
     const companyId = String(req.body?.companyId || "");
     if (!companyId) throw Object.assign(new Error("Falta la empresa a analizar."), { status: 400 });
@@ -2634,7 +2640,7 @@ app.post("/api/proposal-suggestions/analyze", requireIgAuth, async (req, res) =>
 });
 // Extraer servicios desde un PDF/DOCX subido. Util sobre todo la primera vez,
 // cuando todavia no hay cotizaciones cargadas que analizar.
-app.post("/api/proposal-suggestions/from-file", requireIgAuth, async (req, res) => {
+app.post("/api/proposal-suggestions/from-file", requireIgAuth, quota("propuestas"), async (req, res) => {
   try {
     const { companyId, fileDataUrl, fileName, mimeType } = req.body || {};
     if (!companyId) throw Object.assign(new Error("Falta la empresa."), { status: 400 });
@@ -2654,11 +2660,11 @@ app.patch("/api/proposal-suggestions/:id", requireIgAuth, (req, res) => {
   if (!suggestion) return sendError(res, { details: { status: 404, type: "servicios_ia", message: "Sugerencia no encontrada.", hint: "" } });
   res.json({ ok: true, suggestions: getSuggestions(req.ig.igUserId, suggestion.companyId) });
 });
-app.post("/api/proposals/write", requireIgAuth, async (req, res) => {
+app.post("/api/proposals/write", requireIgAuth, quota("propuestas"), async (req, res) => {
   try { res.json({ ok: true, text: await writeProposalText(req.body || {}, OPENAI_API_KEY) }); }
   catch (err) { sendError(res, { details: { status: 500, type: "propuestas_ia", message: err.message, hint: "" } }); }
 });
-app.post("/api/proposals/translate", requireIgAuth, async (req, res) => {
+app.post("/api/proposals/translate", requireIgAuth, quota("propuestas"), async (req, res) => {
   try { res.json({ ok: true, translation: await translateProposalContent(req.body || {}, OPENAI_API_KEY) }); }
   catch (err) { sendError(res, { details: { status: 500, type: "propuestas_ia", message: err.message, hint: "" } }); }
 });
@@ -2670,7 +2676,7 @@ app.get("/api/proposals/trm", requireIgAuth, async (_req, res) => {
     res.json({ ok: true, trm: Number(row?.valor), date: row?.vigenciadesde, source: "Superintendencia Financiera de Colombia" });
   } catch (err) { sendError(res, { details: { status: 502, type: "trm", message: err.message, hint: "Puedes escribir la TRM manualmente." } }); }
 });
-app.post("/api/proposals/import-reference", requireIgAuth, async (req, res) => {
+app.post("/api/proposals/import-reference", requireIgAuth, quota("propuestas"), async (req, res) => {
   try { res.json({ ok: true, draft: await importProposalReference(req.body || {}, OPENAI_API_KEY) }); }
   catch (err) { sendError(res, { details: { status: 500, type: "propuestas_ia", message: err.message, hint: "" } }); }
 });
