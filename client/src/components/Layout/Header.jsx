@@ -3,11 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Calendar, RefreshCw, MoreHorizontal, Mic, Sparkles, Lightbulb, Download, Loader2, ChevronDown, Check } from "lucide-react";
 
-// Periodo que se analiza. "Ultimas 50" es lo recomendado (lo que la IA
-// analiza mejor); los rangos por fecha traen todas las publicaciones del periodo.
+// Periodo que se analiza. "Ultimas 50" es el valor por defecto (y lo que la IA
+// analiza siempre); los rangos por fecha traen todas las publicaciones del periodo.
 export const RANGES = [
-  { id: "50", label: "Últimas 50 publicaciones", hint: "Recomendado" },
+  { id: "50", label: "Últimas 50 publicaciones", hint: "Por defecto" },
   { id: "7d", label: "Últimos 7 días" },
+  { id: "14d", label: "Últimos 14 días" },
   { id: "30d", label: "Últimos 30 días" },
   { id: "90d", label: "Últimos 90 días" },
   { id: "180d", label: "Últimos 6 meses" },

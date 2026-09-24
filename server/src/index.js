@@ -275,11 +275,11 @@ async function getAccountData(refresh, ig, allowStale = false) {
 }
 
 // Periodo de analisis que elige el usuario en el selector de fechas:
-//  - "50" (por defecto, recomendado): las ultimas N publicaciones (max 100).
-//  - "7d" | "30d" | "90d" | "180d" | "365d": todas las publicaciones de ese rango.
+//  - "50" (por defecto): las ultimas N publicaciones (max 100).
+//  - "7d" | "14d" | "30d" | "90d" | "180d" | "365d": todas las publicaciones de ese rango.
 //  - "2026-07-01_2026-08-15": rango personalizado (fechas inclusive).
 // Se acepta ?range= (nuevo) o ?limit= (compatibilidad).
-const RANGE_DAYS = new Set([7, 30, 90, 180, 365]);
+const RANGE_DAYS = new Set([7, 14, 30, 90, 180, 365]);
 const MAX_RANGE_POSTS = 400; // tope de seguridad para cuentas que publican muchisimo
 const MAX_SCAN_PAGES = 30; // hasta ~3000 publicaciones recorridas buscando un rango viejo
 
