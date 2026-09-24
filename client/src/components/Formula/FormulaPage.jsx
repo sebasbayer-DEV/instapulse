@@ -4,6 +4,7 @@ import { FlaskConical } from "lucide-react";
 import WinningFormulaCard from "./WinningFormulaCard.jsx";
 import ExperimentCard from "./ExperimentCard.jsx";
 import IdeasBanner from "./IdeasBanner.jsx";
+import { tx } from "../../lib/i18n.js";
 
 export default function FormulaPage({ winningFormula, abTests, categorization, onGoToIdeas }) {
   const bestHook = categorization?.ok ? categorization.hooks?.[0] : null;
@@ -16,8 +17,8 @@ export default function FormulaPage({ winningFormula, abTests, categorization, o
           <FlaskConical size={18} />
         </span>
         <div>
-          <h2 className="text-lg font-bold text-slate-900">Fórmula ganadora y experimentos</h2>
-          <p className="text-sm text-slate-600">Entiende qué combinación de elementos genera más engagement.</p>
+          <h2 className="text-lg font-bold text-slate-900">{tx("Fórmula ganadora y experimentos", "Winning formula & experiments")}</h2>
+          <p className="text-sm text-slate-600">{tx("Entiende qué combinación de elementos genera más engagement.", "See which combination of elements drives the most engagement.")}</p>
         </div>
       </div>
 
@@ -25,7 +26,7 @@ export default function FormulaPage({ winningFormula, abTests, categorization, o
 
       {abTests?.ok && abTests.tests?.length > 0 && (
         <div>
-          <h3 className="mb-3 text-sm font-bold text-slate-600">Experimentos A/B (qué hipótesis ganó)</h3>
+          <h3 className="mb-3 text-sm font-bold text-slate-600">{tx("Experimentos A/B (qué hipótesis ganó)", "A/B experiments (which hypothesis won)")}</h3>
           <div className="grid gap-4">
             {abTests.tests.map((t, i) => (
               <ExperimentCard key={i} test={t} />

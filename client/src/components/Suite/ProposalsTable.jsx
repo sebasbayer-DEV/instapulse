@@ -5,15 +5,16 @@ import { useEffect, useRef, useState } from "react";
 import { MoreHorizontal, Copy, Link2, Mail, Eye, Pencil, Printer, Archive, Trash2, ChevronUp, ChevronDown } from "lucide-react";
 import { proposalTotals } from "../../lib/money.js";
 import { statusMeta } from "./proposalStatus.js";
+import { tx, locale } from "../../lib/i18n.js";
 
 const money = (n) => new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 }).format(Number(n) || 0);
 const fmtWhen = (iso) => {
   if (!iso) return "—";
   const d = new Date(iso);
-  return `${d.toLocaleDateString("es-CO", { day: "2-digit", month: "short", year: "numeric" })}, ${d.toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit" })}`;
+  return `${d.toLocaleDateString(locale(), { day: "2-digit", month: "short", year: "numeric" })}, ${d.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" })}`;
 };
 
-export function ActionsMenu({ items, label = "Más acciones" }) {
+export function ActionsMenu({ items, label = tx("Más acciones", "More actions") }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   useEffect(() => {
@@ -53,38 +54,38 @@ export function StatusChip({ status }) {
 }
 
 const SORTS = {
-  recientes: { label: "Más recientes", cmp: (a, b) => new Date(b.updatedAt || b.createdAt) - new Date(a.updatedAt || a.createdAt) },
-  antiguas: { label: "Más antiguas", cmp: (a, b) => new Date(a.updatedAt || a.createdAt) - new Date(b.updatedAt || b.createdAt) },
-  mayor: { label: "Mayor valor", cmp: (a, b) => proposalTotals(b).total - proposalTotals(a).total },
-  menor: { label: "Menor valor", cmp: (a, b) => proposalTotals(a).total - proposalTotals(b).total },
-  cliente: { label: "Cliente (A-Z)", cmp: (a, b) => String(a.client || "").localeCompare(String(b.client || "")) },
+  recientes: { get label() { return tx("Más recientes", "Most recent"); }, cmp: (a, b) => new Date(b.updatedAt || b.createdAt) - new Date(a.updatedAt || a.createdAt) },
+  antiguas: { get label() { return tx("Más antiguas", "Oldest"); }, cmp: (a, b) => new Date(a.updatedAt || a.createdAt) - new Date(b.updatedAt || b.createdAt) },
+  mayor: { get label() { return tx("Mayor valor", "Highest value"); }, cmp: (a, b) => proposalTotals(b).total - proposalTotals(a).total },
+  menor: { get label() { return tx("Menor valor", "Lowest value"); }, cmp: (a, b) => proposalTotals(a).total - proposalTotals(b).total },
+  cliente: { get label() { return tx("Cliente (A-Z)", "Client (A-Z)"); }, cmp: (a, b) => String(a.client || "").localeCompare(String(b.client || "")) },
 };
-export const SORT_OPTIONS = Object.entries(SORTS).map(([id, s]) => ({ id, label: s.label }));
+export const SORT_OPTIONS = Object.entries(SORTS).map(([id, s]) => ({ id, get label() { return s.label; } }));
 export const sortProposals = (list, sort) => [...list].sort((SORTS[sort] || SORTS.recientes).cmp);
 
-export default function ProposalsTable({ proposals, actions, emptyText = "Todavía no hay cotizaciones." }) {
+export default function ProposalsTable({ proposals, actions, emptyText }) {
   if (!proposals.length) {
-    return <div className="rounded-xl border-2 border-dashed border-slate-200 bg-white p-8 text-center text-sm text-slate-500">{emptyText}</div>;
+    return <div className="rounded-xl border-2 border-dashed border-slate-200 bg-white p-8 text-center text-sm text-slate-500">{emptyText ?? tx("Todavía no hay cotizaciones.", "No quotes yet.")}</div>;
   }
   return (
     <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
       <table className="w-full min-w-[860px] text-left text-sm">
         <thead>
           <tr className="border-b border-slate-200 text-[11px] font-bold uppercase tracking-wide text-slate-400">
-            <th className="p-3 font-bold">Cotización</th>
-            <th className="p-3 font-bold">Cliente</th>
-            <th className="p-3 font-bold">Estado</th>
+            <th className="p-3 font-bold">{tx("Cotización", "Quote")}</th>
+            <th className="p-3 font-bold">{tx("Cliente", "Client")}</th>
+            <th className="p-3 font-bold">{tx("Estado", "Status")}</th>
             <th className="p-3 text-right font-bold">Total</th>
-            <th className="p-3 font-bold">Actualizada</th>
-            <th className="p-3 font-bold">Acciones</th>
+            <th className="p-3 font-bold">{tx("Actualizada", "Updated")}</th>
+            <th className="p-3 font-bold">{tx("Acciones", "Actions")}</th>
           </tr>
         </thead>
         <tbody>
           {proposals.map((p) => (
             <tr key={p.id} className="border-b border-slate-100 last:border-0 hover:bg-slate-50/70">
               <td className="p-3">
-                <button onClick={() => actions.onOpenProposal(p)} className="text-left font-bold text-slate-900 hover:text-ambar-dark">{p.title || "Sin título"}</button>
-                {p.archived && <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500">Archivada</span>}
+                <button onClick={() => actions.onOpenProposal(p)} className="text-left font-bold text-slate-900 hover:text-ambar-dark">{p.title || tx("Sin título", "Untitled")}</button>
+                {p.archived && <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500">{tx("Archivada", "Archived")}</span>}
               </td>
               <td className="p-3 text-slate-600">{p.client || "—"}</td>
               <td className="p-3"><StatusChip status={p.status} /></td>
@@ -92,15 +93,15 @@ export default function ProposalsTable({ proposals, actions, emptyText = "Todav�
               <td className="p-3 text-xs text-slate-500">{fmtWhen(p.updatedAt || p.createdAt)}</td>
               <td className="p-3">
                 <div className="flex items-center gap-1">
-                  <button onClick={() => actions.onDuplicate(p)} className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"><Copy size={14} /> Duplicar</button>
-                  <button onClick={() => actions.onShareLink(p)} className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"><Link2 size={14} /> Generar link</button>
-                  <button onClick={() => actions.onSendPdf(p)} className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"><Mail size={14} /> Enviar PDF</button>
+                  <button onClick={() => actions.onDuplicate(p)} className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"><Copy size={14} /> {tx("Duplicar", "Duplicate")}</button>
+                  <button onClick={() => actions.onShareLink(p)} className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"><Link2 size={14} /> {tx("Generar link", "Generate link")}</button>
+                  <button onClick={() => actions.onSendPdf(p)} className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"><Mail size={14} /> {tx("Enviar PDF", "Send PDF")}</button>
                   <ActionsMenu items={[
-                    { icon: <Eye size={15} />, label: "Ver cotización", onClick: () => actions.onOpenProposal(p) },
-                    { icon: <Pencil size={15} />, label: "Editar", onClick: () => actions.onEditProposal(p) },
-                    { icon: <Printer size={15} />, label: "Abrir PDF para imprimir", onClick: () => actions.onPrint(p) },
-                    { icon: <Archive size={15} />, label: p.archived ? "Desarchivar" : "Archivar", onClick: () => actions.onArchive(p) },
-                    { icon: <Trash2 size={15} />, label: "Eliminar", onClick: () => actions.onDelete(p), danger: true },
+                    { icon: <Eye size={15} />, label: tx("Ver cotización", "View quote"), onClick: () => actions.onOpenProposal(p) },
+                    { icon: <Pencil size={15} />, label: tx("Editar", "Edit"), onClick: () => actions.onEditProposal(p) },
+                    { icon: <Printer size={15} />, label: tx("Abrir PDF para imprimir", "Open PDF to print"), onClick: () => actions.onPrint(p) },
+                    { icon: <Archive size={15} />, label: p.archived ? tx("Desarchivar", "Unarchive") : tx("Archivar", "Archive"), onClick: () => actions.onArchive(p) },
+                    { icon: <Trash2 size={15} />, label: tx("Eliminar", "Delete"), onClick: () => actions.onDelete(p), danger: true },
                   ]} />
                 </div>
               </td>

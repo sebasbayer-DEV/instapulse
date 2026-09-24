@@ -10,6 +10,7 @@
 // ============================================================
 import { Clock, Check } from "lucide-react";
 import { bestHourFor } from "../lib/bestTime.js";
+import { tx } from "../lib/i18n.js";
 
 export default function HoraSugerida({ timing, fecha, hora, onPick, className = "" }) {
   const sug = bestHourFor(timing, fecha);
@@ -28,13 +29,13 @@ export default function HoraSugerida({ timing, fecha, hora, onPick, className = 
     >
       <Clock size={12} className="shrink-0" />
       <span>
-        Mejor hora: <b>{sug.hora}</b>
-        {sug.alcance === "general" && <span className="font-normal"> (en general)</span>}
+        {tx("Mejor hora", "Best time")}: <b>{sug.hora}</b>
+        {sug.alcance === "general" && <span className="font-normal"> {tx("(en general)", "(overall)")}</span>}
       </span>
       <span className={firme ? "text-emerald-700/80" : "text-slate-400"}>{sug.porQue}</span>
       {yaPuesta ? (
         <span className="ml-auto flex items-center gap-1 font-semibold">
-          <Check size={12} /> puesta
+          <Check size={12} /> {tx("puesta", "set")}
         </span>
       ) : (
         <button
@@ -42,7 +43,7 @@ export default function HoraSugerida({ timing, fecha, hora, onPick, className = 
           onClick={() => onPick(sug.hora)}
           className="ml-auto shrink-0 rounded-md border border-current px-1.5 py-0.5 font-bold transition hover:bg-white/60"
         >
-          Usar {sug.hora}
+          {tx("Usar", "Use")} {sug.hora}
         </button>
       )}
     </div>

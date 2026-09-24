@@ -1,6 +1,7 @@
 // API del modulo Viral Radar. Todo pasa por apiFetch (headers de auth +
 // manejo centralizado del 401), mismo patron que suiteApi.js.
 import { apiFetch, apiUrl } from "./api.js";
+import { tx } from "./i18n.js";
 
 async function json(res, fallbackMsg) {
   const body = await res.json().catch(() => ({}));
@@ -22,59 +23,59 @@ const post = (path, payload) =>
 
 // Estado del modulo: proveedor, claves, archivo de estilo, gasto del dia.
 export const getViralConfig = async () =>
-  json(await apiFetch("/api/viral/config"), "No se pudo cargar la configuración del radar.");
+  json(await apiFetch("/api/viral/config"), tx("No se pudo cargar la configuración del radar.", "Couldn't load the radar settings."));
 
 // Términos recomendados a partir de lo que ya le funciona a la cuenta.
 // `force` recalcula con IA; sin él sale de la caché en disco.
 export const getSuggestions = async ({ force = false } = {}) =>
-  json(await apiFetch(`/api/viral/suggestions${force ? "?force=1" : ""}`), "No se pudieron cargar las recomendaciones.");
+  json(await apiFetch(`/api/viral/suggestions${force ? "?force=1" : ""}`), tx("No se pudieron cargar las recomendaciones.", "Couldn't load the recommendations."));
 
 // Carga el archivo de estilo con las transcripciones de tus propios
 // reels (ordenadas por engagement). Es lo que evita guiones genéricos.
 export const importStyleFromPosts = async ({ max = 30 } = {}) =>
-  json(await post("/api/viral/style/import", { max }), "No se pudieron importar tus guiones.");
+  json(await post("/api/viral/style/import", { max }), tx("No se pudieron importar tus guiones.", "Couldn't import your scripts."));
 
 // --- Búsquedas guardadas ---
 export const getSearches = async () =>
-  json(await apiFetch("/api/viral/searches"), "No se pudo cargar el historial de búsquedas.");
+  json(await apiFetch("/api/viral/searches"), tx("No se pudo cargar el historial de búsquedas.", "Couldn't load the search history."));
 
 // Reabre una búsqueda guardada. SÓLO lee de la caché: nunca gasta.
 export const openSearch = async (id) =>
-  json(await post(`/api/viral/searches/${id}/open`), "No se pudo reabrir esa búsqueda.");
+  json(await post(`/api/viral/searches/${id}/open`), tx("No se pudo reabrir esa búsqueda.", "Couldn't reopen that search."));
 
 export const deleteSearch = async (id) =>
-  json(await apiFetch(`/api/viral/searches/${id}`, { method: "DELETE" }), "No se pudo eliminar la búsqueda.");
+  json(await apiFetch(`/api/viral/searches/${id}`, { method: "DELETE" }), tx("No se pudo eliminar la búsqueda.", "Couldn't delete the search."));
 
 export const clearSearches = async () =>
-  json(await apiFetch("/api/viral/searches", { method: "DELETE" }), "No se pudieron eliminar las búsquedas.");
+  json(await apiFetch("/api/viral/searches", { method: "DELETE" }), tx("No se pudieron eliminar las búsquedas.", "Couldn't delete the searches."));
 
 // Olvida los videos ya vistos: vuelven a aparecer como nuevos.
 export const clearSeen = async () =>
-  json(await apiFetch("/api/viral/seen", { method: "DELETE" }), "No se pudo limpiar el historial.");
+  json(await apiFetch("/api/viral/seen", { method: "DELETE" }), tx("No se pudo limpiar el historial.", "Couldn't clear the history."));
 
 // Catálogo de hashtags por categoría, con lo medido de cada uno.
 export const getCatalog = async () =>
-  json(await apiFetch("/api/viral/catalog"), "No se pudo cargar el catálogo de hashtags.");
+  json(await apiFetch("/api/viral/catalog"), tx("No se pudo cargar el catálogo de hashtags.", "Couldn't load the hashtag catalog."));
 
 // Mide hashtags de verdad (gasta créditos). Sin `categoria` mide todo.
 export const measureCatalog = async ({ categoria = null, soloSinMedir = true } = {}) =>
-  json(await post("/api/viral/catalog/measure", { categoria, soloSinMedir }), "No se pudo medir el catálogo.");
+  json(await post("/api/viral/catalog/measure", { categoria, soloSinMedir }), tx("No se pudo medir el catálogo.", "Couldn't measure the catalog."));
 
 // Costo estimado ANTES de gastar.
 export const quoteSearch = async (params) =>
-  json(await post("/api/viral/quote", params), "No se pudo estimar el costo.");
+  json(await post("/api/viral/quote", params), tx("No se pudo estimar el costo.", "Couldn't estimate the cost."));
 
 // Busqueda completa. `refresh` ignora la cache de 24h (y gasta créditos).
 export const runSearch = async (params, { refresh = false } = {}) =>
-  json(await post(`/api/viral/search${refresh ? "?refresh=1" : ""}`, params), "No se pudo completar la búsqueda.");
+  json(await post(`/api/viral/search${refresh ? "?refresh=1" : ""}`, params), tx("No se pudo completar la búsqueda.", "Couldn't complete the search."));
 
 // Pipeline Adaptar sobre un video.
 export const adaptVideo = async ({ params, videoId, item }) =>
-  json(await post("/api/viral/adapt", { params, videoId, item }), "No se pudo generar el guion.");
+  json(await post("/api/viral/adapt", { params, videoId, item }), tx("No se pudo generar el guion.", "Couldn't generate the script."));
 
 // --- Biblioteca de ideas ---
 export const getIdeas = async (estado) =>
-  json(await apiFetch(`/api/viral/ideas${estado && estado !== "todos" ? `?estado=${estado}` : ""}`), "No se pudieron cargar las ideas.");
+  json(await apiFetch(`/api/viral/ideas${estado && estado !== "todos" ? `?estado=${estado}` : ""}`), tx("No se pudieron cargar las ideas.", "Couldn't load the ideas."));
 
 export const updateIdea = async (id, patch) =>
   json(
@@ -83,20 +84,20 @@ export const updateIdea = async (id, patch) =>
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(patch),
     }),
-    "No se pudo actualizar la idea."
+    tx("No se pudo actualizar la idea.", "Couldn't update the idea.")
   );
 
 // Revisión con IA de un guion ya generado (y quizá editado a mano).
 // `guion` opcional: manda las ediciones sin guardar para que las revise.
 export const reviseIdea = async (id, { instrucciones, guion } = {}) =>
-  json(await post(`/api/viral/ideas/${id}/revise`, { instrucciones, guion }), "No se pudo revisar el guion.");
+  json(await post(`/api/viral/ideas/${id}/revise`, { instrucciones, guion }), tx("No se pudo revisar el guion.", "Couldn't review the script."));
 
 // Manda la idea al planificador de contenido.
 export const ideaToPlanner = async (id, { fecha, dia, hora, semana, formato } = {}) =>
-  json(await post(`/api/viral/ideas/${id}/to-planner`, { fecha, dia, hora, semana, formato }), "No se pudo enviar al planificador.");
+  json(await post(`/api/viral/ideas/${id}/to-planner`, { fecha, dia, hora, semana, formato }), tx("No se pudo enviar al planificador.", "Couldn't send it to the planner."));
 
 export const deleteIdea = async (id) =>
-  json(await apiFetch(`/api/viral/ideas/${id}`, { method: "DELETE" }), "No se pudo eliminar la idea.");
+  json(await apiFetch(`/api/viral/ideas/${id}`, { method: "DELETE" }), tx("No se pudo eliminar la idea.", "Couldn't delete the idea."));
 
 // Las miniaturas van por el proxy del backend: los CDN de IG/TikTok
 // bloquean el hotlinking desde el navegador.
@@ -119,20 +120,34 @@ export const LANG_FLAG = {
   en: "🇺🇸", es: "🇨🇴", pt: "🇧🇷", id: "🇮🇩", th: "🇹🇭",
   vi: "🇻🇳", fil: "🇵🇭", it: "🇮🇹", fr: "🇫🇷", hi: "🇮🇳",
 };
+// Getters: se leen en cada render, así siguen el idioma actual.
 export const LANG_NAME = {
-  en: "Inglés", es: "Español", pt: "Portugués", id: "Indonesio", th: "Tailandés",
-  vi: "Vietnamita", fil: "Filipino", it: "Italiano", fr: "Francés", hi: "Hindi",
+  get en() { return tx("Inglés", "English"); },
+  get es() { return tx("Español", "Spanish"); },
+  get pt() { return tx("Portugués", "Portuguese"); },
+  get id() { return tx("Indonesio", "Indonesian"); },
+  get th() { return tx("Tailandés", "Thai"); },
+  get vi() { return tx("Vietnamita", "Vietnamese"); },
+  get fil() { return tx("Filipino", "Filipino"); },
+  get it() { return tx("Italiano", "Italian"); },
+  get fr() { return tx("Francés", "French"); },
+  get hi() { return tx("Hindi", "Hindi"); },
 };
 // Idiomas sin mercado real en TikTok — se pueden elegir, pero avisados.
 export const LANG_WARN = {
-  hi: "TikTok está prohibido en India desde 2020: devuelve diáspora y Nepal.",
+  get hi() {
+    return tx(
+      "TikTok está prohibido en India desde 2020: devuelve diáspora y Nepal.",
+      "TikTok has been banned in India since 2020: results come from the diaspora and Nepal."
+    );
+  },
 };
 
 export const ESTADO_LABEL = {
-  nuevo: "Nuevo",
-  produccion: "En producción",
-  publicado: "Publicado",
-  descartado: "Descartado",
+  get nuevo() { return tx("Nuevo", "New"); },
+  get produccion() { return tx("En producción", "In production"); },
+  get publicado() { return tx("Publicado", "Published"); },
+  get descartado() { return tx("Descartado", "Discarded"); },
 };
 
 export const ESTADO_CHIP = {

@@ -1,6 +1,7 @@
 // Icono "i" que muestra una explicacion corta al pasar el mouse o al tocar (mobile).
 import { useState } from "react";
 import { Info } from "lucide-react";
+import { tx } from "../../lib/i18n.js";
 
 export default function InfoTooltip({ text }) {
   const [open, setOpen] = useState(false);
@@ -13,7 +14,7 @@ export default function InfoTooltip({ text }) {
         onMouseEnter={() => setOpen(true)}
         onMouseLeave={() => setOpen(false)}
         className="text-slate-500 transition hover:text-accent-light"
-        aria-label="Más información"
+        aria-label={tx("Más información", "More info")}
       >
         <Info size={13} />
       </button>

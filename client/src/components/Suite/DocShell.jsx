@@ -1,3 +1,4 @@
+import { tx } from "../../lib/i18n.js";
 // Cascaron comun de los documentos (reporte / propuesta / cuenta de cobro):
 // pagina blanca tipo A4, encabezado con branding del usuario y pie con la
 // marca de agua "Generado con Creator Pulse" (removible via hideWatermark).
@@ -23,7 +24,7 @@ export default function DocShell({ branding, hideWatermark, fontFamily, theme, c
           {children}
           {!hideWatermark && (
             <p className="mt-10 border-t border-slate-100 pt-4 text-center text-[10px] tracking-wide text-slate-400 dark:border-slate-800 dark:text-slate-500">
-              Generado con <span className="font-bold">Creator Pulse</span> · instapulse.sebasbayer.com
+              {tx("Generado con", "Generated with")} <span className="font-bold">Creator Pulse</span> · instapulse.sebasbayer.com
             </p>
           )}
         </div>

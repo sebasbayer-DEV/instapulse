@@ -7,6 +7,11 @@ const ICONS = {
   Fotos: Image,
   Historias: CircleDot,
   "Videos (feed)": Video,
+  // Nombres en ingles (cuando el backend responde en ingles)
+  Carousels: GalleryHorizontal,
+  Photos: Image,
+  Stories: CircleDot,
+  "Feed videos": Video,
 };
 
 const PALETTE = [

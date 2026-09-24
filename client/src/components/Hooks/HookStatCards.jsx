@@ -2,6 +2,7 @@
 import { Layers, TrendingUp, Target, TrendingDown } from "lucide-react";
 import { hookIcon, hookColor } from "../../lib/hookVisuals.js";
 import { fmtCompactNumber } from "../../lib/categoryStats.js";
+import { tx } from "../../lib/i18n.js";
 
 function Card({ label, value, delta, deltaTone, icon: Icon, iconTone, sub }) {
   return (
@@ -31,31 +32,31 @@ export default function HookStatCards({ hooks, globalStats, best, worst }) {
 
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
-      <Card label="Tipos de hook analizados" value={hooks.length} icon={Layers} iconTone="bg-accent/15 text-accent-light" />
+      <Card label={tx("Tipos de hook analizados", "Hook types analyzed")} value={hooks.length} icon={Layers} iconTone="bg-accent/15 text-accent-light" />
       <Card
-        label="Engagement promedio"
+        label={tx("Engagement promedio", "Avg. engagement")}
         value={`${mean2(hooks.map((h) => h.avgER))}%`}
-        delta={globalStats.erTrendPp != null ? `${globalStats.erTrendPp >= 0 ? "+" : ""}${globalStats.erTrendPp}pp reciente` : null}
+        delta={globalStats.erTrendPp != null ? `${globalStats.erTrendPp >= 0 ? "+" : ""}${globalStats.erTrendPp}pp ${tx("reciente", "recent")}` : null}
         deltaTone={globalStats.erTrendPp >= 0 ? "text-sana" : "text-quemada"}
         icon={TrendingUp}
         iconTone="bg-sana/15 text-sana"
       />
       <Card
-        label="Alcance promedio"
+        label={tx("Alcance promedio", "Avg. reach")}
         value={fmtCompactNumber(globalStats.avgReach)}
-        delta={globalStats.reachTrendPct != null ? `${globalStats.reachTrendPct >= 0 ? "+" : ""}${globalStats.reachTrendPct}% reciente` : null}
+        delta={globalStats.reachTrendPct != null ? `${globalStats.reachTrendPct >= 0 ? "+" : ""}${globalStats.reachTrendPct}% ${tx("reciente", "recent")}` : null}
         deltaTone={globalStats.reachTrendPct >= 0 ? "text-sana" : "text-quemada"}
         icon={Target}
         iconTone="bg-sky-500/15 text-sky-600"
       />
       <Card
-        label="Mejor hook"
+        label={tx("Mejor hook", "Best hook")}
         value={best?.nombre || "-"}
         sub={best ? `ER ${best.avgER}%` : null}
         icon={bestIcon}
         iconTone={best ? `${hookColor(best.id).bg} ${hookColor(best.id).text}` : "bg-slate-100 text-slate-600"}
       />
-      <Card label="Peor hook" value={worst?.nombre || "-"} sub={worst ? `ER ${worst.avgER}%` : null} icon={TrendingDown} iconTone="bg-quemada/15 text-quemada" />
+      <Card label={tx("Peor hook", "Worst hook")} value={worst?.nombre || "-"} sub={worst ? `ER ${worst.avgER}%` : null} icon={TrendingDown} iconTone="bg-quemada/15 text-quemada" />
     </div>
   );
 }

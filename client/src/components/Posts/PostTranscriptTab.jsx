@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Mic, Loader2, Download } from "lucide-react";
 import { transcribeOnePost } from "../../lib/api.js";
+import { tx } from "../../lib/i18n.js";
 
 function downloadTxt(filename, text) {
   const blob = new Blob([text], { type: "text/plain;charset=utf-8;" });
@@ -35,13 +36,13 @@ export default function PostTranscriptTab({ post }) {
   };
 
   if (!canTranscribe) {
-    return <p className="text-slate-600">Este tipo de publicación no tiene audio para transcribir.</p>;
+    return <p className="text-slate-600">{tx("Este tipo de publicación no tiene audio para transcribir.", "This type of post has no audio to transcribe.")}</p>;
   }
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-bold text-slate-600">Transcripción</h3>
+        <h3 className="text-sm font-bold text-slate-600">{tx("Transcripción", "Transcript")}</h3>
         <div className="no-print flex items-center gap-2">
           <button
             onClick={transcribe}
@@ -49,14 +50,14 @@ export default function PostTranscriptTab({ post }) {
             className="flex items-center gap-1.5 rounded-lg border border-accent/40 bg-accent/10 px-3 py-1.5 text-xs font-semibold text-accent-light hover:bg-accent/20 disabled:opacity-50"
           >
             {loading ? <Loader2 size={13} className="animate-spin" /> : <Mic size={13} />}
-            {loading ? "Transcribiendo…" : transcript ? "Volver a transcribir" : "Transcribir este video"}
+            {loading ? tx("Transcribiendo…", "Transcribing…") : transcript ? tx("Volver a transcribir", "Transcribe again") : tx("Transcribir este video", "Transcribe this video")}
           </button>
           {transcript && (
             <button
               onClick={() => downloadTxt(`transcripcion-${post.id}.txt`, transcript)}
               className="flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
             >
-              <Download size={13} /> Descargar .txt
+              <Download size={13} /> {tx("Descargar .txt", "Download .txt")}
             </button>
           )}
         </div>
@@ -69,7 +70,7 @@ export default function PostTranscriptTab({ post }) {
           {transcript}
         </p>
       ) : (
-        !loading && <p className="text-sm text-slate-500">Este video todavía no fue transcrito.</p>
+        !loading && <p className="text-sm text-slate-500">{tx("Este video todavía no fue transcrito.", "This video hasn't been transcribed yet.")}</p>
       )}
     </div>
   );

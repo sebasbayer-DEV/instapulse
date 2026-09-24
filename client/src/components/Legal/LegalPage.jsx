@@ -9,10 +9,11 @@ import monograma from "../../assets/monograma.png";
 import { appUrl } from "../../lib/basePath.js";
 import { getStoredAuth, clearStoredAuth } from "../../lib/auth.js";
 import { deleteMyData, getDeletionStatus } from "../../lib/api.js";
+import { tx, getLang, locale } from "../../lib/i18n.js";
 
 const RESPONSABLE = "SEBAS BAYER AI";
 const CONTACTO = "hola@sebasbayer.com";
-const ACTUALIZADO = "24 de septiembre de 2026";
+const ACTUALIZADO = () => tx("24 de septiembre de 2026", "September 24, 2026");
 
 function Section({ title, children }) {
   return (
@@ -40,6 +41,7 @@ const Mail = () => (
 );
 
 function Privacidad() {
+  if (getLang() === "en") return <PrivacyEn />;
   return (
     <>
       <p>
@@ -131,6 +133,7 @@ function Privacidad() {
 }
 
 function Terminos() {
+  if (getLang() === "en") return <TermsEn />;
   return (
     <>
       <p>
@@ -185,6 +188,153 @@ function Terminos() {
   );
 }
 
+// ---------- English versions (faithful translations of the Spanish text) ----------
+function PrivacyEn() {
+  return (
+    <>
+      <p>
+        Creator Pulse is an analytics tool for professional Instagram accounts operated by {RESPONSABLE} (“we”, “us”), domiciled in Colombia. This
+        policy explains what data we use, what we use it for, and how you can delete it. It applies to the Creator Pulse website and to its
+        Facebook Login.
+      </p>
+
+      <Section title="1. What data we receive">
+        <p>When you log in with Facebook and authorize Creator Pulse, Meta provides us, only for the accounts you choose, with:</p>
+        <List
+          items={[
+            "Your list of Facebook Pages and the professional Instagram account linked to each one (name and identifier).",
+            "Instagram profile data: username, profile picture, number of followers and number of posts.",
+            "Your posts and reels, and the posts you are tagged in: text, date, link to the content and metrics (reach, plays, likes, comments, saves, shares).",
+            "Account and audience insights in aggregated form (for example, ages, cities and hours of activity). We do not receive individual data about your followers.",
+            "The comments on your posts (text, date and likes, without the commenter's name), to analyze your community's sentiment. We only read them: Creator Pulse does not post, reply to, hide or delete comments.",
+            "The business portfolios you have access to, solely to find the Page linked to your Instagram account.",
+          ]}
+        />
+        <p>We also store what you create inside Creator Pulse: notes, planner, reports, proposals, invoices and brand settings.</p>
+      </Section>
+
+      <Section title="2. What we use it for">
+        <List
+          items={[
+            "Showing you your diagnosis: what content works, when to post, how your account is growing and what your community thinks.",
+            "Generating analyses, ideas and content plans with artificial intelligence based on your own metrics.",
+            "Building reports, proposals and invoices that you decide to share.",
+          ]}
+        />
+        <p>
+          We do not sell your data, we do not use it for advertising, we do not share it with third parties for their own purposes, and we do not
+          use it to train artificial intelligence models.
+        </p>
+      </Section>
+
+      <Section title="3. Your access token">
+        <p>
+          The token Meta issues when you log in is stored only in your browser and is sent with each request. Our server does not store it. When
+          you log out it is deleted from your browser, and you can revoke it at any time from Facebook, under Settings → Business Integrations.
+        </p>
+      </Section>
+
+      <Section title="4. Who processes it">
+        <p>We use these providers solely to deliver the service, under their own confidentiality obligations:</p>
+        <List
+          items={[
+            "Railway (United States): servers where Creator Pulse runs and where your account data is stored.",
+            "OpenAI (United States): generates the analyses, ideas and texts with artificial intelligence based on your metrics and posts.",
+            "Deepgram (United States): transcribes the audio of your reels when you request it.",
+            "Zoho Mail: only if you connect your email to send invoices from your own mailbox.",
+          ]}
+        />
+      </Section>
+
+      <Section title="5. How long we keep it">
+        <p>
+          We keep your account data for as long as you use Creator Pulse, so we don't have to query Meta every time. You can delete it at any time
+          (see section 7) and it is erased immediately.
+        </p>
+      </Section>
+
+      <Section title="6. Security">
+        <p>
+          Communications are encrypted (HTTPS), each account's data is kept separate from other accounts' data, and email credentials are stored
+          encrypted.
+        </p>
+      </Section>
+
+      <Section title="7. Your rights and how to delete your data">
+        <p>
+          Under Colombia's Law 1581 of 2012 (Ley 1581 de 2012, the Colombian personal data protection law), you can access, update, correct and
+          delete your data, and revoke your authorization. To delete everything Creator Pulse stores about your account, go to{" "}
+          <a href={appUrl("/eliminar-datos")} className="font-medium text-ambar-dark underline">
+            Delete my data
+          </a>{" "}
+          or email us at <Mail />. You can also remove the app from Facebook and request deletion there: we process it automatically.
+        </p>
+      </Section>
+
+      <Section title="8. Changes and contact">
+        <p>
+          If we change this policy, we will publish the new version on this same page with its date. For any questions, email us at <Mail />.
+        </p>
+      </Section>
+    </>
+  );
+}
+
+function TermsEn() {
+  return (
+    <>
+      <p>
+        These terms govern the use of Creator Pulse, operated by {RESPONSABLE}. By logging in you accept these terms and our{" "}
+        <a href={appUrl("/privacidad")} className="font-medium text-ambar-dark underline">
+          privacy policy
+        </a>
+        .
+      </p>
+      <Section title="1. The service">
+        <p>
+          Creator Pulse analyzes professional Instagram accounts (Business or Creator) linked to a Facebook Page, using the data Meta provides to us
+          according to the permissions you authorize.
+        </p>
+      </Section>
+      <Section title="2. Your account">
+        <List
+          items={[
+            "You may only connect Instagram accounts that belong to you or that you are authorized to manage.",
+            "You are responsible for how you use the reports, proposals and invoices you generate and share.",
+            "You must comply with Instagram's and Facebook's terms of use.",
+          ]}
+        />
+      </Section>
+      <Section title="3. Artificial intelligence analysis">
+        <p>
+          Diagnoses, ideas and recommendations are for guidance only. They are based on your metrics, but they do not guarantee results in reach,
+          growth or sales.
+        </p>
+      </Section>
+      <Section title="4. Availability">
+        <p>
+          We do our best to keep Creator Pulse running, but it depends on third-party services such as the Meta API and may experience
+          interruptions or changes. We may modify or suspend features when necessary.
+        </p>
+      </Section>
+      <Section title="5. Termination">
+        <p>
+          You can stop using Creator Pulse at any time and{" "}
+          <a href={appUrl("/eliminar-datos")} className="font-medium text-ambar-dark underline">
+            delete your data
+          </a>
+          . We may suspend access for anyone who uses the service in violation of these terms or Meta's policies.
+        </p>
+      </Section>
+      <Section title="6. Governing law and contact">
+        <p>
+          These terms are governed by the laws of Colombia. For any questions, email us at <Mail />.
+        </p>
+      </Section>
+    </>
+  );
+}
+
 function EliminarDatos() {
   const code = new URLSearchParams(window.location.search).get("codigo");
   const auth = getStoredAuth();
@@ -213,12 +363,12 @@ function EliminarDatos() {
     <>
       {code && (
         <div className="mt-2 rounded-xl border border-slate-200 bg-white p-4 text-[15px]">
-          <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">Solicitud {code}</div>
+          <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">{tx("Solicitud", "Request")} {code}</div>
           {status?.loading && <Loader2 className="mt-2 animate-spin text-slate-400" size={18} />}
           {status?.request && (
             <p className="mt-1 text-slate-700">
-              Estado: <b className="text-sana">{status.request.status}</b> el {new Date(status.request.at).toLocaleString("es")}. Todos los datos de
-              tu cuenta fueron eliminados de Creator Pulse.
+              {tx("Estado:", "Status:")} <b className="text-sana">{status.request.status}</b> {tx("el", "on")} {new Date(status.request.at).toLocaleString(locale())}.{" "}
+              {tx("Todos los datos de tu cuenta fueron eliminados de Creator Pulse.", "All of your account's data was deleted from Creator Pulse.")}
             </p>
           )}
           {status?.error && <p className="mt-1 text-alerta">{status.error}</p>}
@@ -226,35 +376,38 @@ function EliminarDatos() {
       )}
 
       <p className="mt-4">
-        Puedes eliminar en cualquier momento todo lo que Creator Pulse guarda de tu cuenta de Instagram: análisis, métricas guardadas, notas,
-        planificador, reportes, propuestas, cuentas de cobro y links compartidos. El borrado es inmediato y no se puede deshacer.
+        {tx(
+          "Puedes eliminar en cualquier momento todo lo que Creator Pulse guarda de tu cuenta de Instagram: análisis, métricas guardadas, notas, planificador, reportes, propuestas, cuentas de cobro y links compartidos. El borrado es inmediato y no se puede deshacer.",
+          "You can delete everything Creator Pulse stores about your Instagram account at any time: analyses, saved metrics, notes, planner, reports, proposals, invoices and shared links. Deletion is immediate and cannot be undone."
+        )}
       </p>
 
-      <Section title="Opción 1: desde Creator Pulse">
+      <Section title={tx("Opción 1: desde Creator Pulse", "Option 1: from Creator Pulse")}>
         {auth ? (
           <div className="rounded-xl border border-slate-200 bg-white p-4">
             {deleting.state === "done" ? (
               <p>
-                Listo. Eliminamos los datos de {auth.username ? <b>@{auth.username}</b> : "tu cuenta"} y cerramos tu sesión. Código de la solicitud:{" "}
+                {tx("Listo. Eliminamos los datos de", "Done. We deleted the data for")} {auth.username ? <b>@{auth.username}</b> : tx("tu cuenta", "your account")}{" "}
+                {tx("y cerramos tu sesión. Código de la solicitud:", "and logged you out. Request code:")}{" "}
                 <b>{deleting.code}</b>.
               </p>
             ) : (
               <>
                 <p>
-                  Tienes la sesión abierta con {auth.username ? <b>@{auth.username}</b> : "tu cuenta de Instagram"}.
+                  {tx("Tienes la sesión abierta con", "You're logged in as")} {auth.username ? <b>@{auth.username}</b> : tx("tu cuenta de Instagram", "your Instagram account")}.
                 </p>
                 {deleting.state === "confirm" || deleting.state === "busy" ? (
                   <div className="mt-3 flex flex-wrap items-center gap-2">
-                    <span className="text-sm text-slate-600">¿Seguro? Esto no se puede deshacer.</span>
+                    <span className="text-sm text-slate-600">{tx("¿Seguro? Esto no se puede deshacer.", "Are you sure? This cannot be undone.")}</span>
                     <button
                       onClick={run}
                       disabled={deleting.state === "busy"}
                       className="inline-flex items-center gap-2 rounded-lg bg-quemada px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
                     >
-                      {deleting.state === "busy" && <Loader2 size={14} className="animate-spin" />} Sí, eliminar todo
+                      {deleting.state === "busy" && <Loader2 size={14} className="animate-spin" />} {tx("Sí, eliminar todo", "Yes, delete everything")}
                     </button>
                     <button onClick={() => setDeleting({ state: "idle" })} className="rounded-lg px-3 py-2 text-sm text-slate-600 hover:bg-slate-100">
-                      Cancelar
+                      {tx("Cancelar", "Cancel")}
                     </button>
                   </div>
                 ) : (
@@ -262,7 +415,7 @@ function EliminarDatos() {
                     onClick={() => setDeleting({ state: "confirm" })}
                     className="mt-3 rounded-lg border border-quemada px-4 py-2 text-sm font-semibold text-quemada hover:bg-red-50"
                   >
-                    Eliminar mis datos
+                    {tx("Eliminar mis datos", "Delete my data")}
                   </button>
                 )}
                 {deleting.state === "error" && <p className="mt-2 text-sm text-alerta">{deleting.message}</p>}
@@ -272,27 +425,36 @@ function EliminarDatos() {
         ) : (
           <p>
             <a href={appUrl("/")} className="font-medium text-ambar-dark underline">
-              Inicia sesión en Creator Pulse
+              {tx("Inicia sesión en Creator Pulse", "Log in to Creator Pulse")}
             </a>{" "}
-            con la cuenta que quieres borrar y vuelve a esta página: aparecerá el botón “Eliminar mis datos”.
+            {tx(
+              "con la cuenta que quieres borrar y vuelve a esta página: aparecerá el botón “Eliminar mis datos”.",
+              "with the account you want to delete and come back to this page: the “Delete my data” button will appear."
+            )}
           </p>
         )}
       </Section>
 
-      <Section title="Opción 2: desde Facebook">
+      <Section title={tx("Opción 2: desde Facebook", "Option 2: from Facebook")}>
         <List
           items={[
-            "En Facebook, entra a Configuración y privacidad → Configuración → Integraciones comerciales.",
-            "Busca Creator Pulse y elige Quitar.",
-            "Marca la opción para pedir la eliminación de tus datos. Meta nos avisa y los borramos automáticamente; te dará un código para consultar el estado en esta página.",
+            tx("En Facebook, entra a Configuración y privacidad → Configuración → Integraciones comerciales.", "On Facebook, go to Settings & privacy → Settings → Business Integrations."),
+            tx("Busca Creator Pulse y elige Quitar.", "Find Creator Pulse and choose Remove."),
+            tx(
+              "Marca la opción para pedir la eliminación de tus datos. Meta nos avisa y los borramos automáticamente; te dará un código para consultar el estado en esta página.",
+              "Check the option to request deletion of your data. Meta notifies us and we delete it automatically; you'll get a code to check the status on this page."
+            ),
           ]}
         />
       </Section>
 
-      <Section title="Opción 3: por correo">
+      <Section title={tx("Opción 3: por correo", "Option 3: by email")}>
         <p>
-          Escríbenos a <Mail /> desde el correo asociado a tu cuenta, con tu usuario de Instagram. Borramos tus datos y te confirmamos en máximo 10
-          días hábiles.
+          {tx("Escríbenos a", "Email us at")} <Mail />{" "}
+          {tx(
+            "desde el correo asociado a tu cuenta, con tu usuario de Instagram. Borramos tus datos y te confirmamos en máximo 10 días hábiles.",
+            "from the email address associated with your account, including your Instagram username. We'll delete your data and confirm within 10 business days at most."
+          )}
         </p>
       </Section>
     </>
@@ -300,9 +462,10 @@ function EliminarDatos() {
 }
 
 const PAGES = {
-  "/privacidad": { title: "Política de privacidad", Body: Privacidad },
-  "/terminos": { title: "Términos de servicio", Body: Terminos },
-  "/eliminar-datos": { title: "Eliminar mis datos", Body: EliminarDatos },
+  // title es un getter: se lee en el idioma actual.
+  "/privacidad": { get title() { return tx("Política de privacidad", "Privacy policy"); }, Body: Privacidad },
+  "/terminos": { get title() { return tx("Términos de servicio", "Terms of service"); }, Body: Terminos },
+  "/eliminar-datos": { get title() { return tx("Eliminar mis datos", "Delete my data"); }, Body: EliminarDatos },
 };
 
 export const LEGAL_PATHS = Object.keys(PAGES);
@@ -333,7 +496,7 @@ export default function LegalPage({ path }) {
       </header>
       <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
         <h1 className="text-3xl font-bold text-carbon">{title}</h1>
-        <p className="mt-1 text-sm text-slate-500">Última actualización: {ACTUALIZADO}</p>
+        <p className="mt-1 text-sm text-slate-500">{tx("Última actualización:", "Last updated:")} {ACTUALIZADO()}</p>
         <div className="mt-6 text-[15px] leading-relaxed text-slate-700">
           <Body />
         </div>

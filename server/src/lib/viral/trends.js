@@ -13,6 +13,7 @@
 
 import OpenAI from "openai";
 import { LANG_LABEL } from "./translate.js";
+import { withLang } from "../lang.js";
 
 const MODEL = process.env.VIRAL_TRENDS_MODEL || "gpt-4o-mini";
 
@@ -59,7 +60,7 @@ function naiveClusters(items) {
   }));
 }
 
-async function llmClusters(items, apiKey) {
+async function llmClusters(items, apiKey, lang = "es") {
   const temas = [...new Set(items.map((it) => (it.tema || "").trim()).filter(Boolean))];
   if (temas.length < 3) return null;
 
@@ -69,11 +70,15 @@ async function llmClusters(items, apiKey) {
     messages: [
       {
         role: "system",
-        content:
+        content: withLang(
           "Agrupas etiquetas de tema de videos virales en clusteres semanticos. " +
-          "Dos etiquetas que hablan de lo mismo con otras palabras (o en otro idioma) van al MISMO cluster. " +
-          "Cada etiqueta va a exactamente un cluster y ninguna se pierde. " +
-          "Los nombres de cluster van en español, 2-4 palabras. Respondes solo con el JSON pedido.",
+            "Dos etiquetas que hablan de lo mismo con otras palabras (o en otro idioma) van al MISMO cluster. " +
+            "Cada etiqueta va a exactamente un cluster y ninguna se pierde. " +
+            (lang === "en" ? "Cluster names go in English, 2-4 words. " : "Los nombres de cluster van en español, 2-4 palabras. ") +
+            "Respondes solo con el JSON pedido." +
+            (lang === "en" ? " 'temas' must be the EXACT labels from the list, untranslated." : ""),
+          lang
+        ),
       },
       {
         role: "user",
@@ -105,7 +110,12 @@ async function llmClusters(items, apiKey) {
     if (idx == null || !buckets[idx]) huerfanos.push(it);
     else buckets[idx].items.push(it);
   }
-  if (huerfanos.length) buckets.push({ nombre: "Otros", descripcion: "Temas sueltos sin grupo claro.", items: huerfanos });
+  if (huerfanos.length)
+    buckets.push(
+      lang === "en"
+        ? { nombre: "Other", descripcion: "Loose topics with no clear group.", items: huerfanos }
+        : { nombre: "Otros", descripcion: "Temas sueltos sin grupo claro.", items: huerfanos }
+    );
 
   return buckets;
 }
@@ -160,14 +170,14 @@ function summarize(cluster) {
  * Construye el dashboard de tendencias de una busqueda.
  * @returns {Promise<{ clusters:Array, generatedAt:string, degraded:boolean }>}
  */
-export async function buildTrends(items, { apiKey } = {}) {
+export async function buildTrends(items, { apiKey, lang = "es" } = {}) {
   if (!items.length) return { clusters: [], generatedAt: new Date().toISOString(), degraded: false };
 
   let buckets = null;
   let degraded = true;
   if (apiKey) {
     try {
-      buckets = await llmClusters(items, apiKey);
+      buckets = await llmClusters(items, apiKey, lang);
       degraded = !buckets;
     } catch (err) {
       console.error("[viral/trends] clustering con IA fallo, se agrupa por etiqueta:", err.message);

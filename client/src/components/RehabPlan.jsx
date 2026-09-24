@@ -1,7 +1,8 @@
 // Plan de rehabilitacion derivado de los datos reales de la cuenta.
+import { tx } from "../lib/i18n.js";
 export default function RehabPlan({ plan }) {
   if (!plan?.length) {
-    return <p className="text-slate-600">Sin recomendaciones: tu cuenta va bien.</p>;
+    return <p className="text-slate-600">{tx("Sin recomendaciones: tu cuenta va bien.", "No recommendations: your account is doing well.")}</p>;
   }
   return (
     <ol className="space-y-2">

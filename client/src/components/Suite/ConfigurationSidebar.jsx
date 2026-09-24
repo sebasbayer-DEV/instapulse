@@ -1,11 +1,12 @@
 import { ChevronRight, User, Mail, Palette, FileText } from "lucide-react";
 import { useState } from "react";
+import { tx } from "../../lib/i18n.js";
 
-const items = [
-  { id: "profile", icon: User, label: "Datos del emisor", subtitle: "Información fiscal y bancaria", status: "Completo" },
-  { id: "email", icon: Mail, label: "Correo de envío", subtitle: "Configuración de correo", status: "Requiere atención" },
-  { id: "branding", icon: Palette, label: "Mi marca", subtitle: "Logo, nombre y colores", status: "Completo" },
-  { id: "documents", icon: FileText, label: "Documentos", subtitle: "Cédula, RUT y certificados", status: "Completo" },
+const getItems = () => [
+  { id: "profile", icon: User, label: tx("Datos del emisor", "Issuer details"), subtitle: tx("Información fiscal y bancaria", "Tax and bank information"), status: "Completo" },
+  { id: "email", icon: Mail, label: tx("Correo de envío", "Sending email"), subtitle: tx("Configuración de correo", "Email settings"), status: "Requiere atención" },
+  { id: "branding", icon: Palette, label: tx("Mi marca", "My brand"), subtitle: tx("Logo, nombre y colores", "Logo, name and colors"), status: "Completo" },
+  { id: "documents", icon: FileText, label: tx("Documentos", "Documents"), subtitle: tx("Cédula, RUT y certificados", "ID, RUT and certificates"), status: "Completo" },
 ];
 
 export default function ConfigurationSidebar({ activeSection, onSelectSection }) {
@@ -17,13 +18,13 @@ export default function ConfigurationSidebar({ activeSection, onSelectSection })
         onClick={() => setIsExpanded(!isExpanded)}
         className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 hover:bg-slate-50"
       >
-        <h3 className="text-sm font-bold text-slate-900">Configuración de cobros</h3>
+        <h3 className="text-sm font-bold text-slate-900">{tx("Configuración de cobros", "Billing settings")}</h3>
         <ChevronRight size={16} className={`transition ${isExpanded ? "rotate-90" : ""}`} />
       </button>
 
       {isExpanded && (
         <div className="mt-3 space-y-1 border-l-4 border-accent pl-3">
-          {items.map((item) => {
+          {getItems().map((item) => {
             const Icon = item.icon;
             const isActive = activeSection === item.id;
             return (

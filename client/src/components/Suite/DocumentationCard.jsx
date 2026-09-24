@@ -1,4 +1,5 @@
 import { Check, AlertCircle } from "lucide-react";
+import { tx } from "../../lib/i18n.js";
 
 export default function DocumentationCard({ icon: Icon, label, status, count, onClick, isActive }) {
   const statusColor = status === "Completo" ? "text-sana" : status === "Requiere atención" ? "text-quemada" : "text-slate-400";
@@ -22,11 +23,11 @@ export default function DocumentationCard({ icon: Icon, label, status, count, on
         <h4 className="text-sm font-semibold text-slate-900">{label}</h4>
         <div className={`mt-1 flex items-center gap-1 text-xs font-medium ${statusColor}`}>
           {statusIcon}
-          {status}
+          {status === "Completo" ? tx("Completo", "Complete") : status === "Requiere atención" ? tx("Requiere atención", "Needs attention") : status}
         </div>
         {count !== undefined && (
           <p className="mt-1 text-xs text-slate-500">
-            {count} {count === 1 ? "archivo" : "archivos"}
+            {count} {count === 1 ? tx("archivo", "file") : tx("archivos", "files")}
           </p>
         )}
       </div>

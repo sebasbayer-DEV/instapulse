@@ -1,6 +1,7 @@
 // Tabla cruzada: ER promedio de cada hook segun el formato en que se uso.
 import { hookColor } from "../../lib/hookVisuals.js";
 import { formatLabel } from "../../lib/categoryStats.js";
+import { tx } from "../../lib/i18n.js";
 
 function heatTone(value, max) {
   if (value == null) return "text-slate-600";
@@ -19,8 +20,8 @@ export default function HooksFormatMatrix({ matrix }) {
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white shadow-sm p-4 print-card">
-      <h3 className="mb-1 text-sm font-bold text-slate-900">Conexión entre hooks y formatos</h3>
-      <p className="mb-3 text-xs text-slate-500">Engagement Rate promedio de cada hook según el formato.</p>
+      <h3 className="mb-1 text-sm font-bold text-slate-900">{tx("Conexión entre hooks y formatos", "Hooks by format")}</h3>
+      <p className="mb-3 text-xs text-slate-500">{tx("Engagement Rate promedio de cada hook según el formato.", "Average engagement rate of each hook by format.")}</p>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
@@ -57,7 +58,7 @@ export default function HooksFormatMatrix({ matrix }) {
           </tbody>
         </table>
       </div>
-      <p className="mt-3 text-[11px] text-slate-500">Valores en Engagement Rate promedio.</p>
+      <p className="mt-3 text-[11px] text-slate-500">{tx("Valores en Engagement Rate promedio.", "Values are average engagement rate.")}</p>
     </div>
   );
 }

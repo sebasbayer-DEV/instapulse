@@ -3,6 +3,7 @@
 // en español — que es donde está la ventaja de llegar temprano.
 import { Flame, TrendingUp, Languages, Sparkles } from "lucide-react";
 import { fmtViews, LANG_FLAG, LANG_NAME } from "../../lib/viralApi.js";
+import { tx } from "../../lib/i18n.js";
 
 function Bar({ pct, tone = "bg-accent" }) {
   return (
@@ -18,7 +19,7 @@ export default function TrendsDashboard({ trends, items, onOpenVideo }) {
   if (!clusters.length) {
     return (
       <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-        Corré una búsqueda para ver los clústeres de tendencias.
+        {tx("Corré una búsqueda para ver los clústeres de tendencias.", "Run a search to see the trend clusters.")}
       </div>
     );
   }
@@ -32,17 +33,20 @@ export default function TrendsDashboard({ trends, items, onOpenVideo }) {
       <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4">
         <Sparkles size={18} className="text-accent" />
         <div className="text-sm text-slate-700">
-          <b>{clusters.length}</b> temas calientes esta semana
+          <b>{clusters.length}</b> {tx("temas calientes esta semana", "hot topics this week")}
           {oportunidades > 0 && (
             <>
               {" · "}
-              <b className="text-amber-600">{oportunidades}</b> todavía sin explotar en español
+              <b className="text-amber-600">{oportunidades}</b> {tx("todavía sin explotar en español", "still untapped in Spanish")}
             </>
           )}
         </div>
         {trends.degraded && (
           <span className="ml-auto text-xs text-slate-400">
-            Agrupado sin IA (falta OPENAI_API_KEY): los clústeres son literales.
+            {tx(
+              "Agrupado sin IA (falta OPENAI_API_KEY): los clústeres son literales.",
+              "Grouped without AI (OPENAI_API_KEY missing): clusters are literal."
+            )}
           </span>
         )}
       </div>
@@ -62,10 +66,13 @@ export default function TrendsDashboard({ trends, items, onOpenVideo }) {
               </div>
               {c.noExplotaEnEspanol && (
                 <span
-                  title="Fuerte en otros idiomas y casi sin presencia en búsquedas en español: ventana para llegar primero."
+                  title={tx(
+                    "Fuerte en otros idiomas y casi sin presencia en búsquedas en español: ventana para llegar primero.",
+                    "Strong in other languages and barely present in Spanish searches: a window to get there first."
+                  )}
                   className="flex shrink-0 items-center gap-1 rounded-full bg-alerta/15 px-2.5 py-1 text-[11px] font-bold text-amber-700"
                 >
-                  <Flame size={12} /> Aún no explota en español
+                  <Flame size={12} /> {tx("Aún no explota en español", "Not big in Spanish yet")}
                 </span>
               )}
             </div>
@@ -73,17 +80,17 @@ export default function TrendsDashboard({ trends, items, onOpenVideo }) {
             <div className="mt-3 grid grid-cols-3 gap-2 text-center">
               <div>
                 <div className="text-lg font-extrabold text-slate-900">{fmtViews(c.totalViews)}</div>
-                <div className="text-[10px] uppercase tracking-wide text-slate-400">vistas totales</div>
+                <div className="text-[10px] uppercase tracking-wide text-slate-400">{tx("vistas totales", "total views")}</div>
               </div>
               <div>
                 <div className="text-lg font-extrabold text-slate-900">{c.videos}</div>
-                <div className="text-[10px] uppercase tracking-wide text-slate-400">videos</div>
+                <div className="text-[10px] uppercase tracking-wide text-slate-400">{tx("videos", "videos")}</div>
               </div>
               <div>
                 <div className={`text-lg font-extrabold ${c.avgFit >= 60 ? "text-emerald-600" : "text-slate-900"}`}>
                   {c.avgFit}
                 </div>
-                <div className="text-[10px] uppercase tracking-wide text-slate-400">fit promedio</div>
+                <div className="text-[10px] uppercase tracking-wide text-slate-400">{tx("fit promedio", "avg. fit")}</div>
               </div>
             </div>
 
@@ -96,7 +103,10 @@ export default function TrendsDashboard({ trends, items, onOpenVideo }) {
               {c.idiomas.map((l) => (
                 <span
                   key={l.code}
-                  title={`${l.n} videos encontrados buscando en ${LANG_NAME[l.code] || l.code}`}
+                  title={tx(
+                    `${l.n} videos encontrados buscando en ${LANG_NAME[l.code] || l.code}`,
+                    `${l.n} videos found searching in ${LANG_NAME[l.code] || l.code}`
+                  )}
                   className={`rounded-full px-2 py-0.5 font-semibold ${
                     l.code === "es" ? "bg-sana/15 text-emerald-700" : "bg-slate-100 text-slate-600"
                   }`}
@@ -105,7 +115,7 @@ export default function TrendsDashboard({ trends, items, onOpenVideo }) {
                 </span>
               ))}
               <span className="ml-auto flex items-center gap-1 text-slate-400">
-                <TrendingUp size={11} /> {fmtViews(c.avgVelocity)}/día
+                <TrendingUp size={11} /> {fmtViews(c.avgVelocity)}/{tx("día", "day")}
               </span>
             </div>
 

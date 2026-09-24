@@ -1,4 +1,5 @@
 import { authHeaders, clearStoredAuth } from "./auth.js";
+import { tx } from "./i18n.js";
 
 // Origen de la API.
 //
@@ -35,7 +36,7 @@ export async function transcribeReels({ limit = 50 } = {}) {
   const res = await apiFetch(`/api/transcribe?range=${limit}`, { method: "POST" });
   const body = await res.json().catch(() => ({}));
   if (!res.ok || !body.ok) {
-    const err = new Error(body?.error?.message || "Error al transcribir.");
+    const err = new Error(body?.error?.message || tx("Error al transcribir.", "Transcription failed."));
     err.details = body?.error || null;
     throw err;
   }
@@ -47,7 +48,7 @@ export async function categorizeContent({ limit = 50, force = false } = {}) {
   const res = await apiFetch(`/api/categorize?range=${limit}${force ? "&force=1" : ""}`, { method: "POST" });
   const body = await res.json().catch(() => ({}));
   if (!res.ok || (!body.ok && body.error)) {
-    const err = new Error(body?.error?.message || "Error al categorizar.");
+    const err = new Error(body?.error?.message || tx("Error al categorizar.", "Categorization failed."));
     err.details = body?.error || null;
     throw err;
   }
@@ -59,7 +60,7 @@ export async function generateIdeas({ limit = 50 } = {}) {
   const res = await apiFetch(`/api/ideas?range=${limit}`, { method: "POST" });
   const body = await res.json().catch(() => ({}));
   if (!res.ok || (!body.ok && body.error)) {
-    const err = new Error(body?.error?.message || "Error al generar ideas.");
+    const err = new Error(body?.error?.message || tx("Error al generar ideas.", "Couldn't generate ideas."));
     err.details = body?.error || null;
     throw err;
   }
@@ -71,7 +72,7 @@ export async function analyzeSentiment({ force = false } = {}) {
   const res = await apiFetch(`/api/sentiment${force ? "?force=1" : ""}`, { method: "POST" });
   const body = await res.json().catch(() => ({}));
   if (!res.ok || (!body.ok && body.error)) {
-    const err = new Error(body?.error?.message || "Error al analizar comentarios.");
+    const err = new Error(body?.error?.message || tx("Error al analizar comentarios.", "Couldn't analyze comments."));
     err.details = body?.error || null;
     throw err;
   }
@@ -87,7 +88,7 @@ export async function predictPost(input) {
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok || (!body.ok && body.error)) {
-    const err = new Error(body?.error?.message || "Error al predecir.");
+    const err = new Error(body?.error?.message || tx("Error al predecir.", "Prediction failed."));
     err.details = body?.error || null;
     throw err;
   }
@@ -103,26 +104,26 @@ export async function getPlan() {
 export async function addPlanItem(item) {
   const res = await apiFetch("/api/planner", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(item) });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok || !body.ok) throw new Error(body?.error?.message || "Error al guardar en el plan.");
+  if (!res.ok || !body.ok) throw new Error(body?.error?.message || tx("Error al guardar en el plan.", "Couldn't save to the plan."));
   return body.plan;
 }
 export async function importIdeasToPlan() {
   const res = await apiFetch("/api/planner/import", { method: "POST" });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok || !body.ok) throw new Error(body?.error?.message || "Error al importar ideas.");
+  if (!res.ok || !body.ok) throw new Error(body?.error?.message || tx("Error al importar ideas.", "Couldn't import ideas."));
   return body;
 }
 // La IA completa los campos vacios de una pieza (copy, hashtags, guion...).
 export async function completePlanItem(id) {
   const res = await apiFetch(`/api/planner/${id}/complete`, { method: "POST" });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok || !body.ok) throw new Error(body?.error?.message || "Error al completar la pieza con IA.");
+  if (!res.ok || !body.ok) throw new Error(body?.error?.message || tx("Error al completar la pieza con IA.", "Couldn't complete the piece with AI."));
   return body;
 }
 export async function updatePlanItem(id, patch) {
   const res = await apiFetch(`/api/planner/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok || !body.ok) throw new Error(body?.error?.message || "Error al actualizar el plan.");
+  if (!res.ok || !body.ok) throw new Error(body?.error?.message || tx("Error al actualizar el plan.", "Couldn't update the plan."));
   return body.plan;
 }
 // Video de referencia de una pieza: transcribirlo (paso 1) y adaptarlo al
@@ -135,13 +136,13 @@ export async function transcribeReference(id, url) {
     body: JSON.stringify({ url }),
   });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok || !body.ok) throw new Error(body?.error?.message || "No se pudo transcribir el video.");
+  if (!res.ok || !body.ok) throw new Error(body?.error?.message || tx("No se pudo transcribir el video.", "Couldn't transcribe the video."));
   return body;
 }
 export async function adaptReference(id) {
   const res = await apiFetch(`/api/planner/${id}/reference/adapt`, { method: "POST" });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok || !body.ok) throw new Error(body?.error?.message || "No se pudo adaptar el video.");
+  if (!res.ok || !body.ok) throw new Error(body?.error?.message || tx("No se pudo adaptar el video.", "Couldn't adapt the video."));
   return body;
 }
 export async function deletePlanItem(id) {
@@ -173,7 +174,7 @@ export async function renameConversation(id, title) {
 export async function updateChatMessage(id, structured) {
   const res = await apiFetch(`/api/chat/messages/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ structured }) });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok || !body.ok) throw new Error(body?.error?.message || "No se pudo guardar.");
+  if (!res.ok || !body.ok) throw new Error(body?.error?.message || tx("No se pudo guardar.", "Couldn't save."));
   return body.message;
 }
 export async function deleteConversation(id) {
@@ -193,11 +194,11 @@ export async function sendChat(message, onDelta, { conversationId, onStatus, onP
   // Errores previos al stream (config faltante, etc.) llegan como JSON normal.
   if (res.headers.get("content-type")?.includes("application/json")) {
     const body = await res.json().catch(() => ({}));
-    const err = new Error(body?.error?.message || "Error en el chat.");
+    const err = new Error(body?.error?.message || tx("Error en el chat.", "Chat error."));
     err.details = body?.error || null;
     throw err;
   }
-  if (!res.ok || !res.body) throw new Error("Error en el chat.");
+  if (!res.ok || !res.body) throw new Error(tx("Error en el chat.", "Chat error."));
 
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
@@ -226,7 +227,7 @@ export async function sendChat(message, onDelta, { conversationId, onStatus, onP
       if (data.done) final = data;
     }
   }
-  if (!final) throw new Error("La respuesta se cortó; vuelve a intentar.");
+  if (!final) throw new Error(tx("La respuesta se cortó; vuelve a intentar.", "The response was cut off; please try again."));
   return final;
 }
 export async function resetChat() {
@@ -243,7 +244,7 @@ export async function addChatMessageToPlan(messageId) {
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok || !body.ok) {
-    const err = new Error(body?.error?.message || "Error al agendar en el planificador.");
+    const err = new Error(body?.error?.message || tx("Error al agendar en el planificador.", "Couldn't schedule in the planner."));
     err.details = body?.error || null;
     throw err;
   }
@@ -263,7 +264,7 @@ export async function runCompetitors(usernames) {
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok || !body.ok) {
-    const err = new Error(body?.error?.message || "Error al analizar competidores.");
+    const err = new Error(body?.error?.message || tx("Error al analizar competidores.", "Couldn't analyze competitors."));
     err.details = body?.error || null;
     throw err;
   }
@@ -283,7 +284,7 @@ export async function addChange({ date, label, note }) {
     body: JSON.stringify({ date, label, note }),
   });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok || !body.ok) throw new Error(body?.error?.message || "Error al guardar el cambio.");
+  if (!res.ok || !body.ok) throw new Error(body?.error?.message || tx("Error al guardar el cambio.", "Couldn't save the change."));
   return body.change;
 }
 export async function deleteChange(id) {
@@ -296,13 +297,13 @@ export async function deleteChange(id) {
 export async function generatePostInsight(mediaId, force = false) {
   const res = await apiFetch(`/api/posts/${mediaId}/insight${force ? "?force=1" : ""}`, { method: "POST" });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok || !body.ok) throw new Error(body?.error?.message || "Error al generar el resumen inteligente.");
+  if (!res.ok || !body.ok) throw new Error(body?.error?.message || tx("Error al generar el resumen inteligente.", "Couldn't generate the smart summary."));
   return body;
 }
 export async function transcribeOnePost(mediaId) {
   const res = await apiFetch(`/api/transcribe/${mediaId}`, { method: "POST" });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok || !body.ok) throw new Error(body?.error?.message || "Error al transcribir el video.");
+  if (!res.ok || !body.ok) throw new Error(body?.error?.message || tx("Error al transcribir el video.", "Couldn't transcribe the video."));
   return body;
 }
 export async function getPostNotes(mediaId) {
@@ -317,7 +318,7 @@ export async function addPostNote(mediaId, text) {
     body: JSON.stringify({ text }),
   });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok || !body.ok) throw new Error(body?.error?.message || "Error al guardar la nota.");
+  if (!res.ok || !body.ok) throw new Error(body?.error?.message || tx("Error al guardar la nota.", "Couldn't save the note."));
   return body.notes;
 }
 export async function deletePostNote(mediaId, noteId) {
@@ -332,7 +333,7 @@ export async function deletePostNote(mediaId, noteId) {
 export async function verifyIgAccount(accessToken, igUserId) {
   const res = await fetch(apiUrl("/api/health"), { headers: { "X-IG-Access-Token": accessToken, "X-IG-User-Id": igUserId } });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok || !body.ok) throw new Error(body?.error?.message || "No se pudo verificar la cuenta.");
+  if (!res.ok || !body.ok) throw new Error(body?.error?.message || tx("No se pudo verificar la cuenta.", "Couldn't verify the account."));
   return body.account;
 }
 
@@ -340,7 +341,7 @@ export async function verifyIgAccount(accessToken, igUserId) {
 export async function findIgUserIdFromToken(accessToken) {
   const res = await fetch(apiUrl("/api/find-ig-user-id"), { headers: { "X-IG-Access-Token": accessToken } });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok || !body.ok) throw new Error(body?.error?.message || "No se pudo resolver la cuenta. Verifica que el token sea válido (long-lived, 60+ días).");
+  if (!res.ok || !body.ok) throw new Error(body?.error?.message || tx("No se pudo resolver la cuenta. Verifica que el token sea válido (long-lived, 60+ días).", "Couldn't resolve the account. Make sure the token is valid (long-lived, 60+ days)."));
   return body;
 }
 
@@ -351,7 +352,7 @@ export async function findIgUserIdFromToken(accessToken) {
 export async function completeOAuthLogin(code, state) {
   const res = await fetch(apiUrl(`/api/auth/complete?code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}`));
   const body = await res.json().catch(() => ({}));
-  if (!res.ok || !body.ok) throw new Error(body?.error?.message || "El login con Facebook expiró. Probá de nuevo.");
+  if (!res.ok || !body.ok) throw new Error(body?.error?.message || tx("El login con Facebook expiró. Probá de nuevo.", "Facebook login expired. Please try again."));
   return { accessToken: body.accessToken, pages: body.pages.filter((p) => p.igUserId) };
 }
 
@@ -369,7 +370,7 @@ export async function fetchReport({ limit = 50, refresh = false, stale = false }
 
   if (!res.ok || !body.ok) {
     // Propaga el error interpretado del backend para mostrarlo en la UI.
-    const err = new Error(body?.error?.message || "Error al obtener el reporte.");
+    const err = new Error(body?.error?.message || tx("Error al obtener el reporte.", "Couldn't load the report."));
     err.details = body?.error || null;
     throw err;
   }
@@ -381,7 +382,7 @@ export async function fetchReport({ limit = 50, refresh = false, stale = false }
 export async function deleteMyData() {
   const res = await fetch(apiUrl("/api/account/data"), { method: "DELETE", headers: authHeaders() });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok || !body.ok) throw new Error(body?.error?.message || "No se pudieron eliminar los datos.");
+  if (!res.ok || !body.ok) throw new Error(body?.error?.message || tx("No se pudieron eliminar los datos.", "Couldn't delete the data."));
   return body.code;
 }
 
@@ -389,6 +390,6 @@ export async function deleteMyData() {
 export async function getDeletionStatus(code) {
   const res = await fetch(apiUrl(`/api/meta/data-deletion/${encodeURIComponent(code)}`));
   const body = await res.json().catch(() => ({}));
-  if (!res.ok || !body.ok) throw new Error(body?.error?.message || "No encontramos esa solicitud.");
+  if (!res.ok || !body.ok) throw new Error(body?.error?.message || tx("No encontramos esa solicitud.", "We couldn't find that request."));
   return body.request;
 }

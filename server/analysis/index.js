@@ -21,6 +21,7 @@ import { extractTopics, analyzeTiming } from "./content-intelligence.js";
 import { analyzeFormats, analyzeCaptions, analyzeHashtags } from "./deep-content.js";
 import { winningFormula, abTests } from "./replicate.js";
 import { analyzeMentions } from "./mentions.js";
+import { tx } from "../src/lib/lang.js";
 
 // ---------- utilidades numericas ----------
 const num = (x) => (typeof x === "number" && !isNaN(x) ? x : 0);
@@ -74,9 +75,9 @@ function computeER(insights = {}, likeCount, commentsCount) {
 // Cada regla devuelve { score, detail, explanation }.
 
 // Regla 1: tendencia de alcance (caida sostenida = malo).
-function ruleReachTrend(reaches) {
+function ruleReachTrend(reaches, lang = "es") {
   if (reaches.length < 4) {
-    return { score: 0, detail: { insuficiente: true }, explanation: "Pocos posts para medir tendencia." };
+    return { score: 0, detail: { insuficiente: true }, explanation: tx(lang, "Pocos posts para medir tendencia.", "Too few posts to measure a trend.") };
   }
   // reaches viene en orden cronologico ASCENDENTE (viejo -> nuevo).
   const half = Math.floor(reaches.length / 2);
@@ -90,48 +91,48 @@ function ruleReachTrend(reaches) {
     detail: { olderMean: Math.round(olderMean), newerMean: Math.round(newerMean), ratio, changePct },
     explanation:
       changePct < 0
-        ? `Tu alcance reciente cayó ${Math.abs(changePct)}% frente a tus posts anteriores.`
-        : `Tu alcance reciente subió ${changePct}% frente a tus posts anteriores.`,
+        ? tx(lang, `Tu alcance reciente cayó ${Math.abs(changePct)}% frente a tus posts anteriores.`, `Your recent reach dropped ${Math.abs(changePct)}% compared to your earlier posts.`)
+        : tx(lang, `Tu alcance reciente subió ${changePct}% frente a tus posts anteriores.`, `Your recent reach rose ${changePct}% compared to your earlier posts.`),
   };
 }
 
 // Regla 2: reach rate (alcance medio / seguidores).
-function ruleReachRate(meanReach, followers) {
+function ruleReachRate(meanReach, followers, lang = "es") {
   const rate = followers > 0 ? meanReach / followers : 0;
   const score = scoreHigherBetter(rate, REACH_RATE.good, REACH_RATE.bad);
   return {
     score,
     detail: { rate, meanReach: Math.round(meanReach), followers },
-    explanation: `Cada post alcanza en promedio al ${(rate * 100).toFixed(1)}% de tus seguidores.`,
+    explanation: tx(lang, `Cada post alcanza en promedio al ${(rate * 100).toFixed(1)}% de tus seguidores.`, `On average each post reaches ${(rate * 100).toFixed(1)}% of your followers.`),
   };
 }
 
 // Regla 3: engagement rate (interacciones medias / alcance medio).
-function ruleEngagementRate(meanInteractions, meanReach) {
+function ruleEngagementRate(meanInteractions, meanReach, lang = "es") {
   const rate = meanReach > 0 ? meanInteractions / meanReach : 0;
   const score = scoreHigherBetter(rate, ENGAGEMENT_RATE.good, ENGAGEMENT_RATE.bad);
   return {
     score,
     detail: { rate, meanInteractions: Math.round(meanInteractions) },
-    explanation: `De cada cuenta alcanzada, el ${(rate * 100).toFixed(1)}% interactúa con tu contenido.`,
+    explanation: tx(lang, `De cada cuenta alcanzada, el ${(rate * 100).toFixed(1)}% interactúa con tu contenido.`, `Of the accounts you reach, ${(rate * 100).toFixed(1)}% interact with your content.`),
   };
 }
 
 // Regla 4: guardados + compartidos por alcance (senal fuerte).
-function ruleSavesShares(meanSaves, meanShares, meanReach) {
+function ruleSavesShares(meanSaves, meanShares, meanReach, lang = "es") {
   const rate = meanReach > 0 ? (meanSaves + meanShares) / meanReach : 0;
   const score = scoreHigherBetter(rate, SAVES_SHARES.good, SAVES_SHARES.bad);
   return {
     score,
     detail: { rate, meanSaves: Math.round(meanSaves), meanShares: Math.round(meanShares) },
-    explanation: `Guardados + compartidos equivalen al ${(rate * 100).toFixed(2)}% de tu alcance.`,
+    explanation: tx(lang, `Guardados + compartidos equivalen al ${(rate * 100).toFixed(2)}% de tu alcance.`, `Saves + shares equal ${(rate * 100).toFixed(2)}% of your reach.`),
   };
 }
 
 // Regla 5: frecuencia y regularidad de publicacion.
-function rulePosting(timestampsMs) {
+function rulePosting(timestampsMs, lang = "es") {
   if (timestampsMs.length < 3) {
-    return { score: 0, detail: { insuficiente: true }, explanation: "Pocos posts para medir frecuencia." };
+    return { score: 0, detail: { insuficiente: true }, explanation: tx(lang, "Pocos posts para medir frecuencia.", "Too few posts to measure frequency.") };
   }
   const sorted = [...timestampsMs].sort((a, b) => a - b);
   const spanDays = (sorted[sorted.length - 1] - sorted[0]) / 86400000 || 1;
@@ -143,12 +144,12 @@ function rulePosting(timestampsMs) {
   let freqMsg = "";
   if (postsPerWeek > POSTING.idealMaxPerWeek) {
     freqScore = scoreHigherWorse(postsPerWeek, POSTING.idealMaxPerWeek, POSTING.overPostingPerWeek);
-    freqMsg = `Publicas mucho (${postsPerWeek.toFixed(1)}/semana); sobrepublicar puede saturar a tu audiencia.`;
+    freqMsg = tx(lang, `Publicas mucho (${postsPerWeek.toFixed(1)}/semana); sobrepublicar puede saturar a tu audiencia.`, `You post a lot (${postsPerWeek.toFixed(1)}/week); over-posting can wear out your audience.`);
   } else if (postsPerWeek < POSTING.idealMinPerWeek) {
     freqScore = clamp((100 * (POSTING.idealMinPerWeek - postsPerWeek)) / POSTING.idealMinPerWeek);
-    freqMsg = `Publicas poco (${postsPerWeek.toFixed(1)}/semana); el algoritmo premia constancia.`;
+    freqMsg = tx(lang, `Publicas poco (${postsPerWeek.toFixed(1)}/semana); el algoritmo premia constancia.`, `You post too little (${postsPerWeek.toFixed(1)}/week); the algorithm rewards consistency.`);
   } else {
-    freqMsg = `Frecuencia saludable (${postsPerWeek.toFixed(1)}/semana).`;
+    freqMsg = tx(lang, `Frecuencia saludable (${postsPerWeek.toFixed(1)}/semana).`, `Healthy frequency (${postsPerWeek.toFixed(1)}/week).`);
   }
 
   // Irregularidad: coeficiente de variacion de los intervalos.
@@ -163,15 +164,15 @@ function rulePosting(timestampsMs) {
   return {
     score,
     detail: { postsPerWeek, cv, gapMeanDays: gapMean },
-    explanation: `${freqMsg}${cv > POSTING.cvRegular ? " Además tu ritmo es irregular." : ""}`,
+    explanation: `${freqMsg}${cv > POSTING.cvRegular ? tx(lang, " Además tu ritmo es irregular.", " Your pace is also irregular.") : ""}`,
   };
 }
 
 // Regla 6: repeticion excesiva de los mismos hashtags.
-function ruleHashtags(captions) {
+function ruleHashtags(captions, lang = "es") {
   const perPost = captions.map(extractHashtags).filter((tags) => tags.length > 0);
   if (perPost.length < HASHTAGS.minPostsWithTags) {
-    return { score: 0, detail: { insuficiente: true, topTags: [] }, explanation: "Pocos posts con hashtags para evaluar." };
+    return { score: 0, detail: { insuficiente: true, topTags: [] }, explanation: tx(lang, "Pocos posts con hashtags para evaluar.", "Too few posts with hashtags to evaluate.") };
   }
   // Cuenta en cuantos posts aparece cada hashtag.
   const postCount = {};
@@ -188,19 +189,19 @@ function ruleHashtags(captions) {
     detail: { topTags, topShare },
     explanation:
       topShare > HASHTAGS.okShare
-        ? `Repites "${topTag[0]}" en el ${Math.round(topShare * 100)}% de tus posts; conviene rotar hashtags.`
-        : "Buena variedad de hashtags.",
+        ? tx(lang, `Repites "${topTag[0]}" en el ${Math.round(topShare * 100)}% de tus posts; conviene rotar hashtags.`, `You repeat "${topTag[0]}" in ${Math.round(topShare * 100)}% of your posts; rotate your hashtags.`)
+        : tx(lang, "Buena variedad de hashtags.", "Good hashtag variety."),
   };
 }
 
 // ---------- etiquetas de color por post ----------
-function labelPosts(posts, medianReach, medianSaveShare, avgER) {
+function labelPosts(posts, medianReach, medianSaveShare, avgER, lang = "es") {
   return posts.map((p) => {
     const reach = p.insights?.reach;
     const saveShare = num(p.insights?.saved) + num(p.insights?.shares);
 
     if (reach == null || p.insightsError) {
-      return { ...p, color: "gris", reason: "Sin datos de insights para este post.", engagementRate: null, erVsAvg: null };
+      return { ...p, color: "gris", reason: tx(lang, "Sin datos de insights para este post.", "No insights data for this post."), engagementRate: null, erVsAvg: null };
     }
 
     // Engagement rate del post y su comparacion contra el promedio de la cuenta.
@@ -227,20 +228,26 @@ function labelPosts(posts, medianReach, medianSaveShare, avgER) {
       // se menciona como refuerzo.
       color = "verde";
       const pct = Math.round((reachRatio - 1) * 100);
-      reason = `Alcance ${pct}% por encima de tu promedio${
-        strongSaves ? ` y ${saveShare} guardados/compartidos` : ""
-      }.`;
+      reason = tx(
+        lang,
+        `Alcance ${pct}% por encima de tu promedio${strongSaves ? ` y ${saveShare} guardados/compartidos` : ""}.`,
+        `Reach ${pct}% above your average${strongSaves ? ` and ${saveShare} saves/shares` : ""}.`
+      );
     } else if (reachRatio <= POST_LABELS.redReachRatio) {
       color = "rojo";
       const pct = Math.round((1 - reachRatio) * 100);
-      reason = `Alcance ${pct}% por debajo de tu promedio${saveShare === 0 ? " y 0 guardados/compartidos" : ""}.`;
+      reason = tx(
+        lang,
+        `Alcance ${pct}% por debajo de tu promedio${saveShare === 0 ? " y 0 guardados/compartidos" : ""}.`,
+        `Reach ${pct}% below your average${saveShare === 0 ? " and 0 saves/shares" : ""}.`
+      );
     } else if (strongSaves) {
       // Alcance normal, pero genera guardados/compartidos de sobra: senal buena.
       color = "verde";
-      reason = `Alcance normal, pero genera ${saveShare} guardados/compartidos (el algoritmo lo premia).`;
+      reason = tx(lang, `Alcance normal, pero genera ${saveShare} guardados/compartidos (el algoritmo lo premia).`, `Normal reach, but it drives ${saveShare} saves/shares (the algorithm rewards that).`);
     } else {
       color = "amarillo";
-      reason = `Rendimiento cercano a tu promedio (alcance ${reach}).`;
+      reason = tx(lang, `Rendimiento cercano a tu promedio (alcance ${reach}).`, `Performance close to your average (reach ${reach}).`);
     }
     return {
       ...p,
@@ -254,7 +261,7 @@ function labelPosts(posts, medianReach, medianSaveShare, avgER) {
 }
 
 // ---------- plan de rehabilitacion (derivado de datos reales) ----------
-function buildRehabPlan(posts, rules, byFormat) {
+function buildRehabPlan(posts, rules, byFormat, lang = "es") {
   const plan = [];
 
   // 1) Mejor formato segun mediana de alcance.
@@ -266,23 +273,29 @@ function buildRehabPlan(posts, rules, byFormat) {
     const best = formats[0];
     const worst = formats[formats.length - 1];
     plan.push(
-      `Prioriza ${best.fmt} (mediana de alcance ${Math.round(best.medianReach)}) sobre ${worst.fmt} (${Math.round(
-        worst.medianReach
-      )}). Es tu formato mas fuerte hoy.`
+      tx(
+        lang,
+        `Prioriza ${best.fmt} (mediana de alcance ${Math.round(best.medianReach)}) sobre ${worst.fmt} (${Math.round(
+          worst.medianReach
+        )}). Es tu formato mas fuerte hoy.`,
+        `Prioritize ${best.fmt} (median reach ${Math.round(best.medianReach)}) over ${worst.fmt} (${Math.round(
+          worst.medianReach
+        )}). It's your strongest format today.`
+      )
     );
   } else if (formats.length === 1) {
-    plan.push(`Tu formato principal es ${formats[0].fmt}; prueba variar formatos para comparar rendimiento.`);
+    plan.push(tx(lang, `Tu formato principal es ${formats[0].fmt}; prueba variar formatos para comparar rendimiento.`, `Your main format is ${formats[0].fmt}; try other formats to compare performance.`));
   }
 
   // 2) Frecuencia sugerida.
   const ppw = rules.postingRegularity.detail.postsPerWeek;
   if (ppw != null) {
     if (ppw > POSTING.idealMaxPerWeek) {
-      plan.push(`Baja la frecuencia a ${POSTING.idealMinPerWeek}-${POSTING.idealMaxPerWeek} posts/semana y cuida mas cada pieza.`);
+      plan.push(tx(lang, `Baja la frecuencia a ${POSTING.idealMinPerWeek}-${POSTING.idealMaxPerWeek} posts/semana y cuida mas cada pieza.`, `Lower your frequency to ${POSTING.idealMinPerWeek}-${POSTING.idealMaxPerWeek} posts/week and put more care into each piece.`));
     } else if (ppw < POSTING.idealMinPerWeek) {
-      plan.push(`Sube a al menos ${POSTING.idealMinPerWeek} posts/semana con ritmo constante.`);
+      plan.push(tx(lang, `Sube a al menos ${POSTING.idealMinPerWeek} posts/semana con ritmo constante.`, `Increase to at least ${POSTING.idealMinPerWeek} posts/week at a steady pace.`));
     } else {
-      plan.push(`Manten tu frecuencia (${ppw.toFixed(1)}/semana), que esta en un buen rango.`);
+      plan.push(tx(lang, `Manten tu frecuencia (${ppw.toFixed(1)}/semana), que esta en un buen rango.`, `Keep your frequency (${ppw.toFixed(1)}/week); it's in a good range.`));
     }
   }
 
@@ -290,18 +303,22 @@ function buildRehabPlan(posts, rules, byFormat) {
   const topTags = rules.hashtagRepetition.detail.topTags || [];
   if (rules.hashtagRepetition.score > 40 && topTags.length) {
     plan.push(
-      `Rota tus hashtags: dejas de variar y repites "${topTags[0].tag}". Arma 3-4 grupos y altérnalos.`
+      tx(
+        lang,
+        `Rota tus hashtags: dejas de variar y repites "${topTags[0].tag}". Arma 3-4 grupos y altérnalos.`,
+        `Rotate your hashtags: you keep repeating "${topTags[0].tag}". Build 3-4 sets and alternate them.`
+      )
     );
   }
 
   // 4) Que dejar de publicar: formato mas debil si arrastra.
   if (formats.length >= 2 && rules.reachTrend.score > 40) {
-    plan.push(`Reduce el contenido tipo ${formats[formats.length - 1].fmt} mientras recuperas alcance.`);
+    plan.push(tx(lang, `Reduce el contenido tipo ${formats[formats.length - 1].fmt} mientras recuperas alcance.`, `Cut back on ${formats[formats.length - 1].fmt} content while you recover reach.`));
   }
 
   // 5) Guardados/compartidos.
   if (rules.savesShares.score > 40) {
-    plan.push("Crea contenido mas 'guardable' (tips, guias, listas) y pide compartir; suben la distribucion.");
+    plan.push(tx(lang, "Crea contenido mas 'guardable' (tips, guias, listas) y pide compartir; suben la distribucion.", "Create more 'saveable' content (tips, guides, lists) and ask people to share; it boosts distribution."));
   }
 
   return plan;
@@ -337,7 +354,7 @@ function buildIndicator({ key, label, unit, series, range, influence }) {
   };
 }
 
-function buildDeepAnalysis(chrono, followers, band) {
+function buildDeepAnalysis(chrono, followers, band, lang = "es") {
   // Series cronologicas por metrica.
   const erSeries = chrono.map((m) => computeER(m.insights, m.likeCount, m.commentsCount));
   const reachRateSeries = chrono.map((m) => (followers > 0 ? (num(m.insights.reach) / followers) * 100 : 0));
@@ -355,7 +372,7 @@ function buildDeepAnalysis(chrono, followers, band) {
       unit: "%",
       series: erSeries,
       range: band.engagementRate,
-      influence: "Calidad del gancho, claridad del CTA y que tan relevante es el tema para tu audiencia.",
+      influence: tx(lang, "Calidad del gancho, claridad del CTA y que tan relevante es el tema para tu audiencia.", "Hook quality, CTA clarity and how relevant the topic is to your audience."),
     }),
     buildIndicator({
       key: "reachRate",
@@ -363,23 +380,23 @@ function buildDeepAnalysis(chrono, followers, band) {
       unit: "%",
       series: reachRateSeries,
       range: band.reachRate,
-      influence: "Retencion en los primeros segundos, horario de publicacion y frescura del formato.",
+      influence: tx(lang, "Retencion en los primeros segundos, horario de publicacion y frescura del formato.", "Retention in the first seconds, posting time and format freshness."),
     }),
     buildIndicator({
       key: "savesRate",
-      label: "Guardados / alcance",
+      label: tx(lang, "Guardados / alcance", "Saves / reach"),
       unit: "%",
       series: savesRateSeries,
       range: band.savesRate,
-      influence: "Valor practico del contenido: guias, tips y piezas 'de referencia' se guardan mas.",
+      influence: tx(lang, "Valor practico del contenido: guias, tips y piezas 'de referencia' se guardan mas.", "Practical value of the content: guides, tips and 'reference' pieces get saved more."),
     }),
     buildIndicator({
       key: "sharesRate",
-      label: "Compartidos / alcance",
+      label: tx(lang, "Compartidos / alcance", "Shares / reach"),
       unit: "%",
       series: sharesRateSeries,
       range: band.sharesRate,
-      influence: "Que tan 'reenviable' es: humor, identificacion o utilidad para un tercero.",
+      influence: tx(lang, "Que tan 'reenviable' es: humor, identificacion o utilidad para un tercero.", "How 'forwardable' it is: humor, relatability or usefulness to someone else."),
     }),
   ];
 }
@@ -389,10 +406,12 @@ function buildDeepAnalysis(chrono, followers, band) {
  * @param {object} input
  * @param {object} input.account  { followersCount, insights }
  * @param {array}  input.media    posts con .insights, .timestamp, .caption, .mediaProductType
+ * @param {string} [input.lang]   "es" (default) | "en": idioma de los textos para el usuario
  * @returns objeto con burnIndex, zona, desglose por regla, posts etiquetados,
  *          problemas y plan de rehabilitacion.
  */
-export function analyze({ account, media }) {
+export function analyze({ account, media, lang = "es" }) {
+  lang = lang === "en" ? "en" : "es";
   const followers = num(account?.followersCount);
 
   // Posts con insights validos (para estadisticas de alcance).
@@ -426,12 +445,12 @@ export function analyze({ account, media }) {
 
   // Ejecuta cada regla.
   const rules = {
-    reachTrend: ruleReachTrend(reaches),
-    reachRate: ruleReachRate(meanReach, followers),
-    engagementRate: ruleEngagementRate(mean(interactions), meanReach),
-    savesShares: ruleSavesShares(mean(saves), mean(shares), meanReach),
-    postingRegularity: rulePosting(media.map((m) => new Date(m.timestamp).getTime())),
-    hashtagRepetition: ruleHashtags(media.map((m) => m.caption || "")),
+    reachTrend: ruleReachTrend(reaches, lang),
+    reachRate: ruleReachRate(meanReach, followers, lang),
+    engagementRate: ruleEngagementRate(mean(interactions), meanReach, lang),
+    savesShares: ruleSavesShares(mean(saves), mean(shares), meanReach, lang),
+    postingRegularity: rulePosting(media.map((m) => new Date(m.timestamp).getTime()), lang),
+    hashtagRepetition: ruleHashtags(media.map((m) => m.caption || ""), lang),
   };
 
   // Indice global ponderado.
@@ -455,17 +474,17 @@ export function analyze({ account, media }) {
   let zone, diagnosis;
   if (burnIndex <= GAUGE_ZONES.green) {
     zone = "verde";
-    diagnosis = "Tu cuenta está sana. El alcance y las interacciones acompañan.";
+    diagnosis = tx(lang, "Tu cuenta está sana. El alcance y las interacciones acompañan.", "Your account is healthy. Reach and interactions are keeping up.");
   } else if (burnIndex <= GAUGE_ZONES.yellow) {
     zone = "amarillo";
-    diagnosis = "Cuenta en alerta: hay señales de desgaste que conviene corregir ya.";
+    diagnosis = tx(lang, "Cuenta en alerta: hay señales de desgaste que conviene corregir ya.", "Account on alert: there are signs of fatigue you should fix now.");
   } else {
     zone = "rojo";
-    diagnosis = "Cuenta quemada: el alcance está cayendo con fuerza. Necesitas un plan de rehabilitación.";
+    diagnosis = tx(lang, "Cuenta quemada: el alcance está cayendo con fuerza. Necesitas un plan de rehabilitación.", "Burned-out account: reach is dropping hard. You need a recovery plan.");
   }
 
   // Contexto para las soluciones accionables (Fase 2).
-  const solutionCtx = { followers, band, avgER, stats: { meanReach, byFormat } };
+  const solutionCtx = { followers, band, avgER, stats: { meanReach, byFormat }, lang };
 
   // Problemas detectados: reglas con mayor contribucion, ahora con SOLUCIONES.
   const problems = Object.entries(breakdown)
@@ -479,33 +498,33 @@ export function analyze({ account, media }) {
     }));
 
   // Posts etiquetados por color (ahora tambien con ER por post).
-  const labeledPosts = labelPosts(media, medReach, medSaveShare, avgER);
+  const labeledPosts = labelPosts(media, medReach, medSaveShare, avgER, lang);
 
   // Analisis profundo: indicadores con rango sano + tendencia (Fase 1).
-  const deepAnalysis = buildDeepAnalysis(chrono, followers, band);
+  const deepAnalysis = buildDeepAnalysis(chrono, followers, band, lang);
 
   // Inteligencia de contenido (Fase 3): temas + mejores horarios.
   const contentIntelligence = {
     topics: extractTopics(media),
-    timing: analyzeTiming(media),
+    timing: analyzeTiming(media, undefined, lang),
   };
 
   // Analisis profundo de contenido (Fase 5, deterministico).
   const deepContent = {
-    formats: analyzeFormats(media),
-    captions: analyzeCaptions(media),
-    hashtags: analyzeHashtags(media),
+    formats: analyzeFormats(media, lang),
+    captions: analyzeCaptions(media, lang),
+    hashtags: analyzeHashtags(media, lang),
   };
 
   // Fase 11: formula ganadora (replicar top) + A/B tests deterministicos.
-  const winning = winningFormula(media);
-  const abResults = abTests(media);
+  const winning = winningFormula(media, lang);
+  const abResults = abTests(media, lang);
 
   // Fase 12: efecto de las menciones / colaboraciones (deterministico).
-  const mentions = analyzeMentions(media);
+  const mentions = analyzeMentions(media, lang);
 
   // Plan de rehabilitacion.
-  const rehabPlan = buildRehabPlan(withReach, rules, byFormat);
+  const rehabPlan = buildRehabPlan(withReach, rules, byFormat, lang);
 
   return {
     burnIndex,
@@ -523,7 +542,7 @@ export function analyze({ account, media }) {
     posts: labeledPosts,
     benchmark: {
       band: band.id,
-      bandLabel: band.label,
+      bandLabel: tx(lang, band.label, band.labelEn || band.label),
       engagementRange: band.engagementRate,
       erStatus, // bajo | sano | excelente
     },

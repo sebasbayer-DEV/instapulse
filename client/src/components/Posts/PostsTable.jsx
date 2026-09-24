@@ -5,8 +5,9 @@ import { useEffect, useMemo, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { fmtNumber } from "../../lib/categoryStats.js";
 import { COLOR_STYLES } from "./PostGrid.jsx";
+import { tx, locale } from "../../lib/i18n.js";
 
-const TIPO_LABEL = { REELS: "Reel", FEED: "Post", STORY: "Historia" };
+const TIPO_LABEL = () => ({ REELS: "Reel", FEED: "Post", STORY: tx("Historia", "Story") });
 const ENGAGEMENT_COLOR = { verde: "#22c55e", amarillo: "#f59e0b", rojo: "#ef4444", gris: "#64748b" };
 const ENGAGEMENT_TEXT = { verde: "text-sana", amarillo: "text-alerta", rojo: "text-quemada", gris: "text-slate-600" };
 const PAGE_SIZES = [10, 25, 50];
@@ -36,7 +37,7 @@ export default function PostsTable({ rows, categoriaByPostId, onSelect }) {
   }, [page, totalPages]);
 
   if (!rows.length) {
-    return <p className="text-slate-600">No hay publicaciones que coincidan con estos filtros.</p>;
+    return <p className="text-slate-600">{tx("No hay publicaciones que coincidan con estos filtros.", "No posts match these filters.")}</p>;
   }
 
   return (
@@ -45,16 +46,16 @@ export default function PostsTable({ rows, categoriaByPostId, onSelect }) {
         <table className="w-full text-sm">
           <thead>
             <tr className="text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-              <th className="px-4 py-2">Publicación</th>
-              <th className="px-3 py-2">Tipo</th>
-              <th className="px-3 py-2">Categoría</th>
-              <th className="px-3 py-2">Fecha</th>
-              <th className="px-3 py-2">Alcance</th>
+              <th className="px-4 py-2">{tx("Publicación", "Post")}</th>
+              <th className="px-3 py-2">{tx("Tipo", "Type")}</th>
+              <th className="px-3 py-2">{tx("Categoría", "Category")}</th>
+              <th className="px-3 py-2">{tx("Fecha", "Date")}</th>
+              <th className="px-3 py-2">{tx("Alcance", "Reach")}</th>
               <th className="px-3 py-2">Engagement</th>
-              <th className="px-3 py-2 text-right">Me gusta</th>
-              <th className="px-3 py-2 text-right">Comentarios</th>
-              <th className="px-3 py-2 text-right">Guardados</th>
-              <th className="px-3 py-2 text-right">Compartidos</th>
+              <th className="px-3 py-2 text-right">{tx("Me gusta", "Likes")}</th>
+              <th className="px-3 py-2 text-right">{tx("Comentarios", "Comments")}</th>
+              <th className="px-3 py-2 text-right">{tx("Guardados", "Saves")}</th>
+              <th className="px-3 py-2 text-right">{tx("Compartidos", "Shares")}</th>
               <th className="w-8 px-2 py-2" />
             </tr>
           </thead>
@@ -77,11 +78,11 @@ export default function PostsTable({ rows, categoriaByPostId, onSelect }) {
                         <img src={p.thumbnailUrl} alt="" className="h-11 w-11 shrink-0 rounded-lg object-cover" onError={(e) => (e.currentTarget.style.display = "none")} />
                       ) : (
                         <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-[10px] text-slate-500">
-                          {TIPO_LABEL[p.mediaProductType] || "Post"}
+                          {TIPO_LABEL()[p.mediaProductType] || "Post"}
                         </div>
                       )}
                       <div className="min-w-0">
-                        <div className="truncate font-semibold text-slate-800">{p.caption ? p.caption.split("\n")[0].slice(0, 60) : "(sin título)"}</div>
+                        <div className="truncate font-semibold text-slate-800">{p.caption ? p.caption.split("\n")[0].slice(0, 60) : tx("(sin título)", "(untitled)")}</div>
                         {p.caption && <div className="truncate text-xs text-slate-500">{p.caption.replace(/\s+/g, " ").slice(0, 70)}</div>}
                       </div>
                     </div>
@@ -89,7 +90,7 @@ export default function PostsTable({ rows, categoriaByPostId, onSelect }) {
                   <td className="px-3 py-3">
                     <span className="flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-slate-600" title={p.reason || ""}>
                       <span className={`inline-block h-2 w-2 shrink-0 rounded-full ${s.dot}`} />
-                      {TIPO_LABEL[p.mediaProductType] || "Post"}
+                      {TIPO_LABEL()[p.mediaProductType] || "Post"}
                     </span>
                   </td>
                   <td className="px-3 py-3">
@@ -100,8 +101,8 @@ export default function PostsTable({ rows, categoriaByPostId, onSelect }) {
                     )}
                   </td>
                   <td className="whitespace-nowrap px-3 py-3 text-xs text-slate-600">
-                    {date ? date.toLocaleDateString("es", { day: "2-digit", month: "short" }) : "—"}
-                    {date && <div className="text-[10px] text-slate-600">{date.toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" })}</div>}
+                    {date ? date.toLocaleDateString(locale(), { day: "2-digit", month: "short" }) : "—"}
+                    {date && <div className="text-[10px] text-slate-600">{date.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" })}</div>}
                   </td>
                   <td className="px-3 py-3">
                     <div className="flex items-center gap-2">
@@ -130,7 +131,7 @@ export default function PostsTable({ rows, categoriaByPostId, onSelect }) {
                   <td className="px-3 py-3 text-right text-slate-600">{fmtNumber(p.insights?.shares)}</td>
                   <td className="px-2 py-3 text-right">
                     {href && (
-                      <a href={href} target="_blank" rel="noreferrer" title="Ver en Instagram" onClick={(e) => e.stopPropagation()} className="no-print text-slate-500 hover:text-accent-light">
+                      <a href={href} target="_blank" rel="noreferrer" title={tx("Ver en Instagram", "View on Instagram")} onClick={(e) => e.stopPropagation()} className="no-print text-slate-500 hover:text-accent-light">
                         <ExternalLink size={14} />
                       </a>
                     )}
@@ -144,11 +145,14 @@ export default function PostsTable({ rows, categoriaByPostId, onSelect }) {
 
       <div className="no-print flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 text-xs text-slate-500">
         <span>
-          Mostrando {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, rows.length)} de {rows.length} publicaciones
+          {tx(
+            `Mostrando ${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, rows.length)} de ${rows.length} publicaciones`,
+            `Showing ${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, rows.length)} of ${rows.length} posts`
+          )}
         </span>
         <div className="flex items-center gap-1">
           <button onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1} className="rounded-lg border border-slate-300 px-2.5 py-1 font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-30">
-            ← Anterior
+            {tx("← Anterior", "← Previous")}
           </button>
           {pageNumbers.map((n, i) => (
             <span key={n} className="flex items-center">
@@ -162,14 +166,14 @@ export default function PostsTable({ rows, categoriaByPostId, onSelect }) {
             </span>
           ))}
           <button onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page === totalPages} className="rounded-lg border border-slate-300 px-2.5 py-1 font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-30">
-            Siguiente →
+            {tx("Siguiente →", "Next →")}
           </button>
         </div>
         <div className="flex items-center gap-1.5">
-          Por página:
+          {tx("Por página:", "Per page:")}
           <select value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))} className="rounded-lg border border-slate-300 bg-white shadow-sm px-2 py-1 font-semibold text-slate-700">
             {PAGE_SIZES.map((n) => <option key={n} value={n}>{n}</option>)}
-            <option value={rows.length}>Todas</option>
+            <option value={rows.length}>{tx("Todas", "All")}</option>
           </select>
         </div>
       </div>

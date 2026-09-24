@@ -11,6 +11,7 @@ import { addExternalPost, getExternalProvider } from "../../lib/suiteApi.js";
 import { fmtNum } from "../../lib/money.js";
 import { timeAgo } from "../../lib/timeAgo.js";
 import { InstagramMark, MetaAdsMark, ExternalLinkMark, NetworkMark, FacebookMark, TikTokMark } from "./wizard/icons.jsx";
+import { tx, locale } from "../../lib/i18n.js";
 
 // Plataformas de campaña disponibles hoy — sin URL publica para "linkear" un
 // anuncio de un tercero (la data de ads siempre es privada del anunciante),
@@ -19,7 +20,7 @@ const PLATFORM_OPTIONS = [
   { value: "facebook", label: "Meta Ads (Facebook)", Mark: FacebookMark },
   { value: "instagram", label: "Meta Ads (Instagram)", Mark: InstagramMark },
   { value: "tiktok", label: "TikTok Ads", Mark: TikTokMark },
-  { value: "other", label: "Otra plataforma", Mark: MetaAdsMark },
+  { value: "other", get label() { return tx("Otra plataforma", "Other platform"); }, Mark: MetaAdsMark },
 ];
 const platformOf = (value) => PLATFORM_OPTIONS.find((p) => p.value === value) || null;
 const erOfCampaign = (c) => (c.reach > 0 ? Number(((c.interactions / c.reach) * 100).toFixed(2)) : null);
@@ -43,9 +44,9 @@ function computeHighlights(posts) {
     if (topReachIds.has(p.id) && avgReach > 0 && reach >= avgReach * 1.3) {
       map[p.id] = { label: "Top performer", icon: Flame, tone: "bg-orange-500" };
     } else if (avgSaved > 0 && saved >= avgSaved * 1.8 && saved >= 5) {
-      map[p.id] = { label: "Muy guardado", icon: Star, tone: "bg-ambar" };
+      map[p.id] = { label: tx("Muy guardado", "Highly saved"), icon: Star, tone: "bg-ambar" };
     } else if (avgShares > 0 && shares >= avgShares * 2 && shares >= 3) {
-      map[p.id] = { label: "Muy compartido", icon: Rocket, tone: "bg-accent-light" };
+      map[p.id] = { label: tx("Muy compartido", "Highly shared"), icon: Rocket, tone: "bg-accent-light" };
     }
   }
   return map;
@@ -160,7 +161,7 @@ function DotMenu({ items }) {
   );
 }
 
-export default function ReportsWizardStep2({ initialData, posts, profile, onSave, submitLabel = "Continuar", onCancel, cancelLabel }) {
+export default function ReportsWizardStep2({ initialData, posts, profile, onSave, submitLabel = tx("Continuar", "Continue"), onCancel, cancelLabel }) {
   const [activeTab, setActiveTab] = useState("own");
   const [selectedOwn, setSelectedOwn] = useState((initialData?.sources?.own || []).map((p) => p.id));
   const [selectedExternal, setSelectedExternal] = useState(initialData?.sources?.external || []);
@@ -270,22 +271,22 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
     if (!file) return;
     setCampaignCoverError(null);
     if (!["image/png", "image/jpeg", "image/jpg", "image/webp"].includes(file.type)) {
-      setCampaignCoverError("Formato no soportado — usá PNG, JPG o WebP.");
+      setCampaignCoverError(tx("Formato no soportado — usá PNG, JPG o WebP.", "Unsupported format — use PNG, JPG or WebP."));
       return;
     }
     if (file.size > 3 * 1024 * 1024) {
-      setCampaignCoverError("El archivo pesa más de 3MB.");
+      setCampaignCoverError(tx("El archivo pesa más de 3MB.", "The file is larger than 3MB."));
       return;
     }
     const reader = new FileReader();
     reader.onload = () => setCampaignForm({ ...campaignForm, coverImageDataUrl: reader.result });
-    reader.onerror = () => setCampaignCoverError("No se pudo leer el archivo.");
+    reader.onerror = () => setCampaignCoverError(tx("No se pudo leer el archivo.", "Couldn't read the file."));
     reader.readAsDataURL(file);
   };
 
   const handleSubmitCampaign = () => {
     if (!campaignForm.name.trim() || !campaignForm.platform || !campaignForm.views || !campaignForm.reach || !campaignForm.interactions) {
-      setError("Completá todos los campos obligatorios.");
+      setError(tx("Completá todos los campos obligatorios.", "Fill in all required fields."));
       return;
     }
     setError(null);
@@ -351,7 +352,7 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
   const dateRangeText = useMemo(() => {
     const dates = selectedOwnPosts.map((p) => p.timestamp).filter(Boolean).map((d) => new Date(d));
     if (!dates.length) return null;
-    const fmt = (d) => d.toLocaleDateString("es-CO", { day: "2-digit", month: "short" });
+    const fmt = (d) => d.toLocaleDateString(locale(), { day: "2-digit", month: "short" });
     const min = new Date(Math.min(...dates)), max = new Date(Math.max(...dates));
     return min.getTime() === max.getTime() ? fmt(min) : `${fmt(min)} - ${fmt(max)}`;
   }, [selectedOwnPosts]);
@@ -365,10 +366,10 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
         <aside className="lg:col-span-1">
           <div className="sticky top-6 space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900">Fuentes del informe</h3>
+              <h3 className="text-sm font-bold text-slate-900">{tx("Fuentes del informe", "Report sources")}</h3>
               {totalSelected > 0 && (
                 <button onClick={handleClearAll} className="text-xs font-semibold text-quemada hover:underline">
-                  Limpiar
+                  {tx("Limpiar", "Clear")}
                 </button>
               )}
             </div>
@@ -376,24 +377,24 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
             <div className="space-y-1.5">
               <SourceRow
                 icon={<InstagramMark size={30} />}
-                label="Mis publicaciones"
-                sub={profile?.username ? `@${profile.username}` : "Cuenta de Instagram"}
+                label={tx("Mis publicaciones", "My posts")}
+                sub={profile?.username ? `@${profile.username}` : tx("Cuenta de Instagram", "Instagram account")}
                 count={selectedOwn.length}
                 active={activeTab === "own"}
                 onClick={() => setActiveTab("own")}
               />
               <SourceRow
                 icon={<ExternalLinkMark size={30} />}
-                label="Enlaces externos"
-                sub="Instagram y TikTok"
+                label={tx("Enlaces externos", "External links")}
+                sub={tx("Instagram y TikTok", "Instagram & TikTok")}
                 count={selectedExternal.length}
                 active={activeTab === "external"}
                 onClick={() => setActiveTab("external")}
               />
               <SourceRow
                 icon={<MetaAdsMark size={30} />}
-                label="Campaña digital"
-                sub={selectedCampaigns.length > 0 ? `${selectedCampaigns.length} campaña${selectedCampaigns.length === 1 ? "" : "s"} (manual)` : "Ingreso manual"}
+                label={tx("Campaña digital", "Digital campaign")}
+                sub={selectedCampaigns.length > 0 ? tx(`${selectedCampaigns.length} campaña${selectedCampaigns.length === 1 ? "" : "s"} (manual)`, `${selectedCampaigns.length} campaign${selectedCampaigns.length === 1 ? "" : "s"} (manual)`) : tx("Ingreso manual", "Manual entry")}
                 count={selectedCampaigns.length}
                 active={activeTab === "campaigns"}
                 onClick={() => setActiveTab("campaigns")}
@@ -401,15 +402,15 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
             </div>
 
             <div className="grid grid-cols-2 gap-3 border-t border-slate-100 pt-4">
-              <StatBox label="Elementos" value={totalSelected} />
-              <StatBox label="Alcance estimado" value={fmtNum(totalReach)} />
-              <StatBox label="ER promedio" value={avgER != null ? `${avgER.toFixed(1)}%` : "-"} />
-              <StatBox label="Período" value={dateRangeText || "-"} />
+              <StatBox label={tx("Elementos", "Items")} value={totalSelected} />
+              <StatBox label={tx("Alcance estimado", "Estimated reach")} value={fmtNum(totalReach)} />
+              <StatBox label={tx("ER promedio", "Avg. ER")} value={avgER != null ? `${avgER.toFixed(1)}%` : "-"} />
+              <StatBox label={tx("Período", "Period")} value={dateRangeText || "-"} />
             </div>
 
             {formatCounts.length > 0 && (
               <div className="space-y-2 border-t border-slate-100 pt-4">
-                <h4 className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Formatos disponibles</h4>
+                <h4 className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{tx("Formatos disponibles", "Available formats")}</h4>
                 {formatCounts.map(([f, count]) => (
                   <div key={f} className="flex items-center gap-2 text-xs">
                     <span className="w-16 shrink-0 truncate text-slate-600">{f}</span>
@@ -427,9 +428,9 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
         {/* ---- Panel derecho: tabs + contenido ---- */}
         <div className="space-y-4 lg:col-span-3">
           <div className="inline-flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1">
-            <PillTab active={activeTab === "own"} onClick={() => setActiveTab("own")} icon={<InstagramMark size={16} />} label="Mis publicaciones" count={selectedOwn.length} />
-            <PillTab active={activeTab === "external"} onClick={() => setActiveTab("external")} icon={<ExternalLinkMark size={16} />} label="Enlaces externos" count={selectedExternal.length} />
-            <PillTab active={activeTab === "campaigns"} onClick={() => setActiveTab("campaigns")} icon={<MetaAdsMark size={16} />} label="Campaña digital" count={selectedCampaigns.length} />
+            <PillTab active={activeTab === "own"} onClick={() => setActiveTab("own")} icon={<InstagramMark size={16} />} label={tx("Mis publicaciones", "My posts")} count={selectedOwn.length} />
+            <PillTab active={activeTab === "external"} onClick={() => setActiveTab("external")} icon={<ExternalLinkMark size={16} />} label={tx("Enlaces externos", "External links")} count={selectedExternal.length} />
+            <PillTab active={activeTab === "campaigns"} onClick={() => setActiveTab("campaigns")} icon={<MetaAdsMark size={16} />} label={tx("Campaña digital", "Digital campaign")} count={selectedCampaigns.length} />
           </div>
 
           {/* ---- Mis publicaciones ---- */}
@@ -441,27 +442,27 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
                   <input
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Buscar por texto de la publicación..."
+                    placeholder={tx("Buscar por texto de la publicación...", "Search by post text...")}
                     className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm"
                   />
                 </div>
                 <select value={formatFilter} onChange={(e) => setFormatFilter(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-600">
-                  <option value="all">Todos los formatos</option>
+                  <option value="all">{tx("Todos los formatos", "All formats")}</option>
                   {formatCounts.map(([f]) => (
                     <option key={f} value={f}>{f}</option>
                   ))}
                 </select>
                 <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-600">
-                  <option value="recent">Más recientes</option>
-                  <option value="reach">Mayor alcance</option>
-                  <option value="er">Mayor engagement</option>
+                  <option value="recent">{tx("Más recientes", "Most recent")}</option>
+                  <option value="reach">{tx("Mayor alcance", "Highest reach")}</option>
+                  <option value="er">{tx("Mayor engagement", "Highest engagement")}</option>
                 </select>
                 {visibleOwnPosts.length > 0 && (
                   <button
                     onClick={() => setSelectedOwn(Array.from(new Set([...selectedOwn, ...visibleOwnPosts.map((p) => p.id)])))}
                     className="whitespace-nowrap text-xs font-semibold text-accent-light hover:underline"
                   >
-                    Seleccionar visibles
+                    {tx("Seleccionar visibles", "Select visible")}
                   </button>
                 )}
               </div>
@@ -501,13 +502,13 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
                         </span>
                       </div>
                       <div className="p-2.5">
-                        <p className="line-clamp-2 text-xs font-semibold leading-snug text-slate-800">{p.caption || "(sin descripción)"}</p>
+                        <p className="line-clamp-2 text-xs font-semibold leading-snug text-slate-800">{p.caption || tx("(sin descripción)", "(no description)")}</p>
                         <p className="mt-1 text-[10px] text-slate-400">{timeAgo(p.timestamp)}</p>
                         <div className="mt-2 grid grid-cols-4 gap-1 border-t border-slate-100 pt-2">
-                          <MiniMetric label="Alcance" value={fmtNum(p.metrics?.reach)} />
+                          <MiniMetric label={tx("Alcance", "Reach")} value={fmtNum(p.metrics?.reach)} />
                           <MiniMetric label="ER" value={typeof p.metrics?.engagementRate === "number" ? `${p.metrics.engagementRate}%` : "-"} />
-                          <MiniMetric label="Coment." value={fmtNum(p.metrics?.comments)} />
-                          <MiniMetric label="Guard." value={fmtNum(p.metrics?.saved)} />
+                          <MiniMetric label={tx("Coment.", "Comm.")} value={fmtNum(p.metrics?.comments)} />
+                          <MiniMetric label={tx("Guard.", "Saves")} value={fmtNum(p.metrics?.saved)} />
                         </div>
                       </div>
                     </button>
@@ -515,8 +516,8 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
                 })}
               </div>
 
-              {(!posts || posts.length === 0) && <EmptyState text="No hay publicaciones cargadas. Primero abrí la pestaña Resumen para traer tu cuenta." />}
-              {posts?.length > 0 && visibleOwnPosts.length === 0 && <EmptyState text="Ninguna publicación coincide con la búsqueda o el filtro." />}
+              {(!posts || posts.length === 0) && <EmptyState text={tx("No hay publicaciones cargadas. Primero abrí la pestaña Resumen para traer tu cuenta.", "No posts loaded. Open the Overview tab first to fetch your account.")} />}
+              {posts?.length > 0 && visibleOwnPosts.length === 0 && <EmptyState text={tx("Ninguna publicación coincide con la búsqueda o el filtro.", "No posts match the search or filter.")} />}
             </div>
           )}
 
@@ -524,12 +525,12 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
           {activeTab === "external" && (
             <div className="space-y-4">
               <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                <h4 className="text-sm font-bold text-slate-900">Agregar nuevos enlaces</h4>
+                <h4 className="text-sm font-bold text-slate-900">{tx("Agregar nuevos enlaces", "Add new links")}</h4>
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <input
                     value={externalUrl}
                     onChange={(e) => setExternalUrl(e.target.value)}
-                    placeholder="Pega el enlace de Instagram o TikTok (post, reel o video)..."
+                    placeholder={tx("Pega el enlace de Instagram o TikTok (post, reel o video)...", "Paste an Instagram or TikTok link (post, reel or video)...")}
                     className="flex-1 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm"
                   />
                   <button
@@ -539,11 +540,11 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
                   >
                     {addingExternal ? (
                       <>
-                        <Loader2 size={14} className="animate-spin" /> {autoFetch ? "Consultando..." : "Agregando..."}
+                        <Loader2 size={14} className="animate-spin" /> {autoFetch ? tx("Consultando...", "Fetching...") : tx("Agregando...", "Adding...")}
                       </>
                     ) : (
                       <>
-                        <Plus size={14} /> Agregar enlace
+                        <Plus size={14} /> {tx("Agregar enlace", "Add link")}
                       </>
                     )}
                   </button>
@@ -551,20 +552,20 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
 
                 {autoFetch ? (
                   <p className="rounded-lg bg-sana/10 px-3 py-2 text-[11px] text-slate-600">
-                    ✨ Se analizarán automáticamente las métricas públicas disponibles: likes, comentarios, views y engagement.
+                    {tx("✨ Se analizarán automáticamente las métricas públicas disponibles: likes, comentarios, views y engagement.", "✨ Available public metrics will be analyzed automatically: likes, comments, views and engagement.")}
                   </p>
                 ) : (
                   <div className="space-y-2 rounded-lg border border-dashed border-slate-300 bg-slate-50 p-3">
-                    <p className="text-[11px] text-slate-500">Métricas automáticas no configuradas — cargalas a mano (las ves abriendo el link):</p>
+                    <p className="text-[11px] text-slate-500">{tx("Métricas automáticas no configuradas — cargalas a mano (las ves abriendo el link):", "Automatic metrics aren't configured — enter them manually (you can see them by opening the link):")}</p>
                     <input
                       value={externalAccount}
                       onChange={(e) => setExternalAccount(e.target.value)}
-                      placeholder="Creador (@usuario)"
+                      placeholder={tx("Creador (@usuario)", "Creator (@username)")}
                       className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
                     />
                     <div className="grid grid-cols-3 gap-2">
                       <input type="number" value={externalMetrics.likes} onChange={(e) => setExternalMetrics({ ...externalMetrics, likes: e.target.value })} placeholder="Likes" className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm" />
-                      <input type="number" value={externalMetrics.comments} onChange={(e) => setExternalMetrics({ ...externalMetrics, comments: e.target.value })} placeholder="Comentarios" className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm" />
+                      <input type="number" value={externalMetrics.comments} onChange={(e) => setExternalMetrics({ ...externalMetrics, comments: e.target.value })} placeholder={tx("Comentarios", "Comments")} className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm" />
                       <input type="number" value={externalMetrics.views} onChange={(e) => setExternalMetrics({ ...externalMetrics, views: e.target.value })} placeholder="Views" className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm" />
                     </div>
                   </div>
@@ -575,9 +576,9 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
               {selectedExternal.length > 0 && (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <h4 className="text-sm font-bold text-slate-900">Enlaces agregados ({selectedExternal.length})</h4>
+                    <h4 className="text-sm font-bold text-slate-900">{tx("Enlaces agregados", "Added links")} ({selectedExternal.length})</h4>
                     <button onClick={() => setSelectedExternal([])} className="text-xs font-semibold text-quemada hover:underline">
-                      Limpiar
+                      {tx("Limpiar", "Clear")}
                     </button>
                   </div>
 
@@ -606,7 +607,7 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
                               <NetworkMark network={ext.network} size={16} />
                               {ext.network === "tiktok" ? "TikTok" : "Instagram"}
                             </div>
-                            <p className="mt-0.5 truncate text-sm font-bold text-slate-900">{ext.caption || "(sin descripción)"}</p>
+                            <p className="mt-0.5 truncate text-sm font-bold text-slate-900">{ext.caption || tx("(sin descripción)", "(no description)")}</p>
                             <p className="truncate text-[11px] text-slate-400">{ext.url}</p>
                             <p className="text-[11px] font-semibold text-slate-600">@{ext.accountName}</p>
                           </div>
@@ -614,7 +615,7 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
                           {/* Métricas */}
                           <div className="flex items-center gap-4 border-t border-slate-100 pt-2 sm:border-t-0 sm:border-l sm:pl-4 sm:pt-0">
                             <MetricCol icon={Heart} value={fmtNum(ext.metrics?.likes)} label="Likes" />
-                            <MetricCol icon={MessageCircle} value={fmtNum(ext.metrics?.comments)} label="Coment." />
+                            <MetricCol icon={MessageCircle} value={fmtNum(ext.metrics?.comments)} label={tx("Coment.", "Comm.")} />
                             {ext.metrics?.views > 0 && <MetricCol icon={PlayCircle} value={fmtNum(ext.metrics.views)} label="Views" />}
                             {typeof ext.metrics?.erEstimated === "number" && (
                               <div className="flex flex-col items-center gap-0.5 rounded-lg bg-sana/10 px-2 py-1 text-center">
@@ -631,8 +632,8 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
                             </span>
                             <DotMenu
                               items={[
-                                { icon: ExternalLink, label: "Ver publicación", href: ext.url },
-                                { icon: Trash2, label: "Eliminar", tone: "text-quemada hover:bg-quemada/10", onClick: () => handleRemoveExternal(i) },
+                                { icon: ExternalLink, label: tx("Ver publicación", "View post"), href: ext.url },
+                                { icon: Trash2, label: tx("Eliminar", "Delete"), tone: "text-quemada hover:bg-quemada/10", onClick: () => handleRemoveExternal(i) },
                               ]}
                             />
                           </div>
@@ -651,18 +652,18 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
               <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <h4 className="text-sm font-bold text-slate-900">Agregar campaña digital (ingreso manual)</h4>
-                    <p className="mt-0.5 text-[11px] text-slate-500">Ingresá los datos de tus campañas de Meta Ads, TikTok Ads u otras plataformas.</p>
+                    <h4 className="text-sm font-bold text-slate-900">{tx("Agregar campaña digital (ingreso manual)", "Add digital campaign (manual entry)")}</h4>
+                    <p className="mt-0.5 text-[11px] text-slate-500">{tx("Ingresá los datos de tus campañas de Meta Ads, TikTok Ads u otras plataformas.", "Enter the data from your Meta Ads, TikTok Ads or other platform campaigns.")}</p>
                   </div>
                   <div className="relative shrink-0">
                     <button onClick={() => setShowCampaignHelp((v) => !v)} className="flex items-center gap-1 text-xs font-semibold text-accent-light hover:underline">
-                      <Info size={13} /> ¿Cómo obtener estos datos?
+                      <Info size={13} /> {tx("¿Cómo obtener estos datos?", "How do I get this data?")}
                     </button>
                     {showCampaignHelp && (
                       <>
                         <div className="fixed inset-0 z-10" onClick={() => setShowCampaignHelp(false)} />
                         <div className="absolute right-0 z-20 mt-2 w-64 rounded-lg border border-slate-200 bg-white p-3 text-[11px] leading-relaxed text-slate-600 shadow-lg">
-                          Entrá al administrador de anuncios de la plataforma (Meta Ads Manager, TikTok Ads Manager, etc.), abrí la campaña y copiá alcance, reproducciones e interacciones del período que estés analizando.
+                          {tx("Entrá al administrador de anuncios de la plataforma (Meta Ads Manager, TikTok Ads Manager, etc.), abrí la campaña y copiá alcance, reproducciones e interacciones del período que estés analizando.", "Go to the platform's ads manager (Meta Ads Manager, TikTok Ads Manager, etc.), open the campaign and copy the reach, views and interactions for the period you're analyzing.")}
                         </div>
                       </>
                     )}
@@ -672,25 +673,25 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
                 <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-12">
                   <div className="sm:col-span-4">
                     <label className="text-xs font-semibold text-slate-600">
-                      Nombre de la campaña o creador <span className="text-quemada">*</span>
+                      {tx("Nombre de la campaña o creador", "Campaign or creator name")} <span className="text-quemada">*</span>
                     </label>
                     <input
                       value={campaignForm.name}
                       onChange={(e) => setCampaignForm({ ...campaignForm, name: e.target.value })}
-                      placeholder="Ej: Lanzamiento Q2, Colaboración con @domelipa"
+                      placeholder={tx("Ej: Lanzamiento Q2, Colaboración con @domelipa", "E.g. Q2 launch, Collaboration with @domelipa")}
                       className="mt-1 w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm"
                     />
                   </div>
                   <div className="sm:col-span-2">
                     <label className="text-xs font-semibold text-slate-600">
-                      Plataforma <span className="text-quemada">*</span>
+                      {tx("Plataforma", "Platform")} <span className="text-quemada">*</span>
                     </label>
                     <select
                       value={campaignForm.platform}
                       onChange={(e) => setCampaignForm({ ...campaignForm, platform: e.target.value })}
                       className="mt-1 w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm"
                     >
-                      <option value="">Seleccioná</option>
+                      <option value="">{tx("Seleccioná", "Select")}</option>
                       {PLATFORM_OPTIONS.map((p) => (
                         <option key={p.value} value={p.value}>{p.label}</option>
                       ))}
@@ -704,13 +705,13 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
                   </div>
                   <div className="sm:col-span-2">
                     <label className="text-xs font-semibold text-slate-600">
-                      Alcance <span className="text-quemada">*</span>
+                      {tx("Alcance", "Reach")} <span className="text-quemada">*</span>
                     </label>
                     <input type="number" value={campaignForm.reach} onChange={(e) => setCampaignForm({ ...campaignForm, reach: e.target.value })} placeholder="85000" className="mt-1 w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm" />
                   </div>
                   <div className="sm:col-span-2">
                     <label className="text-xs font-semibold text-slate-600">
-                      Interacciones <span className="text-quemada">*</span>
+                      {tx("Interacciones", "Interactions")} <span className="text-quemada">*</span>
                     </label>
                     <input type="number" value={campaignForm.interactions} onChange={(e) => setCampaignForm({ ...campaignForm, interactions: e.target.value })} placeholder="3200" className="mt-1 w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm" />
                   </div>
@@ -718,19 +719,19 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
 
                 {/* Portada/favicon de campaña */}
                 <div className="mt-4 space-y-2">
-                  <label className="text-xs font-semibold text-slate-600">Portada de campaña (opcional — favicon)</label>
-                  <p className="text-[10px] text-slate-400">Imagen para representar esta campaña en el informe.</p>
+                  <label className="text-xs font-semibold text-slate-600">{tx("Portada de campaña (opcional — favicon)", "Campaign cover (optional — favicon)")}</label>
+                  <p className="text-[10px] text-slate-400">{tx("Imagen para representar esta campaña en el informe.", "Image to represent this campaign in the report.")}</p>
                   {campaignForm.coverImageDataUrl ? (
                     <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 p-2">
                       <img src={campaignForm.coverImageDataUrl} alt="" className="h-10 w-10 rounded-lg object-cover" />
-                      <span className="text-xs text-slate-600 flex-1">Portada cargada</span>
+                      <span className="text-xs text-slate-600 flex-1">{tx("Portada cargada", "Cover uploaded")}</span>
                       <button onClick={() => setCampaignForm({ ...campaignForm, coverImageDataUrl: null, locations: "", specialSegments: "" })} className="p-1 text-slate-400 hover:text-quemada">
                         <X size={14} />
                       </button>
                     </div>
                   ) : (
                     <label className="block cursor-pointer rounded-lg border-2 border-dashed border-slate-300 bg-slate-50/50 p-2.5 text-center hover:border-accent hover:bg-accent/5 transition">
-                      <span className="text-[10px] font-semibold text-slate-600">Haz click o arrastra una imagen</span>
+                      <span className="text-[10px] font-semibold text-slate-600">{tx("Haz click o arrastra una imagen", "Click or drag an image")}</span>
                       <input type="file" onChange={(e) => handleCampaignCoverFile(e.target.files?.[0])} className="hidden" accept="image/*" />
                     </label>
                   )}
@@ -738,7 +739,7 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
 
                 {/* Ubicaciones */}
                 <div className="mt-4 space-y-2">
-                  <label className="text-xs font-semibold text-slate-600">Ubicaciones principales (opcional)</label>
+                  <label className="text-xs font-semibold text-slate-600">{tx("Ubicaciones principales (opcional)", "Top locations (optional)")}</label>
                   <textarea
                     value={campaignForm.locations}
                     onChange={(e) => setCampaignForm({ ...campaignForm, locations: e.target.value })}
@@ -749,11 +750,11 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
 
                 {/* Segmentaciones */}
                 <div className="mt-3 space-y-2">
-                  <label className="text-xs font-semibold text-slate-600">Segmentaciones especiales (opcional)</label>
+                  <label className="text-xs font-semibold text-slate-600">{tx("Segmentaciones especiales (opcional)", "Special segments (optional)")}</label>
                   <textarea
                     value={campaignForm.specialSegments}
                     onChange={(e) => setCampaignForm({ ...campaignForm, specialSegments: e.target.value })}
-                    placeholder="Política 42%, Líderes opinión 31%, Empresarios 27%..."
+                    placeholder={tx("Política 42%, Líderes opinión 31%, Empresarios 27%...", "Politics 42%, Opinion leaders 31%, Business owners 27%...")}
                     className="w-full h-12 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs"
                   />
                 </div>                </div>
@@ -761,38 +762,38 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
                 <div className="mt-3 flex items-center justify-end gap-2">
                   {editingCampaignIndex !== null && (
                     <button onClick={resetCampaignForm} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50">
-                      Cancelar
+                      {tx("Cancelar", "Cancel")}
                     </button>
                   )}
                   <button onClick={handleSubmitCampaign} className="flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white hover:bg-accent-dark">
-                    <Plus size={14} /> {editingCampaignIndex !== null ? "Guardar cambios" : "Agregar campaña"}
+                    <Plus size={14} /> {editingCampaignIndex !== null ? tx("Guardar cambios", "Save changes") : tx("Agregar campaña", "Add campaign")}
                   </button>
                 </div>
                 {error && <p className="mt-2 text-xs text-quemada">{error}</p>}
 
                 <p className="mt-3 rounded-lg bg-ambar/10 px-3 py-2 text-[11px] text-slate-600">
-                  ✨ Las campañas agregadas se incluyen en el análisis y podés editarlas en cualquier momento.
+                  {tx("✨ Las campañas agregadas se incluyen en el análisis y podés editarlas en cualquier momento.", "✨ Added campaigns are included in the analysis and you can edit them at any time.")}
                 </p>
               </div>
 
               {selectedCampaigns.length > 0 && (
                 <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
                   <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-                    <h4 className="text-sm font-bold text-slate-900">Campañas agregadas ({selectedCampaigns.length})</h4>
+                    <h4 className="text-sm font-bold text-slate-900">{tx("Campañas agregadas", "Added campaigns")} ({selectedCampaigns.length})</h4>
                     <button onClick={() => setSelectedCampaigns([])} className="text-xs font-semibold text-quemada hover:underline">
-                      Limpiar
+                      {tx("Limpiar", "Clear")}
                     </button>
                   </div>
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="border-b border-slate-100 bg-slate-50 text-[10px] font-bold uppercase tracking-wide text-slate-500">
-                          <th className="px-4 py-2 text-left">Campaña / Creador</th>
-                          <th className="px-4 py-2 text-left">Plataforma</th>
+                          <th className="px-4 py-2 text-left">{tx("Campaña / Creador", "Campaign / Creator")}</th>
+                          <th className="px-4 py-2 text-left">{tx("Plataforma", "Platform")}</th>
                           <th className="px-4 py-2 text-right">Views</th>
-                          <th className="px-4 py-2 text-right">Alcance</th>
-                          <th className="px-4 py-2 text-right">Interacciones</th>
-                          <th className="px-4 py-2 text-right">ER estimado</th>
+                          <th className="px-4 py-2 text-right">{tx("Alcance", "Reach")}</th>
+                          <th className="px-4 py-2 text-right">{tx("Interacciones", "Interactions")}</th>
+                          <th className="px-4 py-2 text-right">{tx("ER estimado", "Est. ER")}</th>
                           <th className="w-14 px-4 py-2" />
                         </tr>
                       </thead>
@@ -829,8 +830,8 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
                                   </span>
                                   <DotMenu
                                     items={[
-                                      { icon: Pencil, label: "Editar", onClick: () => handleEditCampaign(i) },
-                                      { icon: Trash2, label: "Eliminar", tone: "text-quemada hover:bg-quemada/10", onClick: () => handleRemoveCampaign(i) },
+                                      { icon: Pencil, label: tx("Editar", "Edit"), onClick: () => handleEditCampaign(i) },
+                                      { icon: Trash2, label: tx("Eliminar", "Delete"), tone: "text-quemada hover:bg-quemada/10", onClick: () => handleRemoveCampaign(i) },
                                     ]}
                                   />
                                 </div>
@@ -856,16 +857,16 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
           </div>
           <div>
             <div className="text-sm font-bold text-slate-900">
-              {totalSelected} elemento{totalSelected === 1 ? "" : "s"} seleccionado{totalSelected === 1 ? "" : "s"}
+              {tx(`${totalSelected} elemento${totalSelected === 1 ? "" : "s"} seleccionado${totalSelected === 1 ? "" : "s"}`, `${totalSelected} item${totalSelected === 1 ? "" : "s"} selected`)}
             </div>
             <div className="text-[11px] text-slate-500">
               {[
                 selectedOwn.length ? `Instagram (${selectedOwn.length})` : null,
-                selectedExternal.length ? `Externas (${selectedExternal.length})` : null,
+                selectedExternal.length ? tx(`Externas (${selectedExternal.length})`, `External (${selectedExternal.length})`) : null,
                 selectedCampaigns.length ? `Meta Ads (${selectedCampaigns.length})` : null,
               ]
                 .filter(Boolean)
-                .join(" · ") || "Nada seleccionado todavía"}
+                .join(" · ") || tx("Nada seleccionado todavía", "Nothing selected yet")}
             </div>
           </div>
         </div>
@@ -873,23 +874,23 @@ export default function ReportsWizardStep2({ initialData, posts, profile, onSave
         <div className="hidden items-center gap-6 sm:flex">
           <div className="text-center">
             <div className="text-sm font-extrabold text-slate-900">{fmtNum(totalReach)}</div>
-            <div className="text-[10px] text-slate-500">Alcance estimado</div>
+            <div className="text-[10px] text-slate-500">{tx("Alcance estimado", "Estimated reach")}</div>
           </div>
           <div className="text-center">
             <div className="text-sm font-extrabold text-slate-900">{avgER != null ? `${avgER.toFixed(1)}%` : "-"}</div>
-            <div className="text-[10px] text-slate-500">Engagement promedio</div>
+            <div className="text-[10px] text-slate-500">{tx("Engagement promedio", "Avg. engagement")}</div>
           </div>
         </div>
 
         <div className="flex items-center gap-3">
           {totalSelected > 0 && (
             <button onClick={handleClearAll} className="text-xs font-semibold text-slate-500 hover:text-slate-700">
-              Deseleccionar todo
+              {tx("Deseleccionar todo", "Deselect all")}
             </button>
           )}
           {onCancel && (
             <button onClick={onCancel} className="text-xs font-semibold text-slate-500 hover:text-slate-700">
-              {cancelLabel || "Cancelar"}
+              {cancelLabel || tx("Cancelar", "Cancel")}
             </button>
           )}
           <button

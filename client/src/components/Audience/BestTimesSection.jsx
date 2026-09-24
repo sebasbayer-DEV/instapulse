@@ -4,15 +4,20 @@
 // la referencia, y reutiliza HourlyHeatmap.jsx tal cual.
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, CartesianGrid } from "recharts";
 import HourlyHeatmap from "../Dashboard/HourlyHeatmap.jsx";
+import { tx } from "../../lib/i18n.js";
 
 function capitalize(s = "") {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
-const DAY_SHORT = { lunes: "Lun", martes: "Mar", miercoles: "Mié", jueves: "Jue", viernes: "Vie", sabado: "Sáb", domingo: "Dom" };
+const DAY_SHORT = () =>
+  tx(
+    { lunes: "Lun", martes: "Mar", miercoles: "Mié", jueves: "Jue", viernes: "Vie", sabado: "Sáb", domingo: "Dom" },
+    { lunes: "Mon", martes: "Tue", miercoles: "Wed", jueves: "Thu", viernes: "Fri", sabado: "Sat", domingo: "Sun" }
+  );
 
 function DayBars({ byDay, bestDays }) {
   const bestSet = new Set((bestDays || []).map((d) => d.day));
-  const data = byDay.map((d) => ({ ...d, label: DAY_SHORT[d.day] || capitalize(d.day) }));
+  const data = byDay.map((d) => ({ ...d, label: DAY_SHORT()[d.day] || capitalize(d.day) }));
 
   return (
     <ResponsiveContainer width="100%" height={220}>
@@ -23,7 +28,7 @@ function DayBars({ byDay, bestDays }) {
         <Tooltip
           contentStyle={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 8, color: "#0f172a" }}
           labelStyle={{ color: "#94a3b8" }}
-          formatter={(v, _n, p) => [`${v}% ER (${p.payload.count} post${p.payload.count === 1 ? "" : "s"})`, "Actividad"]}
+          formatter={(v, _n, p) => [`${v}% ER (${p.payload.count} post${p.payload.count === 1 ? "" : "s"})`, tx("Actividad", "Activity")]}
         />
         <Bar dataKey="avgER" radius={[4, 4, 0, 0]}>
           {data.map((d) => <Cell key={d.day} fill={bestSet.has(d.day) ? "#22c55e" : "#475569"} />)}
@@ -35,29 +40,32 @@ function DayBars({ byDay, bestDays }) {
 
 export default function BestTimesSection({ timing }) {
   if (!timing || (!timing.byDay?.length && !timing.heatmap?.length)) {
-    return <p className="text-slate-600">No hay suficientes publicaciones para analizar horarios.</p>;
+    return <p className="text-slate-600">{tx("No hay suficientes publicaciones para analizar horarios.", "Not enough posts to analyze posting times.")}</p>;
   }
 
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <div>
-          <h3 className="mb-2 text-sm font-bold text-slate-600">📅 Actividad por día</h3>
+          <h3 className="mb-2 text-sm font-bold text-slate-600">{tx("📅 Actividad por día", "📅 Activity by day")}</h3>
           {timing.byDay?.length ? (
             <DayBars byDay={timing.byDay} bestDays={timing.bestDays} />
           ) : (
-            <p className="text-sm text-slate-500">Sin datos suficientes.</p>
+            <p className="text-sm text-slate-500">{tx("Sin datos suficientes.", "Not enough data.")}</p>
           )}
         </div>
         <div>
-          <h3 className="mb-2 text-sm font-bold text-slate-600">🕐 Actividad por hora</h3>
+          <h3 className="mb-2 text-sm font-bold text-slate-600">{tx("🕐 Actividad por hora", "🕐 Activity by hour")}</h3>
           <HourlyHeatmap timing={timing} />
         </div>
       </div>
 
       <p className="text-xs text-slate-500">
-        Barras y celdas = engagement rate promedio. En verde/blanco tus mejores momentos (más de una publicación cuando es posible).
-        Zona horaria: {timing.timeZone}.
+        {tx(
+          "Barras y celdas = engagement rate promedio. En verde/blanco tus mejores momentos (más de una publicación cuando es posible).",
+          "Bars and cells = average engagement rate. Green/white marks your best times (more than one post when possible)."
+        )}{" "}
+        {tx("Zona horaria:", "Time zone:")} {timing.timeZone}.
       </p>
     </div>
   );

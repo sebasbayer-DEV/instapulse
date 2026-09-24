@@ -1,6 +1,7 @@
 import { Building2, CheckCircle2, TrendingUp, AlertCircle } from "lucide-react";
 import CompanyCard from "./CompanyCard.jsx";
 import { fmtNum } from "../../lib/money.js";
+import { tx } from "../../lib/i18n.js";
 
 export default function CompanySummary({ companies, invoices }) {
   const totalEmpresas = companies.length;
@@ -21,26 +22,26 @@ export default function CompanySummary({ companies, invoices }) {
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
       <CompanyCard
         icon={Building2}
-        label="Total registradas"
+        label={tx("Total registradas", "Total registered")}
         value={totalEmpresas}
         color="slate"
       />
       <CompanyCard
         icon={CheckCircle2}
-        label="Cuentas activas"
+        label={tx("Cuentas activas", "Active accounts")}
         value={activas}
         color="accent"
       />
       <CompanyCard
         icon={TrendingUp}
-        label="Por cobrar"
+        label={tx("Por cobrar", "Outstanding")}
         value={`$${fmtNum(porCobrar)}`}
         unit="COP"
         color="sana"
       />
       <CompanyCard
         icon={AlertCircle}
-        label="Vencidas"
+        label={tx("Vencidas", "Overdue")}
         value={vencidas}
         color="quemada"
       />

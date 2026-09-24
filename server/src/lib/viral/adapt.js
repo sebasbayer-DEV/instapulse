@@ -25,6 +25,14 @@ import OpenAI from "openai";
 import { deepgramTranscribe } from "../transcribe.js";
 import { resolveSource } from "../../services/viralDiscovery.js";
 import { loadStyleGuide, fewShotBlock } from "./profile.js";
+import { withLang } from "../lang.js";
+
+// En ingles el guion, el copy y los analisis salen en ingles (hablado natural
+// en vez de espanol de Colombia); tipoHook sigue usando la lista de tipos.
+const EN_SCRIPT_NOTE =
+  " This overrides any 'write in Spanish' rule above: the script, copy and every analysis text must be natural, spoken English." +
+  " 'tipoHook' must still be one of the listed hook types, verbatim. Hashtags may keep the original's topic hashtags.";
+const langSystem = (prompt, lang) => (lang === "en" ? withLang(prompt, lang) + EN_SCRIPT_NOTE : prompt);
 
 const MODEL = process.env.VIRAL_ADAPT_MODEL || "gpt-4o";
 
@@ -283,7 +291,7 @@ const REVISION_SCHEMA = {
  * @param {object} idea  la idea guardada (trae source, transcript, estructura, guion)
  * @param {string} instrucciones  lo que el usuario quiere cambiar
  */
-export async function reviseScript(idea, instrucciones, { openaiKey } = {}) {
+export async function reviseScript(idea, instrucciones, { openaiKey, lang = "es" } = {}) {
   if (!openaiKey) return { ok: false, error: "Falta OPENAI_API_KEY en el .env." };
   const pedido = String(instrucciones || "").trim().slice(0, 2000);
   if (!pedido) return { ok: false, error: "Escribí qué querés cambiar del guion." };
@@ -351,7 +359,7 @@ export async function reviseScript(idea, instrucciones, { openaiKey } = {}) {
     const res = await client.chat.completions.create({
       model: MODEL,
       messages: [
-        { role: "system", content: system + fewShotBlock() },
+        { role: "system", content: langSystem(system + fewShotBlock(), lang) },
         { role: "user", content: user },
       ],
       response_format: { type: "json_schema", json_schema: { name: "revision_guion", strict: true, schema: REVISION_SCHEMA } },
@@ -376,7 +384,7 @@ export async function reviseScript(idea, instrucciones, { openaiKey } = {}) {
       ok: true,
       guion,
       camposTocados: tocados,
-      queCambie: tocados.length ? out.queCambie : "No hizo falta cambiar nada.",
+      queCambie: tocados.length ? out.queCambie : lang === "en" ? "Nothing needed to change." : "No hizo falta cambiar nada.",
       eslabonesFaltantes: out.eslabonesFaltantes || [],
       revisadoAt: new Date().toISOString(),
     };
@@ -392,7 +400,7 @@ export async function reviseScript(idea, instrucciones, { openaiKey } = {}) {
  */
 export async function adaptVideo(
   item,
-  { openaiKey, deepgramKey, misHashtags = [], transcriptYaHecho = null } = {}
+  { openaiKey, deepgramKey, misHashtags = [], transcriptYaHecho = null, lang = "es" } = {}
 ) {
   if (!openaiKey) {
     return { ok: false, error: "Falta OPENAI_API_KEY en el .env: no se puede generar el guion." };
@@ -415,6 +423,7 @@ export async function adaptVideo(
       transcriptSource: transcriptYaHecho.source || "transcripción guardada",
       transcriptNote: "",
       costUsd: 0,
+      lang,
     });
   }
 
@@ -450,6 +459,7 @@ export async function adaptVideo(
     transcriptSource,
     transcriptNote,
     costUsd,
+    lang,
   });
 }
 
@@ -460,7 +470,7 @@ export async function adaptVideo(
  */
 async function adaptarDesdeTranscripcion(
   item,
-  { openaiKey, misHashtags = [], transcript, transcriptSource, transcriptNote, costUsd = 0 }
+  { openaiKey, misHashtags = [], transcript, transcriptSource, transcriptNote, costUsd = 0, lang = "es" }
 ) {
   const { profile, hasExamples } = loadStyleGuide();
   const client = new OpenAI({ apiKey: openaiKey });
@@ -470,7 +480,7 @@ async function adaptarDesdeTranscripcion(
     const res = await client.chat.completions.create({
       model: MODEL,
       messages: [
-        { role: "system", content: systemPrompt(profile) + fewShotBlock() },
+        { role: "system", content: langSystem(systemPrompt(profile) + fewShotBlock(), lang) },
         { role: "user", content: userPrompt(item, transcript, transcriptNote, misHashtags) },
       ],
       response_format: { type: "json_schema", json_schema: { name: "adaptacion_viral", strict: true, schema: SCHEMA } },

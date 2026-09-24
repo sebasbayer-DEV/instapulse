@@ -6,47 +6,49 @@
 import { useEffect, useRef, useState } from "react";
 import { Mic, Sparkles, CalendarClock, Check, X, AlertTriangle, Loader2, Clock } from "lucide-react";
 import { formatLastRun, monthName } from "../../lib/aiSchedule.js";
+import { tx } from "../../lib/i18n.js";
 
-const JOBS = {
+// Función (no constante) para que los textos sigan el idioma actual.
+const JOBS = () => ({
   transcribe: {
     icon: Mic,
-    title: "Transcribiendo tus videos",
+    title: tx("Transcribiendo tus videos", "Transcribing your videos"),
     steps: [
-      { label: "Trayendo tus Reels con enlaces frescos", secs: 5 },
-      { label: "Enviando el audio a Deepgram", secs: 8 },
-      { label: "Transcribiendo (los ya hechos salen de caché)", secs: 60 },
-      { label: "Actualizando tu dashboard", secs: 0 },
+      { label: tx("Trayendo tus Reels con enlaces frescos", "Fetching your Reels with fresh links"), secs: 5 },
+      { label: tx("Enviando el audio a Deepgram", "Sending audio to Deepgram"), secs: 8 },
+      { label: tx("Transcribiendo (los ya hechos salen de caché)", "Transcribing (already done ones come from cache)"), secs: 60 },
+      { label: tx("Actualizando tu dashboard", "Updating your dashboard"), secs: 0 },
     ],
   },
   analysis: {
     icon: Sparkles,
-    title: "Análisis profundo con IA",
+    title: tx("Análisis profundo con IA", "Deep AI analysis"),
     steps: [
-      { label: "Leyendo publicaciones, métricas y transcripciones", secs: 10 },
-      { label: "Cruzando lo que dices con tu engagement", secs: 30 },
-      { label: "La IA razona sobre temas, hooks y patrones", secs: 120 },
-      { label: "Armando diagnóstico y plan de acción", secs: 90 },
-      { label: "Actualizando tu dashboard", secs: 0 },
+      { label: tx("Leyendo publicaciones, métricas y transcripciones", "Reading posts, metrics and transcripts"), secs: 10 },
+      { label: tx("Cruzando lo que dices con tu engagement", "Matching what you say with your engagement"), secs: 30 },
+      { label: tx("La IA razona sobre temas, hooks y patrones", "AI is reasoning about topics, hooks and patterns"), secs: 120 },
+      { label: tx("Armando diagnóstico y plan de acción", "Building diagnosis and action plan"), secs: 90 },
+      { label: tx("Actualizando tu dashboard", "Updating your dashboard"), secs: 0 },
     ],
   },
   monthly: {
     icon: CalendarClock,
-    title: `Análisis mensual · ${monthName()}`,
+    title: `${tx("Análisis mensual", "Monthly analysis")} · ${monthName()}`,
     steps: [
-      { label: "Transcribiendo tus videos nuevos", secs: 60 },
-      { label: "Leyendo publicaciones y métricas", secs: 10 },
-      { label: "La IA razona sobre temas, hooks y patrones", secs: 140 },
-      { label: "Armando diagnóstico y plan de acción", secs: 90 },
-      { label: "Actualizando tu dashboard", secs: 0 },
+      { label: tx("Transcribiendo tus videos nuevos", "Transcribing your new videos"), secs: 60 },
+      { label: tx("Leyendo publicaciones y métricas", "Reading posts and metrics"), secs: 10 },
+      { label: tx("La IA razona sobre temas, hooks y patrones", "AI is reasoning about topics, hooks and patterns"), secs: 140 },
+      { label: tx("Armando diagnóstico y plan de acción", "Building diagnosis and action plan"), secs: 90 },
+      { label: tx("Actualizando tu dashboard", "Updating your dashboard"), secs: 0 },
     ],
   },
-};
+});
 
-const TIPS = [
-  "Los guardados y compartidos pesan más que los likes: dicen que tu contenido vale la pena.",
-  "Los primeros 3 segundos del Reel deciden si alguien se queda. La IA revisa cómo arrancas.",
-  "Cada hallazgo del diagnóstico cita los posts que lo respaldan: puedes abrirlos y comprobarlo.",
-  "Transcribir primero hace el análisis mucho más preciso: la IA lee lo que dices, no solo el caption.",
+const TIPS = () => [
+  tx("Los guardados y compartidos pesan más que los likes: dicen que tu contenido vale la pena.", "Saves and shares matter more than likes: they show your content is worth it."),
+  tx("Los primeros 3 segundos del Reel deciden si alguien se queda. La IA revisa cómo arrancas.", "The first 3 seconds of a Reel decide whether people stay. AI checks how you open."),
+  tx("Cada hallazgo del diagnóstico cita los posts que lo respaldan: puedes abrirlos y comprobarlo.", "Every finding in the diagnosis cites the posts behind it: open them and check for yourself."),
+  tx("Transcribir primero hace el análisis mucho más preciso: la IA lee lo que dices, no solo el caption.", "Transcribing first makes the analysis much more accurate: AI reads what you say, not just the caption."),
 ];
 
 const COUNTDOWN = 10;
@@ -71,12 +73,14 @@ export const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "
 // Paso visible: el estimado por tiempo, empujado por `minStep` cuando una
 // etapa real termina; el último espera a la respuesta.
 export function currentStep(kind, secs, minStep = 0) {
-  const steps = (JOBS[kind] || JOBS.analysis).steps;
+  const jobs = JOBS();
+  const steps = (jobs[kind] || jobs.analysis).steps;
   return Math.min(Math.max(stepFromTime(steps, secs), minStep), steps.length - 1);
 }
 
 export function jobInfo(kind) {
-  return JOBS[kind] || JOBS.analysis;
+  const jobs = JOBS();
+  return jobs[kind] || jobs.analysis;
 }
 
 function stepFromTime(steps, secs) {
@@ -90,7 +94,7 @@ function stepFromTime(steps, secs) {
 
 export default function AiRunModal({ job, lastRunAt, onStart, onSnooze, onClose, onViewResults, onViewPlan }) {
   const { kind, phase, minStep = 0, result, error, startedAt } = job;
-  const cfg = JOBS[kind] || JOBS.analysis;
+  const cfg = jobInfo(kind);
   const Icon = cfg.icon;
   const running = phase === "running";
   const elapsed = useElapsed(running, startedAt);
@@ -114,7 +118,8 @@ export default function AiRunModal({ job, lastRunAt, onStart, onSnooze, onClose,
 
   const step = phase === "done" ? cfg.steps.length : currentStep(kind, elapsed, minStep);
   const pct = phase === "done" ? 100 : Math.min(95, Math.round(((step + 0.5) / cfg.steps.length) * 100));
-  const tip = TIPS[Math.floor(elapsed / 8) % TIPS.length];
+  const tips = TIPS();
+  const tip = tips[Math.floor(elapsed / 8) % tips.length];
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm no-print">
@@ -125,7 +130,7 @@ export default function AiRunModal({ job, lastRunAt, onStart, onSnooze, onClose,
             <button
               onClick={phase === "countdown" ? onSnooze : onClose}
               className="absolute right-3 top-3 rounded-lg p-1.5 text-white/50 hover:bg-white/10 hover:text-white"
-              aria-label="Cerrar"
+              aria-label={tx("Cerrar", "Close")}
             >
               <X size={18} />
             </button>
@@ -149,12 +154,12 @@ export default function AiRunModal({ job, lastRunAt, onStart, onSnooze, onClose,
             </span>
           </div>
           <h3 className="mt-4 text-center text-lg font-extrabold">
-            {phase === "done" ? "¡Listo!" : phase === "error" ? "Algo falló" : cfg.title}
+            {phase === "done" ? tx("¡Listo!", "Done!") : phase === "error" ? tx("Algo falló", "Something went wrong") : cfg.title}
           </h3>
           <p className="mt-1 text-center text-xs text-white/60">
-            {phase === "countdown" && "Es un mes nuevo: toca actualizar tu diagnóstico."}
-            {running && `Tiempo transcurrido ${mmss(elapsed)} · ${kind === "transcribe" ? "suele tardar 1-3 min" : "suele tardar 3-5 min"}`}
-            {phase === "done" && `${cfg.title} terminado`}
+            {phase === "countdown" && tx("Es un mes nuevo: toca actualizar tu diagnóstico.", "It’s a new month: time to refresh your diagnosis.")}
+            {running && tx(`Tiempo transcurrido ${mmss(elapsed)} · ${kind === "transcribe" ? "suele tardar 1-3 min" : "suele tardar 3-5 min"}`, `Elapsed ${mmss(elapsed)} · ${kind === "transcribe" ? "usually takes 1-3 min" : "usually takes 3-5 min"}`)}
+            {phase === "done" && tx(`${cfg.title} terminado`, `${cfg.title} complete`)}
             {phase === "error" && cfg.title}
           </p>
         </div>
@@ -163,9 +168,18 @@ export default function AiRunModal({ job, lastRunAt, onStart, onSnooze, onClose,
           {phase === "countdown" && (
             <>
               <p className="text-sm leading-relaxed text-slate-700">
-                El primer día de cada mes Creator Pulse transcribe tus videos nuevos y corre el{" "}
-                <strong>análisis profundo con IA</strong> para darte el diagnóstico y el plan de{" "}
-                {monthName().split(" ")[0].toLowerCase()}. Arranca solo en {Math.max(left, 0)} segundos.
+                {tx(
+                  <>
+                    El primer día de cada mes Creator Pulse transcribe tus videos nuevos y corre el{" "}
+                    <strong>análisis profundo con IA</strong> para darte el diagnóstico y el plan de{" "}
+                    {monthName().split(" ")[0].toLowerCase()}. Arranca solo en {Math.max(left, 0)} segundos.
+                  </>,
+                  <>
+                    On the first day of each month, Creator Pulse transcribes your new videos and runs the{" "}
+                    <strong>deep AI analysis</strong> to give you the diagnosis and plan for{" "}
+                    {monthName().split(" ")[0]}. Starts automatically in {Math.max(left, 0)} seconds.
+                  </>,
+                )}
               </p>
               <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
                 <div
@@ -178,13 +192,13 @@ export default function AiRunModal({ job, lastRunAt, onStart, onSnooze, onClose,
                   onClick={onSnooze}
                   className="flex-1 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
                 >
-                  Más tarde
+                  {tx("Más tarde", "Later")}
                 </button>
                 <button
                   onClick={onStart}
                   className="flex-1 rounded-lg bg-accent px-4 py-2.5 text-sm font-bold text-white hover:bg-accent-dark"
                 >
-                  Correr ahora
+                  {tx("Correr ahora", "Run now")}
                 </button>
               </div>
             </>
@@ -248,7 +262,7 @@ export default function AiRunModal({ job, lastRunAt, onStart, onSnooze, onClose,
                 onClick={onClose}
                 className="flex-1 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
               >
-                Cerrar
+                {tx("Cerrar", "Close")}
               </button>
               {phase === "done" && kind !== "transcribe" && (
                 <>
@@ -256,13 +270,13 @@ export default function AiRunModal({ job, lastRunAt, onStart, onSnooze, onClose,
                     onClick={onViewResults}
                     className="flex-1 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
                   >
-                    Ver diagnóstico
+                    {tx("Ver diagnóstico", "View diagnosis")}
                   </button>
                   <button
                     onClick={onViewPlan}
                     className="flex-1 rounded-lg bg-accent px-4 py-2.5 text-sm font-bold text-white hover:bg-accent-dark"
                   >
-                    Ver plan de acción
+                    {tx("Ver plan de acción", "View action plan")}
                   </button>
                 </>
               )}
@@ -271,7 +285,7 @@ export default function AiRunModal({ job, lastRunAt, onStart, onSnooze, onClose,
                   onClick={onStart}
                   className="flex-1 rounded-lg bg-accent px-4 py-2.5 text-sm font-bold text-white hover:bg-accent-dark"
                 >
-                  Reintentar
+                  {tx("Reintentar", "Retry")}
                 </button>
               )}
             </div>
@@ -279,13 +293,13 @@ export default function AiRunModal({ job, lastRunAt, onStart, onSnooze, onClose,
 
           {running && (
             <button onClick={onClose} className="w-full text-center text-xs font-semibold text-slate-500 hover:text-slate-800">
-              Seguir en segundo plano
+              {tx("Seguir en segundo plano", "Continue in background")}
             </button>
           )}
 
           <p className="flex items-center justify-center gap-1.5 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
             <Clock size={11} />
-            {last ? `Última vez: ${last.relative.toLowerCase()} · ${last.absolute}` : "Es la primera vez que se corre"}
+            {last ? tx(`Última vez: ${last.relative.toLowerCase()} · ${last.absolute}`, `Last run: ${last.relative.toLowerCase()} · ${last.absolute}`) : tx("Es la primera vez que se corre", "This is the first run")}
           </p>
         </div>
       </div>

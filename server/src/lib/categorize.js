@@ -14,6 +14,7 @@ import fs from "fs";
 import crypto from "crypto";
 import OpenAI from "openai";
 import { accountCacheFile } from "./accountStore.js";
+import { withLang } from "./lang.js";
 
 // Modelo de razonamiento: el diagnostico necesita cruzar 50 posts con sus
 // metricas, algo que gpt-4o hacia de forma superficial. Se puede cambiar
@@ -135,7 +136,7 @@ const SCHEMA = {
  * Llama a OpenAI: clasifica y diagnostica. Devuelve el JSON crudo del modelo
  * ({ categorias, hooks, posts, diagnostico }).
  */
-async function callModel(prepared, apiKey, context = {}) {
+async function callModel(prepared, apiKey, context = {}, lang = "es") {
   const client = new OpenAI({ apiKey });
 
   const instructions = [
@@ -149,6 +150,7 @@ async function callModel(prepared, apiKey, context = {}) {
     "'llamado a la accion', 'alcance', 'guardados', 'compartidos'. Frases cortas; una idea por frase.",
     "Respondes solo con el JSON pedido.",
   ].join(" ");
+  const instructionsFinal = withLang(instructions, lang);
 
   const input = [
     "CONTEXTO DE LA CUENTA (calculado por el sistema, confiable):",
@@ -185,7 +187,7 @@ async function callModel(prepared, apiKey, context = {}) {
   const res = await client.responses.create({
     model: MODEL,
     ...(MODEL.startsWith("gpt-5") || MODEL.startsWith("o") ? { reasoning: { effort: REASONING_EFFORT } } : {}),
-    instructions,
+    instructions: instructionsFinal,
     input,
     text: { format: { type: "json_schema", name: "analisis_profundo", strict: true, schema: SCHEMA } },
   });
@@ -287,7 +289,7 @@ function aggregate(prepared, model) {
 /**
  * Punto de entrada: categoriza (con cache) y devuelve el analisis agregado.
  */
-export async function categorizeContent(igUserId, posts, { apiKey, force = false, context = {} } = {}) {
+export async function categorizeContent(igUserId, posts, { apiKey, force = false, context = {}, lang = "es" } = {}) {
   const prepared = prepare(posts);
   if (prepared.length < 4) {
     return { ok: false, error: "Muy pocos posts con texto para categorizar." };
@@ -303,10 +305,11 @@ export async function categorizeContent(igUserId, posts, { apiKey, force = false
     return { ok: false, error: "Falta OPENAI_API_KEY en el .env." };
   }
 
-  const modelOut = await callModel(prepared, apiKey, context);
+  const modelOut = await callModel(prepared, apiKey, context, lang);
   const result = aggregate(prepared, modelOut);
 
-  const payload = { ok: true, version: SCHEMA_VERSION, hash, generatedAt: new Date().toISOString(), ...result };
+  // `lang`: idioma en que se genero el texto (la cache no se invalida por idioma).
+  const payload = { ok: true, version: SCHEMA_VERSION, hash, lang, generatedAt: new Date().toISOString(), ...result };
   fs.writeFileSync(accountCacheFile(igUserId, "categorization.json"), JSON.stringify(payload, null, 2));
   return { ...payload, cached: false };
 }

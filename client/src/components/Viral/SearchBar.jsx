@@ -26,6 +26,7 @@ import TermsInput from "./TermsInput.jsx";
 import Suggestions from "./Suggestions.jsx";
 import HashtagCatalog from "./HashtagCatalog.jsx";
 import AddTermsModal from "./AddTermsModal.jsx";
+import { tx } from "../../lib/i18n.js";
 
 // Orden por rendimiento medido: inglés muy por encima del resto, después
 // los mercados donde TikTok es enorme. Hindi va último y avisado.
@@ -33,10 +34,10 @@ const LANGS = ["en", "es", "pt", "id", "th", "vi", "fil", "it", "fr", "hi"];
 // TikTok ordena por relevancia, no por fecha: una ventana angosta descarta
 // casi todo lo que llega. Por eso el default es 90 días y existe "cualquiera".
 const RANGOS = [
-  { days: 30, label: "30 días" },
-  { days: 90, label: "90 días" },
-  { days: 365, label: "1 año" },
-  { days: 0, label: "Cualquiera" },
+  { days: 30, get label() { return tx("30 días", "30 days"); } },
+  { days: 90, get label() { return tx("90 días", "90 days"); } },
+  { days: 365, get label() { return tx("1 año", "1 year"); } },
+  { days: 0, get label() { return tx("Cualquiera", "Any time"); } },
 ];
 
 function Toggle({ active, onClick, children, title }) {
@@ -132,7 +133,7 @@ export default function SearchBar({ params, onChange, onSearch, onRefresh, loadi
       {saldo && (
         <div className="grid grid-cols-3 gap-3">
           <div className={`rounded-lg border px-4 py-4 ${sinCredito ? "border-quemada/40 bg-quemada/10" : "border-slate-200 bg-gradient-to-br from-sana/10 to-slate-50"}`}>
-            <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Crédito disponible</div>
+            <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">{tx("Crédito disponible", "Available credit")}</div>
             <div className="mt-2 text-2xl font-extrabold text-slate-900">USD {saldo.disponibleUsd.toFixed(2)}</div>
             {!sinCredito && (
               <>
@@ -144,7 +145,7 @@ export default function SearchBar({ params, onChange, onSearch, onRefresh, loadi
                     }}
                   />
                 </div>
-                <div className="mt-1 text-xs text-slate-500">de USD {saldo.topeUsd.toFixed(0)}</div>
+                <div className="mt-1 text-xs text-slate-500">{tx("de", "of")} USD {saldo.topeUsd.toFixed(0)}</div>
               </>
             )}
             {sinCredito && (
@@ -154,28 +155,28 @@ export default function SearchBar({ params, onChange, onSearch, onRefresh, loadi
                 rel="noreferrer"
                 className="mt-2 inline-block rounded-lg bg-quemada px-2.5 py-1 text-xs font-bold text-white hover:bg-quemada/80"
               >
-                Recargar
+                {tx("Recargar", "Top up")}
               </a>
             )}
           </div>
 
           <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-4">
-            <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Búsquedas disponibles</div>
+            <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">{tx("Búsquedas disponibles", "Searches available")}</div>
             <div className="mt-2 text-2xl font-extrabold text-slate-900">
               {saldo && quotes.normal ? Math.floor(saldo.disponibleUsd / Math.max(quotes.normal.usd, 0.001)) : "—"}
             </div>
-            <div className="mt-1 text-xs text-slate-500">aproximadamente</div>
+            <div className="mt-1 text-xs text-slate-500">{tx("aproximadamente", "approximately")}</div>
           </div>
 
           <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-4">
-            <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Uso de hoy</div>
+            <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">{tx("Uso de hoy", "Today's usage")}</div>
             {usage ? (
               <>
-                <div className="mt-2 text-2xl font-extrabold text-slate-900">{usage.searches} búsquedas</div>
-                <div className="mt-1 text-xs text-slate-500">USD {usage.usd.toFixed(2)} gastados</div>
+                <div className="mt-2 text-2xl font-extrabold text-slate-900">{tx(`${usage.searches} búsquedas`, `${usage.searches} searches`)}</div>
+                <div className="mt-1 text-xs text-slate-500">{tx(`USD ${usage.usd.toFixed(2)} gastados`, `USD ${usage.usd.toFixed(2)} spent`)}</div>
               </>
             ) : (
-              <div className="mt-2 text-xs text-slate-500">Sin límite</div>
+              <div className="mt-2 text-xs text-slate-500">{tx("Sin límite", "No limit")}</div>
             )}
           </div>
         </div>
@@ -196,7 +197,7 @@ export default function SearchBar({ params, onChange, onSearch, onRefresh, loadi
               showFilters ? "border-accent bg-accent/5 text-accent" : "border-slate-200 text-slate-600 hover:bg-slate-50"
             }`}
           >
-            <SlidersHorizontal size={15} /> Opciones
+            <SlidersHorizontal size={15} /> {tx("Opciones", "Options")}
           </button>
 
           <button
@@ -204,17 +205,17 @@ export default function SearchBar({ params, onChange, onSearch, onRefresh, loadi
             onClick={() => setShowAddTermsModal(true)}
             className="flex items-center gap-1.5 rounded-xl border border-accent/50 bg-accent/10 px-3 py-2 text-sm font-bold text-accent transition hover:bg-accent/20"
           >
-            <Plus size={15} /> Añadir términos
+            <Plus size={15} /> {tx("Añadir términos", "Add terms")}
           </button>
 
           <button
             type="submit"
             disabled={!puedeCorrer("normal")}
-            title={`Trae ${modes.normal} resultados.`}
+            title={tx(`Trae ${modes.normal} resultados.`, `Fetches ${modes.normal} results.`)}
             className="flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-bold text-white transition hover:bg-accent-dark disabled:opacity-50"
           >
             {loading ? <Loader2 size={15} className="animate-spin" /> : <Search size={15} />}
-            {loading ? "Buscando…" : "Buscar"}
+            {loading ? tx("Buscando…", "Searching…") : tx("Buscar", "Search")}
           </button>
         </div>
       </div>
@@ -223,33 +224,38 @@ export default function SearchBar({ params, onChange, onSearch, onRefresh, loadi
       {showFilters && (
         <div className="mt-4 space-y-3 border-t border-slate-100 pt-4">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="w-24 text-xs font-bold uppercase tracking-wide text-slate-400">Plataforma</span>
+            <span className="w-24 text-xs font-bold uppercase tracking-wide text-slate-400">{tx("Plataforma", "Platform")}</span>
             <Toggle active={params.platforms.includes("tiktok")} onClick={() => toggleIn("platforms", "tiktok")}>
               TikTok
             </Toggle>
             <Toggle
               active={params.platforms.includes("instagram")}
               onClick={() => toggleIn("platforms", "instagram")}
-              title="Meta cerró la búsqueda de Reels por hashtag: el proveedor sólo devuelve fotos y carruseles recientes."
+              title={tx(
+                "Meta cerró la búsqueda de Reels por hashtag: el proveedor sólo devuelve fotos y carruseles recientes.",
+                "Meta shut down Reels search by hashtag: the provider only returns recent photos and carousels."
+              )}
             >
               Instagram ⚠️
             </Toggle>
             {params.platforms.includes("instagram") && (
               <span className="text-[11px] leading-snug text-quemada">
-                Instagram no puede descubrir Reels virales por hashtag (Meta cerró esa búsqueda): sólo devuelve fotos
-                recientes. Vas a gastar presupuesto en resultados que se descartan.
+                {tx(
+                  "Instagram no puede descubrir Reels virales por hashtag (Meta cerró esa búsqueda): sólo devuelve fotos recientes. Vas a gastar presupuesto en resultados que se descartan.",
+                  "Instagram can't discover viral Reels by hashtag (Meta shut that search down): it only returns recent photos. You'll spend budget on results that get discarded."
+                )}
               </span>
             )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <span className="w-24 text-xs font-bold uppercase tracking-wide text-slate-400">Idiomas</span>
+            <span className="w-24 text-xs font-bold uppercase tracking-wide text-slate-400">{tx("Idiomas", "Languages")}</span>
             {LANGS.map((l) => (
               <Toggle
                 key={l}
                 active={params.langs.includes(l)}
                 onClick={() => toggleIn("langs", l)}
-                title={LANG_WARN[l] || `Se consulta desde ${LANG_NAME[l]} (proxy del país)`}
+                title={LANG_WARN[l] || tx(`Se consulta desde ${LANG_NAME[l]} (proxy del país)`, `Queried from ${LANG_NAME[l]} (country proxy)`)}
               >
                 {LANG_FLAG[l]} {LANG_NAME[l]}
                 {LANG_WARN[l] && " ⚠️"}
@@ -263,37 +269,43 @@ export default function SearchBar({ params, onChange, onSearch, onRefresh, loadi
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <span className="w-24 text-xs font-bold uppercase tracking-wide text-slate-400">Buscar por</span>
+            <span className="w-24 text-xs font-bold uppercase tracking-wide text-slate-400">{tx("Buscar por", "Search by")}</span>
             <Toggle
               active={(params.searchMode || "hashtag") === "hashtag"}
               onClick={() => onChange({ ...params, searchMode: "hashtag" })}
-              title="Como lo hacés a mano: entra por el hashtag del tema."
+              title={tx("Como lo hacés a mano: entra por el hashtag del tema.", "Like you do it by hand: goes in through the topic hashtag.")}
             >
               Hashtag
             </Toggle>
             <Toggle
               active={params.searchMode === "frase"}
               onClick={() => onChange({ ...params, searchMode: "frase" })}
-              title="Búsqueda por texto. Mediana de vistas más alta en la medición, pero más ruido de cuentas chicas."
+              title={tx(
+                "Búsqueda por texto. Mediana de vistas más alta en la medición, pero más ruido de cuentas chicas.",
+                "Text search. Higher median views when measured, but more noise from small accounts."
+              )}
             >
-              Frase
+              {tx("Frase", "Phrase")}
             </Toggle>
             <span className="text-[11px] text-slate-400">
-              Hashtag es tu método manual. Frase midió mejor mediana de vistas — probá los dos.
+              {tx(
+                "Hashtag es tu método manual. Frase midió mejor mediana de vistas — probá los dos.",
+                "Hashtag is your manual method. Phrase measured a better median of views — try both."
+              )}
             </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <span className="w-24 text-xs font-bold uppercase tracking-wide text-slate-400">Publicados</span>
+            <span className="w-24 text-xs font-bold uppercase tracking-wide text-slate-400">{tx("Publicados", "Posted")}</span>
             {RANGOS.map((r) => (
               <Toggle key={r.days} active={params.days === r.days} onClick={() => onChange({ ...params, days: r.days })}>
-                Últimos {r.label}
+                {tx(`Últimos ${r.label}`, r.days ? `Last ${r.label}` : r.label)}
               </Toggle>
             ))}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <span className="w-24 text-xs font-bold uppercase tracking-wide text-slate-400">Piso de vistas</span>
+            <span className="w-24 text-xs font-bold uppercase tracking-wide text-slate-400">{tx("Piso de vistas", "Min. views")}</span>
             {[
               { v: 500000, label: "500k" },
               { v: 1000000, label: "1M" },
@@ -308,22 +320,35 @@ export default function SearchBar({ params, onChange, onSearch, onRefresh, loadi
               </Toggle>
             ))}
             <span className="text-[11px] text-slate-400">
-              Con piso de 500k entran también los que no llegan al millón — salen marcados con{" "}
-              <b className="rounded bg-alerta px-1 text-slate-900">&lt;1M</b> para que no los confundas con virales.
+              {tx(
+                "Con piso de 500k entran también los que no llegan al millón — salen marcados con",
+                "With a 500k floor, videos under a million also come in — they're marked with"
+              )}{" "}
+              <b className="rounded bg-alerta px-1 text-slate-900">&lt;1M</b>{" "}
+              {tx("para que no los confundas con virales.", "so you don't mistake them for virals.")}
             </span>
           </div>
 
           <p className="text-[11px] leading-snug text-slate-400">
-            La cantidad de resultados la definen los botones: <b>Prueba</b> trae {modes.economico} y{" "}
-            <b>Buscar</b> trae {modes.normal}, repartidos entre términos, plataformas e idiomas activos. Menos idiomas,
-            menos términos o una sola red = muestra más profunda en cada uno.
+            {tx(
+              <>
+                La cantidad de resultados la definen los botones: <b>Prueba</b> trae {modes.economico} y{" "}
+                <b>Buscar</b> trae {modes.normal}, repartidos entre términos, plataformas e idiomas activos. Menos idiomas,
+                menos términos o una sola red = muestra más profunda en cada uno.
+              </>,
+              <>
+                The buttons set how many results you get: <b>Test</b> fetches {modes.economico} and{" "}
+                <b>Search</b> fetches {modes.normal}, split across the active terms, platforms and languages. Fewer
+                languages, fewer terms or a single network = a deeper sample for each.
+              </>
+            )}
           </p>
 
           {onImportScripts && (
             <div className="border-t border-slate-100 pt-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-slate-600">
-                  Guiones {hasScripts ? `(${scriptCount} cargados)` : ""}
+                  {tx("Guiones", "Scripts")} {hasScripts ? tx(`(${scriptCount} cargados)`, `(${scriptCount} loaded)`) : ""}
                 </span>
                 <button
                   onClick={onImportScripts}
@@ -331,7 +356,7 @@ export default function SearchBar({ params, onChange, onSearch, onRefresh, loadi
                   className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-40"
                 >
                   {importingScripts ? <Loader2 size={11} className="animate-spin" /> : <Sparkles size={11} />}
-                  {importingScripts ? "Cargando…" : "Recargar desde publicaciones"}
+                  {importingScripts ? tx("Cargando…", "Loading…") : tx("Recargar desde publicaciones", "Reload from posts")}
                 </button>
               </div>
             </div>
@@ -347,10 +372,10 @@ export default function SearchBar({ params, onChange, onSearch, onRefresh, loadi
             type="button"
             onClick={onRefresh}
             disabled={loading || !terms.length}
-            title="Vuelve a consultar el proveedor (gasta crédito)"
+            title={tx("Vuelve a consultar el proveedor (gasta crédito)", "Queries the provider again (spends credit)")}
             className="flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-40"
           >
-            <RefreshCw size={12} /> Actualizar caché
+            <RefreshCw size={12} /> {tx("Actualizar caché", "Refresh cache")}
           </button>
         </div>
       )}
@@ -360,11 +385,11 @@ export default function SearchBar({ params, onChange, onSearch, onRefresh, loadi
         <AddTermsModal
           suggestions={[]}
           catalog={{
-            "Mis hashtags": terms,
-            "Narrativa": ["storytelling", "historias personales", "viajes"],
-            "IA y tecnología": ["inteligencia artificial", "machine learning", "programación"],
-            "Mentalidad": ["productividad", "desarrollo personal", "hábitos"],
-            "Negocios": ["emprendimiento", "marketing", "ventas"],
+            [tx("Mis hashtags", "My hashtags")]: terms,
+            [tx("Narrativa", "Storytelling")]: ["storytelling", "historias personales", "viajes"],
+            [tx("IA y tecnología", "AI & tech")]: ["inteligencia artificial", "machine learning", "programación"],
+            [tx("Mentalidad", "Mindset")]: ["productividad", "desarrollo personal", "hábitos"],
+            [tx("Negocios", "Business")]: ["emprendimiento", "marketing", "ventas"],
             "LATAM": ["culturalismo", "música latina", "arte"],
           }}
           selectedTerms={terms}

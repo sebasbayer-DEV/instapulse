@@ -7,6 +7,7 @@ import CategoryStatCards from "./CategoryStatCards.jsx";
 import CategoryTable from "./CategoryTable.jsx";
 import CategoryDetailPanel from "./CategoryDetailPanel.jsx";
 import { computeAllCategoryStats, computeGlobalStats } from "../../lib/categoryStats.js";
+import { tx } from "../../lib/i18n.js";
 
 export default function CategoriesPage({ categorization, posts = [] }) {
   const postsById = useMemo(() => Object.fromEntries(posts.map((p) => [p.id, p])), [posts]);
@@ -28,8 +29,10 @@ export default function CategoriesPage({ categorization, posts = [] }) {
   if (!categorization || !categorization.ok) {
     return (
       <div className="rounded-2xl border border-slate-200 bg-white shadow-sm p-6 text-sm text-slate-600 print-card">
-        Aún no has analizado el contenido con IA. Pulsa «🤖 Analizar con IA» en el menú superior para agrupar tus
-        publicaciones en categorías y ver su rendimiento aquí.
+        {tx(
+          "Aún no has analizado el contenido con IA. Abre «Inteligencia de tu cuenta» en el Resumen y pulsa «Generar análisis» para agrupar tus publicaciones en categorías y ver su rendimiento aquí.",
+          "You haven't analyzed your content with AI yet. Open «Account intelligence» on the Overview and click «Run analysis» to group your posts into categories and see how they perform here.",
+        )}
       </div>
     );
   }
@@ -45,8 +48,8 @@ export default function CategoriesPage({ categorization, posts = [] }) {
           <FolderOpen size={18} />
         </span>
         <div>
-          <h2 className="text-lg font-bold text-slate-900">Categorías</h2>
-          <p className="text-sm text-slate-600">Analiza el rendimiento por temáticas y descubre qué contenido conecta más.</p>
+          <h2 className="text-lg font-bold text-slate-900">{tx("Categorías", "Categories")}</h2>
+          <p className="text-sm text-slate-600">{tx("Analiza el rendimiento por temáticas y descubre qué contenido conecta más.", "Analyze performance by topic and find out which content connects most.")}</p>
         </div>
       </div>
 

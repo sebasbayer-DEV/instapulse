@@ -1,9 +1,10 @@
 import { useState, useRef } from "react";
 import { X } from "lucide-react";
+import { tx } from "../../lib/i18n.js";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export default function ChipInput({ value = [], onChange, placeholder = "Agregar correo...", disabled = false }) {
+export default function ChipInput({ value = [], onChange, placeholder, disabled = false }) {
   const [input, setInput] = useState("");
   const [error, setError] = useState("");
   const inputRef = useRef(null);
@@ -12,11 +13,11 @@ export default function ChipInput({ value = [], onChange, placeholder = "Agregar
     const trimmed = email.trim().toLowerCase();
     if (!trimmed) return;
     if (!EMAIL_REGEX.test(trimmed)) {
-      setError("Correo inválido.");
+      setError(tx("Correo inválido.", "Invalid email."));
       return;
     }
     if (value.includes(trimmed)) {
-      setError("Este correo ya está agregado.");
+      setError(tx("Este correo ya está agregado.", "This email is already added."));
       return;
     }
     setError("");
@@ -59,7 +60,7 @@ export default function ChipInput({ value = [], onChange, placeholder = "Agregar
               setError("");
             }}
             onKeyDown={handleKeyDown}
-            placeholder={placeholder}
+            placeholder={placeholder ?? tx("Agregar correo...", "Add email...")}
             disabled={disabled}
             className="flex-1 bg-transparent py-1 text-sm outline-none placeholder-slate-400 disabled:opacity-50"
           />

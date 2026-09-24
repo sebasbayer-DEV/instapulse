@@ -1,5 +1,6 @@
 // Fila de stat cards de Audiencia (mismo patron visual que CategoryStatCards/PlannerStatCards).
 import { UsersRound, Mars, Venus, CircleHelp, Cake } from "lucide-react";
+import { tx, locale } from "../../lib/i18n.js";
 
 function StatCard({ label, value, sub, icon: Icon, iconTone }) {
   return (
@@ -34,19 +35,19 @@ export default function AudienceStatCards({ demographics, followersCount, growth
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
       <StatCard
-        label="Seguidores totales"
-        value={followersCount != null ? followersCount.toLocaleString("es") : "-"}
-        sub={last30 != null ? `${last30 >= 0 ? "+" : ""}${last30.toLocaleString("es")} (últimos 30 días)` : null}
+        label={tx("Seguidores totales", "Total followers")}
+        value={followersCount != null ? followersCount.toLocaleString(locale()) : "-"}
+        sub={last30 != null ? tx(`${last30 >= 0 ? "+" : ""}${last30.toLocaleString(locale())} (últimos 30 días)`, `${last30 >= 0 ? "+" : ""}${last30.toLocaleString(locale())} (last 30 days)`) : null}
         icon={UsersRound}
         iconTone="bg-accent/15 text-accent-light"
       />
-      <StatCard label="Hombres" value={hombres ? `${hombres.pct}%` : "-"} icon={Mars} iconTone="bg-sky-500/15 text-sky-600" />
-      <StatCard label="Mujeres" value={mujeres ? `${mujeres.pct}%` : "-"} icon={Venus} iconTone="bg-rose-500/15 text-rose-600" />
-      <StatCard label="Sin especificar" value={sinEspecificar ? `${sinEspecificar.pct}%` : "-"} icon={CircleHelp} iconTone="bg-indigo-500/15 text-indigo-600" />
+      <StatCard label={tx("Hombres", "Men")} value={hombres ? `${hombres.pct}%` : "-"} icon={Mars} iconTone="bg-sky-500/15 text-sky-600" />
+      <StatCard label={tx("Mujeres", "Women")} value={mujeres ? `${mujeres.pct}%` : "-"} icon={Venus} iconTone="bg-rose-500/15 text-rose-600" />
+      <StatCard label={tx("Sin especificar", "Unspecified")} value={sinEspecificar ? `${sinEspecificar.pct}%` : "-"} icon={CircleHelp} iconTone="bg-indigo-500/15 text-indigo-600" />
       <StatCard
-        label="Edad principal"
-        value={topAge ? `${topAge.key} años` : "-"}
-        sub={topAge ? `${topAge.pct}% del total` : null}
+        label={tx("Edad principal", "Top age")}
+        value={topAge ? tx(`${topAge.key} años`, `${topAge.key} yrs`) : "-"}
+        sub={topAge ? tx(`${topAge.pct}% del total`, `${topAge.pct}% of total`) : null}
         icon={Cake}
         iconTone="bg-fuchsia-500/15 text-fuchsia-600"
       />

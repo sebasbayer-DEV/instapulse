@@ -11,6 +11,7 @@ import {
 import AiActionsBar from "../AI/AiActionsBar.jsx";
 import MiniHeatmap from "../Shared/MiniHeatmap.jsx";
 import { readPlanProgress } from "../../lib/planState.js";
+import { tx, locale } from "../../lib/i18n.js";
 import { weeklyMomentum, topRecentPosts, bestSlots, chrono, fmtInt, fmtK, fmtPct, postTitle, thumbOf, views, likes, comments } from "../../lib/derived.js";
 
 function Spark({ data, color, height = 44 }) {
@@ -37,18 +38,18 @@ function Spark({ data, color, height = 44 }) {
 function MomentumBanner({ momentum, onDiagnosis, onPlan }) {
   const m = momentum;
   const cat = m.topCategory;
-  const title = m.gained ? "Tu cuenta ganó impulso esta semana." : "Tu cuenta perdió impulso esta semana.";
+  const title = m.gained ? tx("Tu cuenta ganó impulso esta semana.", "Your account gained momentum this week.") : tx("Tu cuenta perdió impulso esta semana.", "Your account lost momentum this week.");
   const hasCat = cat && cat.lift > 0;
   const sub = hasCat
-    ? m.gained ? `${cat.nombre} está empujando el crecimiento.` : `${cat.nombre} es lo que mejor te está rindiendo.`
-    : m.gained ? "Tu alcance viene subiendo." : "Tu alcance viene bajando.";
+    ? m.gained ? tx(`${cat.nombre} está empujando el crecimiento.`, `${cat.nombre} is driving your growth.`) : tx(`${cat.nombre} es lo que mejor te está rindiendo.`, `${cat.nombre} is your best-performing content.`)
+    : m.gained ? tx("Tu alcance viene subiendo.", "Your reach is trending up.") : tx("Tu alcance viene bajando.", "Your reach is trending down.");
   const body = hasCat
     ? m.gained
-      ? `Tus publicaciones sobre ${cat.nombre} generan ${cat.lift}% más engagement que tu promedio. Es el momento de duplicar la apuesta.`
-      : `Tus últimas publicaciones alcanzaron ${Math.abs(m.pct)}% menos cuentas que las anteriores, pero las de ${cat.nombre} generan ${cat.lift}% más engagement que tu promedio. Concentra ahí los próximos videos.`
+      ? tx(`Tus publicaciones sobre ${cat.nombre} generan ${cat.lift}% más engagement que tu promedio. Es el momento de duplicar la apuesta.`, `Your posts about ${cat.nombre} get ${cat.lift}% more engagement than your average. Now's the time to double down.`)
+      : tx(`Tus últimas publicaciones alcanzaron ${Math.abs(m.pct)}% menos cuentas que las anteriores, pero las de ${cat.nombre} generan ${cat.lift}% más engagement que tu promedio. Concentra ahí los próximos videos.`, `Your latest posts reached ${Math.abs(m.pct)}% fewer accounts than the previous ones, but your ${cat.nombre} posts get ${cat.lift}% more engagement than your average. Focus your next videos there.`)
     : m.gained
-      ? `Tus últimas publicaciones alcanzaron ${Math.abs(m.pct)}% más cuentas que las anteriores. Aprovecha el envión con más contenido del que mejor rinde.`
-      : `Tus últimas publicaciones alcanzaron ${Math.abs(m.pct)}% menos cuentas que las anteriores. Revisa el diagnóstico para saber qué cambiar.`;
+      ? tx(`Tus últimas publicaciones alcanzaron ${Math.abs(m.pct)}% más cuentas que las anteriores. Aprovecha el envión con más contenido del que mejor rinde.`, `Your latest posts reached ${Math.abs(m.pct)}% more accounts than the previous ones. Ride the wave with more of what performs best.`)
+      : tx(`Tus últimas publicaciones alcanzaron ${Math.abs(m.pct)}% menos cuentas que las anteriores. Revisa el diagnóstico para saber qué cambiar.`, `Your latest posts reached ${Math.abs(m.pct)}% fewer accounts than the previous ones. Check the diagnosis to see what to change.`);
 
   return (
     <section className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm print-card lg:grid-cols-[1.3fr_1fr]">
@@ -62,10 +63,10 @@ function MomentumBanner({ momentum, onDiagnosis, onPlan }) {
           <p className="mt-2 text-sm leading-relaxed text-slate-600">{body}</p>
           <div className="mt-3 flex flex-wrap gap-2 no-print">
             <button onClick={onDiagnosis} className="flex items-center gap-2 rounded-lg bg-ambar px-4 py-2 text-sm font-extrabold text-carbon hover:brightness-95">
-              Ver diagnóstico <ArrowRight size={15} />
+              {tx("Ver diagnóstico", "View diagnosis")} <ArrowRight size={15} />
             </button>
             <button onClick={onPlan} className="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50">
-              <ListChecks size={15} /> Abrir plan de acción
+              <ListChecks size={15} /> {tx("Abrir plan de acción", "Open action plan")}
             </button>
           </div>
         </div>
@@ -74,7 +75,7 @@ function MomentumBanner({ momentum, onDiagnosis, onPlan }) {
       <div className="relative min-h-[120px]">
         <div className="absolute left-1/2 top-1 z-10 -translate-x-1/2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-center shadow-sm">
           <p className={`text-base font-extrabold ${m.gained ? "text-sana" : "text-quemada"}`}>{m.gained ? "+" : ""}{m.pct}%</p>
-          <p className="text-[10px] text-slate-500">vs. {m.fallback ? "publicaciones anteriores" : "semana anterior"}</p>
+          <p className="text-[10px] text-slate-500">vs. {m.fallback ? tx("publicaciones anteriores", "previous posts") : tx("semana anterior", "previous week")}</p>
         </div>
         <div className="h-full pt-8">
           <Spark data={m.spark} color="#E8A33D" height={100} />
@@ -150,20 +151,21 @@ function Stat({ icon: Icon, tone, label, value, delta, deltaLabel, spark, color,
 
 // ---------- Salud de la cuenta ----------
 export const HEALTH = {
-  verde: { label: "Sana", text: "text-sana", bar: "bg-sana" },
-  amarillo: { label: "En alerta", text: "text-alerta", bar: "bg-alerta" },
-  rojo: { label: "Quemada", text: "text-quemada", bar: "bg-quemada" },
+  // Getters: el texto se resuelve en el idioma actual cada vez que se lee.
+  verde: { get label() { return tx("Sana", "Healthy"); }, text: "text-sana", bar: "bg-sana" },
+  amarillo: { get label() { return tx("En alerta", "At risk"); }, text: "text-alerta", bar: "bg-alerta" },
+  rojo: { get label() { return tx("Quemada", "Burned out"); }, text: "text-quemada", bar: "bg-quemada" },
 };
 
 // Factores del indice (server/analysis: reglas ponderadas, 0 = sano).
-const FACTORS = {
-  reachTrend: "Tendencia del alcance",
-  reachRate: "Alcance vs. seguidores",
+const FACTORS = () => ({
+  reachTrend: tx("Tendencia del alcance", "Reach trend"),
+  reachRate: tx("Alcance vs. seguidores", "Reach vs. followers"),
   engagementRate: "Engagement",
-  savesShares: "Guardados y compartidos",
-  postingRegularity: "Constancia al publicar",
-  hashtagRepetition: "Hashtags repetidos",
-};
+  savesShares: tx("Guardados y compartidos", "Saves and shares"),
+  postingRegularity: tx("Constancia al publicar", "Posting consistency"),
+  hashtagRepetition: tx("Hashtags repetidos", "Repeated hashtags"),
+});
 
 // La salud que ve el usuario va de 0 (quemada) a 100 (muy sana): es el
 // inverso del indice de quemado que calcula server/analysis.
@@ -258,14 +260,14 @@ function FormulaTip({ factors, score }) {
         onBlur={() => setOpen(false)}
         className="flex items-center gap-1 text-xs font-bold text-slate-500 hover:text-slate-800"
       >
-        <Info size={13} /> Cómo se calcula
+        <Info size={13} /> {tx("Cómo se calcula", "How it's calculated")}
       </button>
       <span
         className={`absolute left-0 top-6 z-30 w-80 rounded-xl bg-carbon p-3.5 text-left text-xs leading-relaxed text-white shadow-xl ${open ? "block" : "hidden"} group-hover/formula:block`}
       >
-        <span className="block font-bold text-ambar">Salud = suma de (salud de cada factor × su peso)</span>
+        <span className="block font-bold text-ambar">{tx("Salud = suma de (salud de cada factor × su peso)", "Health = sum of (each factor's health × its weight)")}</span>
         <span className="mt-1 block text-white/70">
-          Cada factor se mide de 0 (quemado) a 100 (sano) y pesa según su importancia. Los pesos suman 100%.
+          {tx("Cada factor se mide de 0 (quemado) a 100 (sano) y pesa según su importancia. Los pesos suman 100%.", "Each factor is scored from 0 (burned out) to 100 (healthy) and weighted by importance. Weights add up to 100%.")}
         </span>
         <span className="mt-2 block space-y-1">
           {factors.map(([key, f]) => {
@@ -273,15 +275,15 @@ function FormulaTip({ factors, score }) {
             return (
               <span key={key} className="flex justify-between gap-3">
                 <span className="text-white/80">
-                  {FACTORS[key] || key} <span className="text-white/40">{h} × {Math.round(f.weight * 100)}%</span>
+                  {FACTORS()[key] || key} <span className="text-white/40">{h} × {Math.round(f.weight * 100)}%</span>
                 </span>
-                <span className="tabular-nums text-white/60">{(h * f.weight).toLocaleString("es", { maximumFractionDigits: 1 })}</span>
+                <span className="tabular-nums text-white/60">{(h * f.weight).toLocaleString(locale(), { maximumFractionDigits: 1 })}</span>
               </span>
             );
           })}
         </span>
         <span className="mt-2 flex justify-between border-t border-white/15 pt-2 font-bold">
-          <span>Salud de tu cuenta</span>
+          <span>{tx("Salud de tu cuenta", "Account health")}</span>
           <span className="text-ambar">{score}/100</span>
         </span>
       </span>
@@ -306,7 +308,7 @@ function HealthDetail({ health, onDiagnosis }) {
           <FormulaTip factors={factors} score={score} />
         </div>
       </div>
-      <p className="mb-2 mt-5 text-[11px] font-bold uppercase tracking-wide text-slate-400">Qué lo está moviendo</p>
+      <p className="mb-2 mt-5 text-[11px] font-bold uppercase tracking-wide text-slate-400">{tx("Qué lo está moviendo", "What's driving it")}</p>
       <ul className="grid gap-x-5 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
         {factors.map(([key, f]) => {
           const h = 100 - f.score;
@@ -314,7 +316,7 @@ function HealthDetail({ health, onDiagnosis }) {
           return (
             <li key={key}>
               <div className="flex items-baseline justify-between gap-2 text-xs">
-                <span className="font-semibold text-slate-700">{FACTORS[key] || key}</span>
+                <span className="font-semibold text-slate-700">{FACTORS()[key] || key}</span>
                 <span className={`text-[11px] font-bold ${z.text}`}>{z.label}</span>
               </div>
               <div className="mt-1 h-1 overflow-hidden rounded-full bg-slate-100">
@@ -327,7 +329,7 @@ function HealthDetail({ health, onDiagnosis }) {
       </ul>
       <div className="mt-5 flex justify-center no-print">
         <button onClick={onDiagnosis} className="flex items-center gap-2 rounded-lg bg-ambar px-4 py-2 text-sm font-extrabold text-carbon hover:brightness-95">
-          Ver diagnóstico completo <ArrowRight size={15} />
+          {tx("Ver diagnóstico completo", "View full diagnosis")} <ArrowRight size={15} />
         </button>
       </div>
     </div>
@@ -336,27 +338,28 @@ function HealthDetail({ health, onDiagnosis }) {
 
 // ---------- Crecimiento ----------
 const METRICS = {
-  salud: { label: "Salud", sub: () => "De 0 a 100: más alto es más sano. Así se calcula la tuya.", tip: "", fmt: (v) => v },
-  seguidores: { label: "Seguidores", sub: (n) => `Evolución de seguidores en los últimos ${n} días.`, tip: "Seguidores", fmt: (v) => v.toLocaleString("es") },
-  engagement: { label: "Engagement", sub: () => "Engagement rate de cada publicación, en orden.", tip: "Engagement", fmt: (v) => fmtPct(v) },
-  reach_rate: { label: "Reach rate", sub: () => "Porcentaje de tus seguidores que vio cada publicación.", tip: "Reach rate", fmt: (v) => fmtPct(v, 1) },
-  alcance: { label: "Alcance", sub: () => "Alcance de cada publicación, en orden.", tip: "Alcance", fmt: (v) => v.toLocaleString("es") },
+  // Getters: textos en el idioma actual cada vez que se leen.
+  salud: { get label() { return tx("Salud", "Health"); }, sub: () => tx("De 0 a 100: más alto es más sano. Así se calcula la tuya.", "From 0 to 100: higher is healthier. Here's how yours is calculated."), tip: "", fmt: (v) => v },
+  seguidores: { get label() { return tx("Seguidores", "Followers"); }, sub: (n) => tx(`Evolución de seguidores en los últimos ${n} días.`, `Follower growth over the last ${n} days.`), get tip() { return tx("Seguidores", "Followers"); }, fmt: (v) => v.toLocaleString(locale()) },
+  engagement: { label: "Engagement", sub: () => tx("Engagement rate de cada publicación, en orden.", "Engagement rate for each post, in order."), tip: "Engagement", fmt: (v) => fmtPct(v) },
+  reach_rate: { label: "Reach rate", sub: () => tx("Porcentaje de tus seguidores que vio cada publicación.", "Percentage of your followers who saw each post."), tip: "Reach rate", fmt: (v) => fmtPct(v, 1) },
+  alcance: { get label() { return tx("Alcance", "Reach"); }, sub: () => tx("Alcance de cada publicación, en orden.", "Reach for each post, in order."), get tip() { return tx("Alcance", "Reach"); }, fmt: (v) => v.toLocaleString(locale()) },
 };
 
 // Vistas grandes de las tarjetitas de abajo (se abren al tocarlas).
 const EXTRA = {
-  ritmo: { title: "Ritmo semanal", sub: () => "Seguidores ganados (o perdidos) cada semana." },
-  proyeccion: { title: "Proyección a 30 días", sub: (g) => g?.projection?.texto || "Si mantienes tu ritmo actual." },
-  posts: { title: "Alcance por publicación", sub: (g, n) => `Tus ${n} publicaciones analizadas, en orden. En color, las que superan tu promedio.` },
+  ritmo: { get title() { return tx("Ritmo semanal", "Weekly pace"); }, sub: () => tx("Seguidores ganados (o perdidos) cada semana.", "Followers gained (or lost) each week.") },
+  proyeccion: { get title() { return tx("Proyección a 30 días", "30-day projection"); }, sub: (g) => g?.projection?.texto || tx("Si mantienes tu ritmo actual.", "If you keep your current pace.") },
+  posts: { get title() { return tx("Alcance por publicación", "Reach per post"); }, sub: (g, n) => tx(`Tus ${n} publicaciones analizadas, en orden. En color, las que superan tu promedio.`, `Your ${n} analyzed posts, in order. Highlighted: the ones above your average.`) },
 };
 
 const tooltipStyle = { background: "#fff", border: "1px solid #e2e8f0", borderRadius: 8 };
 
 function ExtraChart({ mode, growth, followersData, ordered, meanReach }) {
-  const fmtShort = (d) => new Date(d + (d.length === 10 ? "T00:00:00" : "")).toLocaleDateString("es", { day: "numeric", month: "short" });
+  const fmtShort = (d) => new Date(d + (d.length === 10 ? "T00:00:00" : "")).toLocaleDateString(locale(), { day: "numeric", month: "short" });
   if (mode === "ritmo") {
-    const data = (growth?.weekly || []).map((w) => ({ fecha: `Sem. ${fmtShort(w.weekStart)}`, v: w.net }));
-    if (data.length < 1) return <p className="py-10 text-center text-sm text-slate-500">Aún no hay semanas completas para mostrar.</p>;
+    const data = (growth?.weekly || []).map((w) => ({ fecha: tx(`Sem. ${fmtShort(w.weekStart)}`, `Wk. ${fmtShort(w.weekStart)}`), v: w.net }));
+    if (data.length < 1) return <p className="py-10 text-center text-sm text-slate-500">{tx("Aún no hay semanas completas para mostrar.", "No full weeks to show yet.")}</p>;
     return (
       <ResponsiveContainer width="100%" height={240}>
         <BarChart data={data} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
@@ -364,7 +367,7 @@ function ExtraChart({ mode, growth, followersData, ordered, meanReach }) {
           <XAxis dataKey="fecha" stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} />
           <YAxis stroke="#94a3b8" fontSize={11} width={44} tickLine={false} axisLine={false} />
           <ReferenceLine y={0} stroke="#cbd5e1" />
-          <Tooltip contentStyle={tooltipStyle} formatter={(v) => [`${v >= 0 ? "+" : ""}${fmtInt(v)} seguidores`, "Neto"]} />
+          <Tooltip contentStyle={tooltipStyle} formatter={(v) => [tx(`${v >= 0 ? "+" : ""}${fmtInt(v)} seguidores`, `${v >= 0 ? "+" : ""}${fmtInt(v)} followers`), tx("Neto", "Net")]} />
           <Bar dataKey="v" radius={[6, 6, 0, 0]}>
             {data.map((d, i) => <Cell key={i} fill={d.v >= 0 ? "#10B981" : "#EF4444"} />)}
           </Bar>
@@ -379,30 +382,30 @@ function ExtraChart({ mode, growth, followersData, ordered, meanReach }) {
     const today = new Date();
     for (let i = 1; i <= 30; i++) {
       const d = new Date(today.getTime() + i * 86400000);
-      data.push({ fecha: d.toLocaleDateString("es", { day: "numeric", month: "short" }), p: Math.round(last + perDay * i) });
+      data.push({ fecha: d.toLocaleDateString(locale(), { day: "numeric", month: "short" }), p: Math.round(last + perDay * i) });
     }
     return (
       <ResponsiveContainer width="100%" height={240}>
         <ComposedChart data={data} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="#eef2f7" vertical={false} />
           <XAxis dataKey="fecha" stroke="#94a3b8" fontSize={11} minTickGap={28} tickLine={false} axisLine={false} />
-          <YAxis stroke="#94a3b8" fontSize={11} width={56} tickLine={false} axisLine={false} domain={["auto", "auto"]} tickFormatter={(v) => v.toLocaleString("es")} />
-          <Tooltip contentStyle={tooltipStyle} formatter={(v, k) => [fmtInt(v), k === "p" ? "Proyección" : "Seguidores"]} />
+          <YAxis stroke="#94a3b8" fontSize={11} width={56} tickLine={false} axisLine={false} domain={["auto", "auto"]} tickFormatter={(v) => v.toLocaleString(locale())} />
+          <Tooltip contentStyle={tooltipStyle} formatter={(v, k) => [fmtInt(v), k === "p" ? tx("Proyección", "Projection") : tx("Seguidores", "Followers")]} />
           <Line type="monotone" dataKey="v" stroke="#2563EB" strokeWidth={2.5} dot={false} isAnimationActive={false} />
           <Line type="monotone" dataKey="p" stroke="#10B981" strokeWidth={2.5} strokeDasharray="6 5" dot={false} connectNulls isAnimationActive={false} />
         </ComposedChart>
       </ResponsiveContainer>
     );
   }
-  const data = ordered.map((p) => ({ fecha: new Date(p.timestamp).toLocaleDateString("es", { day: "numeric", month: "short" }), v: p.insights.reach, t: postTitle(p) }));
+  const data = ordered.map((p) => ({ fecha: new Date(p.timestamp).toLocaleDateString(locale(), { day: "numeric", month: "short" }), v: p.insights.reach, t: postTitle(p) }));
   return (
     <ResponsiveContainer width="100%" height={240}>
       <BarChart data={data} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
         <CartesianGrid strokeDasharray="3 3" stroke="#eef2f7" vertical={false} />
         <XAxis dataKey="fecha" stroke="#94a3b8" fontSize={11} minTickGap={20} tickLine={false} axisLine={false} />
         <YAxis stroke="#94a3b8" fontSize={11} width={52} tickLine={false} axisLine={false} tickFormatter={(v) => fmtK(v)} />
-        <ReferenceLine y={meanReach} stroke="#94a3b8" strokeDasharray="4 4" label={{ value: "promedio", position: "insideTopRight", fontSize: 10, fill: "#94a3b8" }} />
-        <Tooltip contentStyle={tooltipStyle} formatter={(v) => [fmtInt(v), "Alcance"]} labelFormatter={(l, pl) => pl?.[0]?.payload?.t || l} />
+        <ReferenceLine y={meanReach} stroke="#94a3b8" strokeDasharray="4 4" label={{ value: tx("promedio", "average"), position: "insideTopRight", fontSize: 10, fill: "#94a3b8" }} />
+        <Tooltip contentStyle={tooltipStyle} formatter={(v) => [fmtInt(v), tx("Alcance", "Reach")]} labelFormatter={(l, pl) => pl?.[0]?.payload?.t || l} />
         <Bar dataKey="v" radius={[4, 4, 0, 0]}>
           {data.map((d, i) => <Cell key={i} fill={d.v >= meanReach ? "#2563EB" : "#BFDBFE"} />)}
         </Bar>
@@ -426,10 +429,10 @@ function GrowthCard({ growth, posts, stats, profile, mode, setMode, strongest, h
   let running = (growth?.currentFollowers || 0) - netSum;
   const followersData = daily.map((d) => {
     running += d.net;
-    return { fecha: new Date(d.date + "T00:00:00").toLocaleDateString("es", { day: "numeric", month: "short" }), v: running };
+    return { fecha: new Date(d.date + "T00:00:00").toLocaleDateString(locale(), { day: "numeric", month: "short" }), v: running };
   });
   const ordered = chrono(posts);
-  const dateOf = (p) => new Date(p.timestamp).toLocaleDateString("es", { day: "numeric", month: "short" });
+  const dateOf = (p) => new Date(p.timestamp).toLocaleDateString(locale(), { day: "numeric", month: "short" });
   const series = {
     seguidores: followersData,
     engagement: ordered.map((p) => ({ fecha: dateOf(p), v: p.engagementRate ?? 0 })),
@@ -438,8 +441,8 @@ function GrowthCard({ growth, posts, stats, profile, mode, setMode, strongest, h
   };
   const m = METRICS[mode] || METRICS.seguidores;
   const extra = EXTRA[mode];
-  const fmtD = (t) => new Date(t).toLocaleDateString("es", { day: "numeric", month: "short" });
-  const postsPeriod = ordered.length ? `${ordered.length} publicaciones, ${fmtD(ordered[0].timestamp)} – ${fmtD(ordered[ordered.length - 1].timestamp)}` : null;
+  const fmtD = (t) => new Date(t).toLocaleDateString(locale(), { day: "numeric", month: "short" });
+  const postsPeriod = ordered.length ? tx(`${ordered.length} publicaciones, ${fmtD(ordered[0].timestamp)} – ${fmtD(ordered[ordered.length - 1].timestamp)}`, `${ordered.length} posts, ${fmtD(ordered[0].timestamp)} – ${fmtD(ordered[ordered.length - 1].timestamp)}`) : null;
   // Instagram solo entrega los seguidores dia a dia de los ultimos 30 dias.
   const followersCapped = (mode === "seguidores" || mode === "ritmo" || mode === "proyeccion") && (rangeDays(range) || 0) > 30;
   const data = series[mode] || [];
@@ -453,7 +456,7 @@ function GrowthCard({ growth, posts, stats, profile, mode, setMode, strongest, h
         <div className="flex items-center gap-2">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-blue-600">{mode === "salud" ? <Activity size={16} /> : <Users size={16} />}</span>
           <div>
-            <h2 className="text-base font-extrabold text-slate-900">{extra ? extra.title : mode === "seguidores" ? "Crecimiento de la cuenta" : mode === "salud" ? "Salud de tu cuenta" : `${m.label} en detalle`}</h2>
+            <h2 className="text-base font-extrabold text-slate-900">{extra ? extra.title : mode === "seguidores" ? tx("Crecimiento de la cuenta", "Account growth") : mode === "salud" ? tx("Salud de tu cuenta", "Account health") : tx(`${m.label} en detalle`, `${m.label} in detail`)}</h2>
             <p className="text-xs text-slate-500">
               {extra ? extra.sub(growth, ordered.length) : m.sub(daily.length || 30, strongest)}
               {postsPeriod && mode !== "seguidores" && mode !== "salud" && mode !== "ritmo" && mode !== "proyeccion" && <span className="text-slate-400"> · {postsPeriod}</span>}
@@ -469,7 +472,10 @@ function GrowthCard({ growth, posts, stats, profile, mode, setMode, strongest, h
 
       {followersCapped && (
         <p className="mb-3 rounded-lg bg-ambar/10 px-3 py-2 text-xs text-slate-700">
-          <b>Instagram solo entrega los seguidores día a día de los últimos 30 días</b>, por eso esta gráfica no cubre todo el periodo. Engagement, reach rate y alcance sí muestran el periodo completo, y desde ahora Creator Pulse guarda tu historial diario de seguidores para que esta gráfica vaya creciendo.
+          {tx(
+            <><b>Instagram solo entrega los seguidores día a día de los últimos 30 días</b>, por eso esta gráfica no cubre todo el periodo. Engagement, reach rate y alcance sí muestran el periodo completo, y desde ahora Creator Pulse guarda tu historial diario de seguidores para que esta gráfica vaya creciendo.</>,
+            <><b>Instagram only provides daily follower counts for the last 30 days</b>, so this chart doesn't cover the whole period. Engagement, reach rate and reach do show the full period, and Creator Pulse now saves your daily follower history so this chart keeps growing.</>
+          )}
         </p>
       )}
       {mode === "salud" ? (
@@ -480,8 +486,8 @@ function GrowthCard({ growth, posts, stats, profile, mode, setMode, strongest, h
         <div className="relative">
           {mode === "seguidores" && last7 != null && (
             <div className="absolute right-3 top-2 z-10 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-right shadow-sm">
-              <p className="text-sm font-extrabold text-slate-900">{last7 >= 0 ? "+" : ""}{fmtInt(last7)} seguidores</p>
-              <p className="text-[10px] text-slate-500">Esta semana</p>
+              <p className="text-sm font-extrabold text-slate-900">{last7 >= 0 ? "+" : ""}{fmtInt(last7)} {tx("seguidores", "followers")}</p>
+              <p className="text-[10px] text-slate-500">{tx("Esta semana", "This week")}</p>
             </div>
           )}
           <ResponsiveContainer width="100%" height={200}>
@@ -494,20 +500,20 @@ function GrowthCard({ growth, posts, stats, profile, mode, setMode, strongest, h
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="#eef2f7" vertical={false} />
               <XAxis dataKey="fecha" stroke="#94a3b8" fontSize={11} minTickGap={24} tickLine={false} axisLine={false} />
-              <YAxis stroke="#94a3b8" fontSize={11} width={52} tickLine={false} axisLine={false} domain={isPct ? [0, "auto"] : mode === "seguidores" ? ["dataMin - 50", "dataMax + 50"] : [0, "auto"]} tickFormatter={(v) => (isPct ? `${Number(v).toFixed(1).replace(".", ",")}%` : v.toLocaleString("es"))} />
+              <YAxis stroke="#94a3b8" fontSize={11} width={52} tickLine={false} axisLine={false} domain={isPct ? [0, "auto"] : mode === "seguidores" ? ["dataMin - 50", "dataMax + 50"] : [0, "auto"]} tickFormatter={(v) => (isPct ? `${locale() === "es" ? Number(v).toFixed(1).replace(".", ",") : Number(v).toFixed(1)}%` : v.toLocaleString(locale()))} />
               <Tooltip contentStyle={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: 8 }} formatter={(v) => [m.fmt(v), m.tip]} />
               <Area type="monotone" dataKey="v" stroke="#2563EB" strokeWidth={2.5} fill="url(#growthBlue)" dot={false} activeDot={{ r: 5 }} />
             </AreaChart>
           </ResponsiveContainer>
         </div>
       ) : (
-        <p className="py-10 text-center text-sm text-slate-500">Aún no hay suficiente historial para graficar. Vuelve en unos días.</p>
+        <p className="py-10 text-center text-sm text-slate-500">{tx("Aún no hay suficiente historial para graficar. Vuelve en unos días.", "Not enough history to chart yet. Check back in a few days.")}</p>
       )}
 
       {mode !== "salud" && <div className="mt-4 grid gap-3 sm:grid-cols-3">
-        <MiniTile selected={mode === "ritmo"} onSelect={() => setMode("ritmo")} icon={BarChart3} label="Ritmo semanal" value={`${(growth?.avgWeeklyNet ?? 0) >= 0 ? "+" : ""}${fmtInt(growth?.avgWeeklyNet ?? 0)}`} sub="seguidores/semana" spark={weekly} color="#10B981" />
-        <MiniTile selected={mode === "proyeccion"} onSelect={() => setMode("proyeccion")} icon={TrendingUp} label="Proyección mensual" value={`${(growth?.projection?.monthlyRate ?? 0) >= 0 ? "+" : ""}${fmtInt(growth?.projection?.monthlyRate ?? 0)}`} sub="seguidores (estimado)" spark={weekly} color="#10B981" />
-        <MiniTile selected={mode === "posts"} onSelect={() => setMode("posts")} icon={FileText} label={`${stats.analyzedPosts}`} big value="posts analizados" sub="en este período" bars={chrono(posts).slice(-8).map((p) => p.insights.reach)} />
+        <MiniTile selected={mode === "ritmo"} onSelect={() => setMode("ritmo")} icon={BarChart3} label={tx("Ritmo semanal", "Weekly pace")} value={`${(growth?.avgWeeklyNet ?? 0) >= 0 ? "+" : ""}${fmtInt(growth?.avgWeeklyNet ?? 0)}`} sub={tx("seguidores/semana", "followers/week")} spark={weekly} color="#10B981" />
+        <MiniTile selected={mode === "proyeccion"} onSelect={() => setMode("proyeccion")} icon={TrendingUp} label={tx("Proyección mensual", "Monthly projection")} value={`${(growth?.projection?.monthlyRate ?? 0) >= 0 ? "+" : ""}${fmtInt(growth?.projection?.monthlyRate ?? 0)}`} sub={tx("seguidores (estimado)", "followers (estimated)")} spark={weekly} color="#10B981" />
+        <MiniTile selected={mode === "posts"} onSelect={() => setMode("posts")} icon={FileText} label={`${stats.analyzedPosts}`} big value={tx("posts analizados", "posts analyzed")} sub={tx("en este período", "in this period")} bars={chrono(posts).slice(-8).map((p) => p.insights.reach)} />
       </div>}
     </section>
   );
@@ -553,8 +559,8 @@ function DecisionCard({ diagnostico, onPlan, onRun, isDemo }) {
   return (
     <section className="rounded-2xl bg-carbon p-5 text-white shadow-sm print-card">
       <p className="flex items-center gap-2 text-sm font-bold text-white/85">
-        <Sparkles size={16} className="text-ambar" /> Decisión recomendada por IA
-        <span className="rounded-md bg-ambar px-1.5 py-0.5 text-[10px] font-extrabold text-carbon">IA</span>
+        <Sparkles size={16} className="text-ambar" /> {tx("Decisión recomendada por IA", "AI-recommended decision")}
+        <span className="rounded-md bg-ambar px-1.5 py-0.5 text-[10px] font-extrabold text-carbon">{tx("IA", "AI")}</span>
       </p>
       {rec ? (
         <div className="mt-3 grid gap-4 sm:grid-cols-[1.3fr_1fr]">
@@ -569,16 +575,16 @@ function DecisionCard({ diagnostico, onPlan, onRun, isDemo }) {
               ))}
             </ul>
             <button onClick={onPlan} className="flex items-center justify-center gap-2 rounded-lg bg-ambar px-4 py-2 text-[13px] font-extrabold text-carbon hover:brightness-95 no-print">
-              Convertir en tareas <ArrowRight size={15} />
+              {tx("Convertir en tareas", "Turn into tasks")} <ArrowRight size={15} />
             </button>
           </div>
         </div>
       ) : (
         <div className="mt-3">
-          <p className="text-sm text-white/75">Cuando corras el análisis profundo, aquí verás la acción que más impacto tendría este mes.</p>
+          <p className="text-sm text-white/75">{tx("Cuando corras el análisis profundo, aquí verás la acción que más impacto tendría este mes.", "Once you run the deep analysis, you'll see the highest-impact action for this month here.")}</p>
           {onRun && !isDemo && (
             <button onClick={onRun} className="mt-3 flex items-center gap-2 rounded-lg bg-ambar px-4 py-2 text-sm font-extrabold text-carbon no-print">
-              <Sparkles size={15} /> Generar análisis
+              <Sparkles size={15} /> {tx("Generar análisis", "Generate analysis")}
             </button>
           )}
         </div>
@@ -588,17 +594,18 @@ function DecisionCard({ diagnostico, onPlan, onRun, isDemo }) {
 }
 
 // ---------- Mejores momentos ----------
-const DAY_FULL = { lunes: "Lunes", martes: "Martes", miercoles: "Miércoles", jueves: "Jueves", viernes: "Viernes", sabado: "Sábado", domingo: "Domingo" };
+const DAY_FULL_ES = { lunes: "Lunes", martes: "Martes", miercoles: "Miércoles", jueves: "Jueves", viernes: "Viernes", sabado: "Sábado", domingo: "Domingo" };
+const DAY_FULL_EN = { lunes: "Monday", martes: "Tuesday", miercoles: "Wednesday", jueves: "Thursday", viernes: "Friday", sabado: "Saturday", domingo: "Sunday" };
 
 // Veredicto de un horario frente al engagement promedio de la cuenta.
 function slotVerdict(cell, avg) {
-  if (!cell || !cell.count) return { label: "Sin datos", tone: "bg-slate-100 text-slate-600", text: "Todavía no has publicado en este horario, así que no sabemos cómo rinde. Si quieres probarlo, hazlo con un contenido que ya te haya funcionado." };
+  if (!cell || !cell.count) return { label: tx("Sin datos", "No data"), tone: "bg-slate-100 text-slate-600", text: tx("Todavía no has publicado en este horario, así que no sabemos cómo rinde. Si quieres probarlo, hazlo con un contenido que ya te haya funcionado.", "You haven't posted in this time slot yet, so we don't know how it performs. If you want to test it, use content that has already worked for you.") };
   const r = avg ? cell.avgER / avg : 1;
-  const unsure = cell.count < 2 ? " Ojo: es una sola publicación, tómalo como pista, no como regla." : "";
-  if (r >= 1.2) return { label: "Muy buen horario", tone: "bg-sana/15 text-sana", text: `Aquí tu contenido rinde ${Math.round((r - 1) * 100)}% más que tu promedio. Publica aquí lo más importante.${unsure}` };
-  if (r >= 0.95) return { label: "Buen horario", tone: "bg-sana/10 text-sana", text: `Rinde en línea con tu promedio. Es una opción segura.${unsure}` };
-  if (r >= 0.7) return { label: "Horario regular", tone: "bg-ambar/20 text-ambar-dark", text: `Rinde ${Math.round((1 - r) * 100)}% por debajo de tu promedio. Úsalo solo si no tienes otra opción.${unsure}` };
-  return { label: "Mal horario", tone: "bg-quemada/10 text-quemada", text: `Rinde ${Math.round((1 - r) * 100)}% menos que tu promedio. Mejor mueve tus publicaciones a otra franja.${unsure}` };
+  const unsure = cell.count < 2 ? tx(" Ojo: es una sola publicación, tómalo como pista, no como regla.", " Heads up: it's a single post, so treat it as a hint, not a rule.") : "";
+  if (r >= 1.2) return { label: tx("Muy buen horario", "Great time slot"), tone: "bg-sana/15 text-sana", text: tx(`Aquí tu contenido rinde ${Math.round((r - 1) * 100)}% más que tu promedio. Publica aquí lo más importante.${unsure}`, `Your content performs ${Math.round((r - 1) * 100)}% above your average here. Post your most important content here.${unsure}`) };
+  if (r >= 0.95) return { label: tx("Buen horario", "Good time slot"), tone: "bg-sana/10 text-sana", text: tx(`Rinde en línea con tu promedio. Es una opción segura.${unsure}`, `Performs in line with your average. A safe choice.${unsure}`) };
+  if (r >= 0.7) return { label: tx("Horario regular", "Average time slot"), tone: "bg-ambar/20 text-ambar-dark", text: tx(`Rinde ${Math.round((1 - r) * 100)}% por debajo de tu promedio. Úsalo solo si no tienes otra opción.${unsure}`, `Performs ${Math.round((1 - r) * 100)}% below your average. Use it only if you have no other option.${unsure}`) };
+  return { label: tx("Mal horario", "Poor time slot"), tone: "bg-quemada/10 text-quemada", text: tx(`Rinde ${Math.round((1 - r) * 100)}% menos que tu promedio. Mejor mueve tus publicaciones a otra franja.${unsure}`, `Performs ${Math.round((1 - r) * 100)}% below your average. Better move your posts to another time slot.${unsure}`) };
 }
 
 function BestTimesCard({ timing }) {
@@ -616,35 +623,35 @@ function BestTimesCard({ timing }) {
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm print-card">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900"><Clock size={17} className="text-ambar-dark" /> Mejores momentos para publicar</h2>
-        {slots.length > 0 && <p className="text-[11px] text-slate-500">{slots.map((s) => s.day).join(" y ")} de {slots[0].hours.replace(" – ", " a ")} h son tus momentos más fuertes.</p>}
+        <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900"><Clock size={17} className="text-ambar-dark" /> {tx("Mejores momentos para publicar", "Best times to post")}</h2>
+        {slots.length > 0 && <p className="text-[11px] text-slate-500">{tx(`${slots.map((s) => s.day).join(" y ")} de ${slots[0].hours.replace(" – ", " a ")} h son tus momentos más fuertes.`, `${slots.map((s) => s.day).join(" and ")} from ${slots[0].hours.replace(" – ", " to ")} are your strongest times.`)}</p>}
       </div>
       <div className="grid gap-4 sm:grid-cols-[1.4fr_1fr]">
         <div>
           <MiniHeatmap timing={timing} selected={sel} onSelect={setSel} />
-          <p className="mt-2 text-[10px] text-slate-400 no-print">Toca un cuadro para ver cómo rinde ese horario.</p>
+          <p className="mt-2 text-[10px] text-slate-400 no-print">{tx("Toca un cuadro para ver cómo rinde ese horario.", "Tap a cell to see how that time slot performs.")}</p>
         </div>
         {sel ? (
           <div key={sel} className="animate-fadein rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Horario seleccionado</p>
-            <p className="mt-0.5 text-lg font-extrabold leading-tight text-slate-900">{DAY_FULL[cell?.day] || ""}</p>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">{tx("Horario seleccionado", "Selected time slot")}</p>
+            <p className="mt-0.5 text-lg font-extrabold leading-tight text-slate-900">{tx(DAY_FULL_ES, DAY_FULL_EN)[cell?.day] || ""}</p>
             <p className="text-base font-bold text-slate-700">{cell ? `${hh(cell.hourFrom)} – ${hh(endOf(cell.hourFrom))}` : ""}</p>
             <span className={`mt-2 inline-block rounded-full px-2.5 py-1 text-xs font-extrabold ${v.tone}`}>{v.label}</span>
             {cell?.count > 0 && (
               <p className="mt-2 text-xs text-slate-600">
-                Engagement <b>{fmtPct(cell.avgER)}</b> vs. tu promedio {fmtPct(avg)} · {cell.count} {cell.count === 1 ? "publicación" : "publicaciones"}
+                Engagement <b>{fmtPct(cell.avgER)}</b> {tx("vs. tu promedio", "vs. your average")} {fmtPct(avg)} · {cell.count} {cell.count === 1 ? tx("publicación", "post") : tx("publicaciones", "posts")}
               </p>
             )}
             <p className="mt-1.5 text-[11px] leading-snug text-slate-500">{v.text}</p>
-            <button onClick={() => setSel(null)} className="mt-2 text-[11px] font-bold text-slate-500 hover:text-slate-800 no-print">← Ver mejores horarios</button>
+            <button onClick={() => setSel(null)} className="mt-2 text-[11px] font-bold text-slate-500 hover:text-slate-800 no-print">{tx("← Ver mejores horarios", "← View best times")}</button>
           </div>
         ) : (
           <div className="rounded-xl bg-marfil/70 p-3">
-            <p className="flex items-center gap-1.5 text-xs font-bold text-slate-800"><Star size={12} className="text-ambar-dark" fill="#E8A33D" /> Mejores horarios</p>
+            <p className="flex items-center gap-1.5 text-xs font-bold text-slate-800"><Star size={12} className="text-ambar-dark" fill="#E8A33D" /> {tx("Mejores horarios", "Best times")}</p>
             {slots.length ? slots.map((s) => (
               <p key={s.day + s.hours} className="mt-1 text-lg font-extrabold leading-tight text-slate-900">{s.day} {s.hours}</p>
-            )) : <p className="mt-1 text-sm text-slate-500">Publica más para detectarlos.</p>}
-            <p className="mt-2 text-[11px] leading-snug text-slate-500">Basado en el engagement promedio por día y franja horaria{timing?.timeZone ? ` (${timing.timeZone})` : ""}.</p>
+            )) : <p className="mt-1 text-sm text-slate-500">{tx("Publica más para detectarlos.", "Post more to detect them.")}</p>}
+            <p className="mt-2 text-[11px] leading-snug text-slate-500">{tx("Basado en el engagement promedio por día y franja horaria", "Based on average engagement by day and time slot")}{timing?.timeZone ? ` (${timing.timeZone})` : ""}.</p>
           </div>
         )}
       </div>
@@ -660,8 +667,8 @@ function PlanProgressCard({ categorization, username, onPlan }) {
     <section className="flex flex-wrap items-center gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm print-card">
       <div className="min-w-0 flex-1">
         <div className="flex items-center justify-between">
-          <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900"><ListChecks size={17} /> Avance del plan</h2>
-          <span className="text-xs text-slate-500">{p.done} de {total} acciones</span>
+          <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900"><ListChecks size={17} /> {tx("Avance del plan", "Plan progress")}</h2>
+          <span className="text-xs text-slate-500">{tx(`${p.done} de ${total} acciones`, `${p.done} of ${total} actions`)}</span>
         </div>
         <div className="mt-2 flex items-center gap-3">
           <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-100">
@@ -669,10 +676,10 @@ function PlanProgressCard({ categorization, username, onPlan }) {
           </div>
           <span className="text-sm font-extrabold text-slate-900">{p.pct}%</span>
         </div>
-        <p className="mt-1.5 text-[11px] text-slate-500">{total ? "Implementa las acciones recomendadas y acelera tu crecimiento." : "Genera el análisis para tener tu plan de acción."}</p>
+        <p className="mt-1.5 text-[11px] text-slate-500">{total ? tx("Implementa las acciones recomendadas y acelera tu crecimiento.", "Implement the recommended actions and speed up your growth.") : tx("Genera el análisis para tener tu plan de acción.", "Generate the analysis to get your action plan.")}</p>
       </div>
       <button onClick={onPlan} className="flex items-center gap-2 rounded-lg bg-ambar px-4 py-2.5 text-sm font-extrabold text-carbon hover:brightness-95 no-print">
-        {p.done ? "Continuar plan" : "Empezar plan"} <ArrowRight size={15} />
+        {p.done ? tx("Continuar plan", "Continue plan") : tx("Empezar plan", "Start plan")} <ArrowRight size={15} />
       </button>
     </section>
   );
@@ -685,8 +692,8 @@ function TopContent({ posts, meanReach, onAll }) {
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm print-card">
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900"><Flame size={17} className="text-quemada" /> Top contenido {label}</h2>
-        <button onClick={onAll} className="flex items-center gap-1 text-xs font-bold text-blue-600 hover:underline no-print">Ver todos <ArrowRight size={13} /></button>
+        <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900"><Flame size={17} className="text-quemada" /> {tx(`Top contenido ${label}`, `Top content ${label}`)}</h2>
+        <button onClick={onAll} className="flex items-center gap-1 text-xs font-bold text-blue-600 hover:underline no-print">{tx("Ver todos", "View all")} <ArrowRight size={13} /></button>
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
         {top.map((p) => {
@@ -707,7 +714,7 @@ function TopContent({ posts, meanReach, onAll }) {
                   <span className="flex items-center gap-1"><MessageCircle size={11} />{fmtK(comments(p))}</span>
                 </span>
                 <span className={`mt-1.5 inline-block rounded-md px-2 py-0.5 text-[11px] font-bold ${p.vsMean >= 0 ? "bg-sana/15 text-sana" : "bg-quemada/15 text-quemada"}`}>
-                  {p.vsMean >= 0 ? "+" : ""}{p.vsMean}% vs. media
+                  {p.vsMean >= 0 ? "+" : ""}{p.vsMean}% {tx("vs. media", "vs. avg")}
                 </span>
               </span>
             </a>
@@ -737,11 +744,11 @@ export default function HomePage({ a, profile, isDemo, running, onTranscribe, on
 
   // Una palabra por metrica. ER y reach rate vienen evaluados contra el rango
   // sano de cuentas de este tamaño; alcance por su tendencia; seguidores por el neto.
-  const RANGE_STATUS = { excelente: { label: "Excelente", tone: "bueno" }, sano: { label: "Sano", tone: "bueno" }, bajo: { label: "Bajo", tone: "malo" } };
-  const rangeTxt = (ind) => (Array.isArray(ind?.healthyRange) ? ` Para cuentas de tu tamaño, lo sano es entre ${ind.healthyRange[0]}% y ${ind.healthyRange[1]}%.` : "");
+  const RANGE_STATUS = { excelente: { label: tx("Excelente", "Excellent"), tone: "bueno" }, sano: { label: tx("Sano", "Healthy"), tone: "bueno" }, bajo: { label: tx("Bajo", "Low"), tone: "malo" } };
+  const rangeTxt = (ind) => (Array.isArray(ind?.healthyRange) ? tx(` Para cuentas de tu tamaño, lo sano es entre ${ind.healthyRange[0]}% y ${ind.healthyRange[1]}%.`, ` For accounts your size, healthy is between ${ind.healthyRange[0]}% and ${ind.healthyRange[1]}%.`) : "");
   const reachTrendHealth = a.breakdown?.reachTrend ? 100 - a.breakdown.reachTrend.score : null;
-  const alcanceStatus = reachTrendHealth == null ? null : reachTrendHealth >= 67 ? { label: "Sano", tone: "bueno" } : reachTrendHealth >= 34 ? { label: "Bajando", tone: "medio" } : { label: "Cayendo", tone: "malo" };
-  const seguidoresStatus = last30 == null ? null : last30 > 0 ? { label: "Creciendo", tone: "bueno" } : last30 === 0 ? { label: "Estable", tone: "medio" } : { label: "Bajando", tone: "malo" };
+  const alcanceStatus = reachTrendHealth == null ? null : reachTrendHealth >= 67 ? { label: tx("Sano", "Healthy"), tone: "bueno" } : reachTrendHealth >= 34 ? { label: tx("Bajando", "Declining"), tone: "medio" } : { label: tx("Cayendo", "Dropping"), tone: "malo" };
+  const seguidoresStatus = last30 == null ? null : last30 > 0 ? { label: tx("Creciendo", "Growing"), tone: "bueno" } : last30 === 0 ? { label: tx("Estable", "Stable"), tone: "medio" } : { label: tx("Bajando", "Declining"), tone: "malo" };
 
   const sideCards = (
     <>
@@ -756,11 +763,11 @@ export default function HomePage({ a, profile, isDemo, running, onTranscribe, on
       <AiActionsBar aiStatus={a.aiStatus} isDemo={isDemo} running={running} onTranscribe={onTranscribe} onAnalyze={onAnalyze} />
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        <Stat selected={metric === "salud"} onSelect={() => setMetric("salud")} icon={Activity} tone={a.zone === "verde" ? "bg-sana/15 text-sana" : a.zone === "rojo" ? "bg-quemada/10 text-quemada" : "bg-ambar/20 text-ambar-dark"} label="Salud de la cuenta" value={<>{healthScore(a.burnIndex)}<span className={`text-sm font-bold ${metric === "salud" ? "text-white/50" : "text-slate-400"}`}>/100</span></>} status={{ label: (HEALTH[a.zone] || HEALTH.amarillo).label, tone: a.zone === "verde" ? "bueno" : a.zone === "rojo" ? "malo" : "medio" }} visual={<span className={metric === "salud" ? "text-white" : "text-slate-800"}><MiniGauge value={healthScore(a.burnIndex)} info="Resume en un número de 0 a 100 cómo está tu cuenta: tendencia y tasa de alcance, engagement, guardados y compartidos, constancia al publicar y hashtags. 100 = muy sana; menos de 34 = quemada." /></span>} />
-        <Stat selected={metric === "seguidores"} onSelect={() => setMetric("seguidores")} icon={Users} tone="bg-blue-50 text-blue-600" label="Seguidores" value={fmtInt(profile?.followersCount)} delta={last30 != null ? last30 : null} deltaLabel={last30 != null ? `${fmtInt(Math.abs(last30))} en 30 días` : null} spark={followersSpark.length > 1 ? followersSpark : ordered.map((p) => p.insights.reach)} color="#2563EB" status={seguidoresStatus} info="Tus seguidores hoy y cuántos ganaste o perdiste en los últimos 30 días." />
-        <Stat selected={metric === "engagement"} onSelect={() => setMetric("engagement")} icon={Heart} tone="bg-red-50 text-red-500" label="Engagement" value={fmtPct(a.stats.avgEngagementRate)} delta={erIndicator?.trendPct} spark={ordered.map((p) => p.engagementRate ?? 0)} color="#2563EB" status={RANGE_STATUS[erIndicator?.status]} info={`De las personas que vieron tus publicaciones, qué porcentaje interactuó (me gusta, comentarios, guardados o compartidos).${rangeTxt(erIndicator)}`} />
-        <Stat selected={metric === "reach_rate"} onSelect={() => setMetric("reach_rate")} icon={BarChart3} tone="bg-blue-50 text-blue-600" label="Reach rate" value={fmtPct(a.stats.reachRate * 100)} delta={reachIndicator?.trendPct} spark={profile?.followersCount ? ordered.map((p) => (p.insights.reach / profile.followersCount) * 100) : []} color="#2563EB" status={RANGE_STATUS[reachIndicator?.status]} info={`Qué porcentaje de tus seguidores alcanza, en promedio, cada publicación.${rangeTxt(reachIndicator)}`} />
-        <Stat selected={metric === "alcance"} onSelect={() => setMetric("alcance")} icon={Eye} tone="bg-blue-50 text-blue-600" label="Alcance medio" value={fmtInt(a.stats.meanReach)} sub="por publicación" spark={ordered.map((p) => p.insights.reach)} color="#2563EB" status={alcanceStatus} info="Cuántas cuentas distintas ven, en promedio, cada publicación. El estado dice si tu alcance reciente viene subiendo o cayendo frente a tus publicaciones anteriores." />
+        <Stat selected={metric === "salud"} onSelect={() => setMetric("salud")} icon={Activity} tone={a.zone === "verde" ? "bg-sana/15 text-sana" : a.zone === "rojo" ? "bg-quemada/10 text-quemada" : "bg-ambar/20 text-ambar-dark"} label={tx("Salud de la cuenta", "Account health")} value={<>{healthScore(a.burnIndex)}<span className={`text-sm font-bold ${metric === "salud" ? "text-white/50" : "text-slate-400"}`}>/100</span></>} status={{ label: (HEALTH[a.zone] || HEALTH.amarillo).label, tone: a.zone === "verde" ? "bueno" : a.zone === "rojo" ? "malo" : "medio" }} visual={<span className={metric === "salud" ? "text-white" : "text-slate-800"}><MiniGauge value={healthScore(a.burnIndex)} info={tx("Resume en un número de 0 a 100 cómo está tu cuenta: tendencia y tasa de alcance, engagement, guardados y compartidos, constancia al publicar y hashtags. 100 = muy sana; menos de 34 = quemada.", "Sums up your account in one number from 0 to 100: reach trend and rate, engagement, saves and shares, posting consistency and hashtags. 100 = very healthy; below 34 = burned out.")} /></span>} />
+        <Stat selected={metric === "seguidores"} onSelect={() => setMetric("seguidores")} icon={Users} tone="bg-blue-50 text-blue-600" label={tx("Seguidores", "Followers")} value={fmtInt(profile?.followersCount)} delta={last30 != null ? last30 : null} deltaLabel={last30 != null ? tx(`${fmtInt(Math.abs(last30))} en 30 días`, `${fmtInt(Math.abs(last30))} in 30 days`) : null} spark={followersSpark.length > 1 ? followersSpark : ordered.map((p) => p.insights.reach)} color="#2563EB" status={seguidoresStatus} info={tx("Tus seguidores hoy y cuántos ganaste o perdiste en los últimos 30 días.", "Your followers today and how many you gained or lost in the last 30 days.")} />
+        <Stat selected={metric === "engagement"} onSelect={() => setMetric("engagement")} icon={Heart} tone="bg-red-50 text-red-500" label="Engagement" value={fmtPct(a.stats.avgEngagementRate)} delta={erIndicator?.trendPct} spark={ordered.map((p) => p.engagementRate ?? 0)} color="#2563EB" status={RANGE_STATUS[erIndicator?.status]} info={tx(`De las personas que vieron tus publicaciones, qué porcentaje interactuó (me gusta, comentarios, guardados o compartidos).${rangeTxt(erIndicator)}`, `Of the people who saw your posts, the percentage who interacted (likes, comments, saves or shares).${rangeTxt(erIndicator)}`)} />
+        <Stat selected={metric === "reach_rate"} onSelect={() => setMetric("reach_rate")} icon={BarChart3} tone="bg-blue-50 text-blue-600" label="Reach rate" value={fmtPct(a.stats.reachRate * 100)} delta={reachIndicator?.trendPct} spark={profile?.followersCount ? ordered.map((p) => (p.insights.reach / profile.followersCount) * 100) : []} color="#2563EB" status={RANGE_STATUS[reachIndicator?.status]} info={tx(`Qué porcentaje de tus seguidores alcanza, en promedio, cada publicación.${rangeTxt(reachIndicator)}`, `The percentage of your followers each post reaches, on average.${rangeTxt(reachIndicator)}`)} />
+        <Stat selected={metric === "alcance"} onSelect={() => setMetric("alcance")} icon={Eye} tone="bg-blue-50 text-blue-600" label={tx("Alcance medio", "Avg. reach")} value={fmtInt(a.stats.meanReach)} sub={tx("por publicación", "per post")} spark={ordered.map((p) => p.insights.reach)} color="#2563EB" status={alcanceStatus} info={tx("Cuántas cuentas distintas ven, en promedio, cada publicación. El estado dice si tu alcance reciente viene subiendo o cayendo frente a tus publicaciones anteriores.", "How many unique accounts see each post, on average. The status shows whether your recent reach is rising or falling compared to your earlier posts.")} />
       </div>
 
       <div className="grid gap-5 xl:grid-cols-5">

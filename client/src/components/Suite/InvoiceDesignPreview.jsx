@@ -1,7 +1,9 @@
+import { tx } from "../../lib/i18n.js";
+
 export default function InvoiceDesignPreview({ branding, profile, company }) {
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
-      <h4 className="mb-4 font-semibold text-slate-900">Vista previa de marca</h4>
+      <h4 className="mb-4 font-semibold text-slate-900">{tx("Vista previa de marca", "Brand preview")}</h4>
 
       {/* Simulación de cuenta de cobro */}
       <div className="rounded-lg border border-slate-200 bg-white p-6">
@@ -19,10 +21,10 @@ export default function InvoiceDesignPreview({ branding, profile, company }) {
             )}
             <div>
               <h2 className="text-sm font-bold text-slate-900">
-                {branding?.agencyName || "Tu Agencia"}
+                {branding?.agencyName || tx("Tu Agencia", "Your Agency")}
               </h2>
               <p className="text-xs text-slate-500">
-                {profile?.legalName || "Nombre del emisor"}
+                {profile?.legalName || tx("Nombre del emisor", "Issuer name")}
               </p>
             </div>
           </div>
@@ -39,14 +41,14 @@ export default function InvoiceDesignPreview({ branding, profile, company }) {
           <div>
             <p className="text-xs font-semibold text-slate-600">EMISOR</p>
             <p className="mt-1 text-sm font-medium text-slate-900">
-              {profile?.legalName || "Tu nombre"}
+              {profile?.legalName || tx("Tu nombre", "Your name")}
             </p>
             <p className="text-xs text-slate-600">{profile?.docNumber || "---"}</p>
           </div>
           <div>
             <p className="text-xs font-semibold text-slate-600">CLIENTE</p>
             <p className="mt-1 text-sm font-medium text-slate-900">
-              {company?.name || "Nombre del cliente"}
+              {company?.name || tx("Nombre del cliente", "Client name")}
             </p>
             <p className="text-xs text-slate-600">{company?.doc || "---"}</p>
           </div>
@@ -83,7 +85,7 @@ export default function InvoiceDesignPreview({ branding, profile, company }) {
           <div>
             <p className="text-xs text-slate-600">Autorizado por:</p>
             <p className="mt-2 text-sm font-semibold text-slate-900">
-              {profile?.legalName || "Firma"}
+              {profile?.legalName || tx("Firma", "Signature")}
             </p>
           </div>
           <div className="text-right">
@@ -93,7 +95,7 @@ export default function InvoiceDesignPreview({ branding, profile, company }) {
       </div>
 
       <p className="mt-4 text-xs leading-relaxed text-slate-500">
-        Esta es una vista previa de cómo se verá tu cuenta de cobro. El color principal y el logo se aplicarán automáticamente a todas las nuevas cuentas.
+        {tx("Esta es una vista previa de cómo se verá tu cuenta de cobro. El color principal y el logo se aplicarán automáticamente a todas las nuevas cuentas.", "This is a preview of how your invoice will look. The main color and logo will be applied automatically to all new invoices.")}
       </p>
     </div>
   );

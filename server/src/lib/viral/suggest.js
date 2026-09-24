@@ -17,6 +17,7 @@
 
 import crypto from "crypto";
 import OpenAI from "openai";
+import { withLang } from "../lang.js";
 import { loadJson, saveJson } from "../jsonStore.js";
 import { loadStyleGuide } from "./profile.js";
 
@@ -52,16 +53,19 @@ export function getCachedSuggestions(igUserId) {
 // Fallback determinista sin IA: los nombres de las categorias que mas
 // rinden, tal cual. Peor calidad (son etiquetas internas, no como se busca
 // en TikTok) pero deja el boton usable sin OPENAI_API_KEY.
-function fallbackSuggestions(ctx) {
+function fallbackSuggestions(ctx, lang = "es") {
   return (ctx.topCategorias || []).slice(0, 5).map((c, i) => ({
     termino: c.nombre,
-    porQue: `Tu categoría con mejor engagement (${c.avgER}%${c.lift > 0 ? `, +${c.lift}% sobre tu promedio` : ""}).`,
+    porQue:
+      lang === "en"
+        ? `Your category with the best engagement (${c.avgER}%${c.lift > 0 ? `, +${c.lift}% above your average` : ""}).`
+        : `Tu categoría con mejor engagement (${c.avgER}%${c.lift > 0 ? `, +${c.lift}% sobre tu promedio` : ""}).`,
     origen: "categoría",
     prioridad: 5 - i,
   }));
 }
 
-async function callModel(ctx, apiKey) {
+async function callModel(ctx, apiKey, lang = "es") {
   const client = new OpenAI({ apiKey });
 
   const system = [
@@ -110,7 +114,14 @@ async function callModel(ctx, apiKey) {
   const res = await client.chat.completions.create({
     model: MODEL,
     messages: [
-      { role: "system", content: system },
+      {
+        role: "system",
+        content:
+          lang === "en"
+            ? withLang(system, lang) +
+              " Exception: 'termino' stays in Spanish (it is the query typed into the radar), and 'origen' keeps its fixed values ('categoría', 'hook', 'hashtag', 'mezcla'). 'porQue' goes in English."
+            : system,
+      },
       { role: "user", content: prompt },
     ],
     response_format: { type: "json_schema", json_schema: { name: "terminos_busqueda", strict: true, schema: SCHEMA } },
@@ -125,7 +136,7 @@ async function callModel(ctx, apiKey) {
  * Genera (o recupera de cache) los términos recomendados para esta cuenta.
  * @param context { username, baselineER, categorizacion, hashtags, ejemplos }
  */
-export async function suggestTerms(igUserId, context, { apiKey, force = false } = {}) {
+export async function suggestTerms(igUserId, context, { apiKey, force = false, lang = "es" } = {}) {
   const cats = context.categorizacion?.categorias || [];
   const hooks = context.categorizacion?.hooks || [];
 
@@ -170,14 +181,14 @@ export async function suggestTerms(igUserId, context, { apiKey, force = false } 
   let sugerencias;
   let degraded = false;
   if (!apiKey) {
-    sugerencias = fallbackSuggestions(ctx);
+    sugerencias = fallbackSuggestions(ctx, lang);
     degraded = true;
   } else {
     try {
-      sugerencias = await callModel(ctx, apiKey);
+      sugerencias = await callModel(ctx, apiKey, lang);
     } catch (err) {
       console.error("[viral/suggest] falló el modelo, se usan las categorías tal cual:", err.message);
-      sugerencias = fallbackSuggestions(ctx);
+      sugerencias = fallbackSuggestions(ctx, lang);
       degraded = true;
     }
   }
@@ -185,6 +196,7 @@ export async function suggestTerms(igUserId, context, { apiKey, force = false } 
   const payload = {
     ok: true,
     hash,
+    lang, // idioma del texto generado (la cache no se invalida por idioma)
     degraded,
     generatedAt: new Date().toISOString(),
     sugerencias: sugerencias

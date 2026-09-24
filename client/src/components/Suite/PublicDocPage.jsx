@@ -12,6 +12,7 @@ import ReportView from "./ReportView.jsx";
 import OnePagerView from "./OnePagerView.jsx";
 import InvoiceView from "./InvoiceView.jsx";
 import ProposalView from "./ProposalView.jsx";
+import { tx } from "../../lib/i18n.js";
 
 export default function PublicDocPage({ token, autoPrint }) {
   const [state, setState] = useState({ loading: true, error: null, type: null, doc: null });
@@ -22,7 +23,7 @@ export default function PublicDocPage({ token, autoPrint }) {
     if (!docRef.current) return;
     setCapturing(true);
     try {
-      await captureDocAsJpg(docRef.current, state.doc?.name || state.doc?.client || "informe");
+      await captureDocAsJpg(docRef.current, state.doc?.name || state.doc?.client || tx("informe", "report"));
     } finally {
       setCapturing(false);
     }
@@ -86,7 +87,7 @@ export default function PublicDocPage({ token, autoPrint }) {
       <div className="flex min-h-screen items-center justify-center bg-slate-100 px-4">
         <div className="max-w-sm rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
           <div className="text-3xl">🔗</div>
-          <p className="mt-2 text-sm font-semibold text-slate-900">Este enlace no está disponible</p>
+          <p className="mt-2 text-sm font-semibold text-slate-900">{tx("Este enlace no está disponible", "This link is not available")}</p>
           <p className="mt-1 text-xs text-slate-500">{state.error}</p>
         </div>
       </div>
@@ -101,16 +102,16 @@ export default function PublicDocPage({ token, autoPrint }) {
           onClick={handleCapture}
           disabled={capturing}
           className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50 disabled:opacity-40"
-          title="Descarga una foto JPG del informe — más rápida que el PDF"
+          title={tx("Descarga una foto JPG del informe — más rápida que el PDF", "Download a JPG image of the report — faster than the PDF")}
         >
           {capturing ? <Loader2 size={15} className="animate-spin" /> : <Camera size={15} />}
-          Capturar informe
+          {tx("Capturar informe", "Capture report")}
         </button>
         <button
           onClick={printSinglePage}
           className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
         >
-          <Printer size={15} /> Descargar PDF
+          <Printer size={15} /> {tx("Descargar PDF", "Download PDF")}
         </button>
       </div>
       <div ref={docRef}>

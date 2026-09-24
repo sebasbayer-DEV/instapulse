@@ -1,6 +1,7 @@
 // Fila de stat cards del Planificador (mismo patron visual que CategoryStatCards.jsx).
 import { CheckCircle2, CalendarClock, Sparkles, Layers, TrendingUp } from "lucide-react";
 import { todayStr, addDays, isBorrador } from "../../lib/plannerHelpers.js";
+import { tx } from "../../lib/i18n.js";
 
 function StatCard({ label, value, sub, icon: Icon, iconTone }) {
   return (
@@ -38,31 +39,31 @@ export default function PlannerStatCards({ plan, timing }) {
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
       <StatCard
-        label="Publicados"
+        label={tx("Publicados", "Published")}
         value={publicados}
-        sub={`${pct}% del plan`}
+        sub={tx(`${pct}% del plan`, `${pct}% of the plan`)}
         icon={CheckCircle2}
         iconTone="bg-sana/15 text-sana"
       />
       <StatCard
-        label="Próximos a publicar"
+        label={tx("Próximos a publicar", "Coming up")}
         value={proximos}
-        sub="En los próximos 7 días"
+        sub={tx("En los próximos 7 días", "In the next 7 days")}
         icon={CalendarClock}
         iconTone="bg-accent/15 text-accent-light"
       />
       <StatCard
-        label="Pendientes"
+        label={tx("Pendientes", "Pending")}
         value={pendientes}
-        sub="Borradores por completar"
+        sub={tx("Borradores por completar", "Drafts to complete")}
         icon={Sparkles}
         iconTone="bg-alerta/15 text-alerta"
       />
-      <StatCard label="Total en plan" value={plan.length} sub="Piezas en el calendario" icon={Layers} iconTone="bg-sky-500/15 text-sky-600" />
+      <StatCard label={tx("Total en plan", "Total in plan")} value={plan.length} sub={tx("Piezas en el calendario", "Pieces on the calendar")} icon={Layers} iconTone="bg-sky-500/15 text-sky-600" />
       <StatCard
-        label="Mejor día para publicar"
+        label={tx("Mejor día para publicar", "Best day to post")}
         value={mejorDia ? capitalize(mejorDia.day) : "-"}
-        sub={mejorDia ? `ER prom. ${mejorDia.avgER}%` : "Sin datos suficientes"}
+        sub={mejorDia ? tx(`ER prom. ${mejorDia.avgER}%`, `Avg. ER ${mejorDia.avgER}%`) : tx("Sin datos suficientes", "Not enough data")}
         icon={TrendingUp}
         iconTone="bg-fuchsia-500/15 text-fuchsia-600"
       />

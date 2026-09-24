@@ -1,4 +1,5 @@
 import { authHeaders } from "./auth.js";
+import { tx } from "./i18n.js";
 
 export async function fetchDocBlob(url) {
   const headers = authHeaders();
@@ -20,7 +21,7 @@ export async function openDocInTab(url, fileName) {
     document.body.removeChild(link);
     setTimeout(() => URL.revokeObjectURL(objectUrl), 100);
   } catch (e) {
-    throw new Error(`No se pudo abrir el documento: ${e.message}`);
+    throw new Error(tx(`No se pudo abrir el documento: ${e.message}`, `Could not open the document: ${e.message}`));
   }
 }
 
@@ -36,6 +37,6 @@ export async function downloadDoc(url, fileName) {
     document.body.removeChild(link);
     setTimeout(() => URL.revokeObjectURL(objectUrl), 100);
   } catch (e) {
-    throw new Error(`No se pudo descargar el documento: ${e.message}`);
+    throw new Error(tx(`No se pudo descargar el documento: ${e.message}`, `Could not download the document: ${e.message}`));
   }
 }

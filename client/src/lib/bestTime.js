@@ -12,6 +12,8 @@
 //  post en esa celda) se dice, no se esconde.
 // ============================================================
 
+import { tx } from "./i18n.js";
+
 const DAY_ORDER = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"];
 
 /** Nombre de día que usa el análisis (sin tilde), para un "YYYY-MM-DD". */
@@ -24,6 +26,11 @@ export function weekdayOf(fecha) {
   if (Number.isNaN(dt.getTime())) return null;
   return DAY_ORDER[dt.getDay()];
 }
+
+// Día del análisis (sin tilde) → texto para mostrar.
+const DAY_ES = { domingo: "domingos", lunes: "lunes", martes: "martes", miercoles: "miércoles", jueves: "jueves", viernes: "viernes", sabado: "sábados" };
+const DAY_EN = { domingo: "Sundays", lunes: "Mondays", martes: "Tuesdays", miercoles: "Wednesdays", jueves: "Thursdays", viernes: "Fridays", sabado: "Saturdays" };
+const DAY_EN_ONE = { domingo: "Sunday", lunes: "Monday", martes: "Tuesday", miercoles: "Wednesday", jueves: "Thursday", viernes: "Friday", sabado: "Saturday" };
 
 const HORA = (h) => `${String(h).padStart(2, "0")}:00`;
 
@@ -64,8 +71,14 @@ export function bestHourFor(timing, fecha) {
         alcance: "dia",
         porQue:
           mejor.count >= 2
-            ? `Los ${dia} tu mejor franja es ${String(mejor.rangeLabel).toLowerCase()}: ${mejor.avgER}% de ER en ${mejor.count} publicaciones.`
-            : `Los ${dia} sólo tenés 1 publicación en ${String(mejor.rangeLabel).toLowerCase()} (${mejor.avgER}% de ER). Es una pista, no una medición.`,
+            ? tx(
+                `Los ${DAY_ES[dia] || dia} tu mejor franja es ${String(mejor.rangeLabel).toLowerCase()}: ${mejor.avgER}% de ER en ${mejor.count} publicaciones.`,
+                `On ${DAY_EN[dia] || dia} your best time slot is ${String(mejor.rangeLabel).toLowerCase()}: ${mejor.avgER}% ER across ${mejor.count} posts.`
+              )
+            : tx(
+                `Los ${DAY_ES[dia] || dia} sólo tenés 1 publicación en ${String(mejor.rangeLabel).toLowerCase()} (${mejor.avgER}% de ER). Es una pista, no una medición.`,
+                `On ${DAY_EN[dia] || dia} you only have 1 post in ${String(mejor.rangeLabel).toLowerCase()} (${mejor.avgER}% ER). It's a hint, not a measurement.`
+              ),
       };
     }
   }
@@ -82,8 +95,14 @@ export function bestHourFor(timing, fecha) {
     dia,
     alcance: "general",
     porQue: dia
-      ? `No tenés publicaciones un ${dia} con datos suficientes. Tu mejor franja en general es ${String(r.label).toLowerCase()} (${r.hours}): ${r.avgER}% de ER en ${r.count} publicaciones.`
-      : `Tu mejor franja es ${String(r.label).toLowerCase()} (${r.hours}): ${r.avgER}% de ER en ${r.count} publicaciones.`,
+      ? tx(
+          `No tenés publicaciones un ${dia === "miercoles" ? "miércoles" : dia === "sabado" ? "sábado" : dia} con datos suficientes. Tu mejor franja en general es ${String(r.label).toLowerCase()} (${r.hours}): ${r.avgER}% de ER en ${r.count} publicaciones.`,
+          `You don't have enough posts on a ${DAY_EN_ONE[dia] || dia} with data. Your best overall time slot is ${String(r.label).toLowerCase()} (${r.hours}): ${r.avgER}% ER across ${r.count} posts.`
+        )
+      : tx(
+          `Tu mejor franja es ${String(r.label).toLowerCase()} (${r.hours}): ${r.avgER}% de ER en ${r.count} publicaciones.`,
+          `Your best time slot is ${String(r.label).toLowerCase()} (${r.hours}): ${r.avgER}% ER across ${r.count} posts.`
+        ),
   };
 }
 

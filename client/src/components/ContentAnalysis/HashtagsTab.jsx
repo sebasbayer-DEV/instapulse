@@ -1,13 +1,14 @@
 // Sub-pestana "Hashtags": ranking real por uso, con ER y alcance promedio.
+import { tx, locale } from "../../lib/i18n.js";
 export default function HashtagsTab({ hashtags }) {
-  if (!hashtags || hashtags.insuficiente) return <p className="text-slate-600">Sin hashtags para analizar.</p>;
+  if (!hashtags || hashtags.insuficiente) return <p className="text-slate-600">{tx("Sin hashtags para analizar.", "No hashtags to analyze.")}</p>;
   const { top, mejores, peores, recomendacion } = hashtags;
   const maxER = Math.max(...top.map((t) => t.avgER), 0.01);
 
   return (
     <div className="space-y-4">
       <div className="rounded-2xl border border-slate-200 bg-white shadow-sm p-4 print-card">
-        <h3 className="mb-3 text-sm font-bold text-slate-900">Tus hashtags más usados</h3>
+        <h3 className="mb-3 text-sm font-bold text-slate-900">{tx("Tus hashtags más usados", "Your most-used hashtags")}</h3>
         <div className="space-y-2">
           {top.map((t) => (
             <div key={t.tag} className="flex items-center gap-2 text-xs">
@@ -17,7 +18,7 @@ export default function HashtagsTab({ hashtags }) {
                 <div className="h-full rounded-full bg-fuchsia-500" style={{ width: `${(t.avgER / maxER) * 100}%` }} />
               </div>
               <span className="w-28 shrink-0 text-right text-slate-600">
-                {t.avgER}% · {t.avgReach.toLocaleString("es")}
+                {t.avgER}% · {t.avgReach.toLocaleString(locale())}
               </span>
             </div>
           ))}

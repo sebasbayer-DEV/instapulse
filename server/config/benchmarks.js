@@ -14,6 +14,7 @@ export const BENCHMARK_BANDS = [
   {
     id: "nano",
     label: "menos de 10k",
+    labelEn: "under 10k",
     maxFollowers: 10000,
     engagementRate: [3, 5],
     reachRate: [20, 35],
@@ -23,6 +24,7 @@ export const BENCHMARK_BANDS = [
   {
     id: "micro",
     label: "10k - 50k",
+    labelEn: "10k - 50k",
     maxFollowers: 50000,
     engagementRate: [1, 3],
     reachRate: [10, 20],
@@ -32,6 +34,7 @@ export const BENCHMARK_BANDS = [
   {
     id: "mid",
     label: "50k - 500k",
+    labelEn: "50k - 500k",
     maxFollowers: 500000,
     engagementRate: [0.5, 1.5],
     reachRate: [6, 12],
@@ -41,6 +44,7 @@ export const BENCHMARK_BANDS = [
   {
     id: "macro",
     label: "mas de 500k",
+    labelEn: "over 500k",
     maxFollowers: Infinity,
     engagementRate: [0.3, 1],
     reachRate: [4, 10],

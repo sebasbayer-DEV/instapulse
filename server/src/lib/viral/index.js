@@ -167,7 +167,7 @@ export function quote(params, igUserId) {
  * Corre la busqueda completa.
  * @returns resultado listo para la UI (o el cacheado, con `cached: true`)
  */
-export async function search(igUserId, params, { openaiKey, refresh = false, soloCache = false } = {}) {
+export async function search(igUserId, params, { openaiKey, refresh = false, soloCache = false, lang = "es" } = {}) {
   const p = normalizeParams(params);
   if (!p.terms.length) {
     const err = new Error("Escribí al menos una palabra clave, hashtag o tema para buscar.");
@@ -269,13 +269,13 @@ export async function search(igUserId, params, { openaiKey, refresh = false, sol
     //    120 videos: mas alla de eso el costo del modelo deja de compensar
     //    y ningun humano baja tanto en la lista.
     const toScore = [...deduped.items].sort((a, b) => b.viralScore - a.viralScore).slice(0, 120);
-    const fit = await scoreFit(toScore, { apiKey: openaiKey });
+    const fit = await scoreFit(toScore, { apiKey: openaiKey, lang });
 
     // 6) Ranking final: compatibilidad x viralidad.
     const ranked = rank(toScore);
 
     // 7) Clusteres de tendencias.
-    const trends = await buildTrends(ranked, { apiKey: openaiKey });
+    const trends = await buildTrends(ranked, { apiKey: openaiKey, lang });
 
     // Gasto REAL: se relee el consumo del proveedor y se registra la
     // diferencia. Si por lo que sea no se pudo leer, cae a la estimacion
@@ -297,6 +297,7 @@ export async function search(igUserId, params, { openaiKey, refresh = false, sol
     const payload = {
       ok: true,
       params: p,
+      lang, // idioma de los textos de IA (la cache no se invalida por idioma)
       queries,
       items: ranked,
       trends,

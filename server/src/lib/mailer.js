@@ -159,8 +159,18 @@ export async function sendMail(igUserId, { to, cc, replyTo, subject, text, attac
 }
 
 /** Mail de prueba a uno mismo: confirma la credencial sin gastarla en un cliente real. */
-export async function sendTestMail(igUserId) {
+export async function sendTestMail(igUserId, { lang = "es" } = {}) {
   const cfg = requireConfig(igUserId);
+  if (lang === "en") {
+    return sendMail(igUserId, {
+      to: cfg.from,
+      subject: "Creator Pulse — test email ✅",
+      text:
+        "Your email is set up correctly in Creator Pulse.\n\n" +
+        "From now on you can send your invoices with the PDF and your attached documents, straight from the app.\n\n" +
+        "If you received this message, there's nothing else to do.",
+    });
+  }
   return sendMail(igUserId, {
     to: cfg.from,
     subject: "Creator Pulse — prueba de envío ✅",

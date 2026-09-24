@@ -5,18 +5,19 @@ import { hookIcon, hookColor } from "../../lib/hookVisuals.js";
 import { fmtNumber, formatLabel } from "../../lib/categoryStats.js";
 import { hookExamples } from "../../lib/hookExamples.js";
 import HookTrendSpark from "./HookTrendSpark.jsx";
+import { tx, locale } from "../../lib/i18n.js";
 
 const SORTS = {
-  avgER: { label: "Engagement Rate", key: (h) => h.avgER },
-  avgReach: { label: "Alcance promedio", key: (h) => h.stats.avgReach },
-  avgInteractions: { label: "Interacciones promedio", key: (h) => h.stats.avgInteractions },
-  count: { label: "Uso", key: (h) => h.count },
+  avgER: { label: () => "Engagement Rate", key: (h) => h.avgER },
+  avgReach: { label: () => tx("Alcance promedio", "Avg. reach"), key: (h) => h.stats.avgReach },
+  avgInteractions: { label: () => tx("Interacciones promedio", "Avg. interactions"), key: (h) => h.stats.avgInteractions },
+  count: { label: () => tx("Uso", "Uses"), key: (h) => h.count },
 };
 
 const RANK_TONE = ["bg-accent text-white", "bg-sky-500 text-white", "bg-emerald-500 text-white", "bg-slate-200 text-slate-700", "bg-slate-200 text-slate-700"];
 
 function exportCsv(rows) {
-  const header = ["Hook", "Uso", "Engagement Rate", "Alcance promedio", "Interacciones promedio", "Tendencia"];
+  const header = ["Hook", tx("Uso", "Uses"), "Engagement Rate", tx("Alcance promedio", "Avg. reach"), tx("Interacciones promedio", "Avg. interactions"), tx("Tendencia", "Trend")];
   const lines = rows.map((h) =>
     [h.nombre, h.count, `${h.avgER}%`, Math.round(h.stats.avgReach), Math.round(h.stats.avgInteractions), h.stats.trendPct != null ? `${h.stats.trendPct}%` : ""]
       .map((v) => `"${String(v).replace(/"/g, '""')}"`)
@@ -34,7 +35,7 @@ function exportCsv(rows) {
 
 function tipoLabel(post) {
   if (post.mediaProductType === "REELS") return "Reel";
-  if (post.mediaProductType === "STORY") return "Historia";
+  if (post.mediaProductType === "STORY") return tx("Historia", "Story");
   return "Post";
 }
 
@@ -48,7 +49,7 @@ function ExamplesRow({ hook, colSpan }) {
         {examples.length ? (
           <div className="space-y-2">
             {examples.map(({ text, post }) => {
-              const date = post.timestamp ? new Date(post.timestamp).toLocaleDateString("es", { day: "2-digit", month: "short", year: "2-digit" }) : "";
+              const date = post.timestamp ? new Date(post.timestamp).toLocaleDateString(locale(), { day: "2-digit", month: "short", year: "2-digit" }) : "";
               const href = post.permalink && post.permalink !== "https://instagram.com" ? post.permalink : null;
               return (
                 <div key={post.id} className="rounded-lg border border-slate-200 bg-white shadow-sm px-3 py-2">
@@ -59,7 +60,7 @@ function ExamplesRow({ hook, colSpan }) {
                     </span>
                     {href && (
                       <a href={href} target="_blank" rel="noreferrer" className="text-sky-600 underline">
-                        Ver ↗
+                        {tx("Ver ↗", "View ↗")}
                       </a>
                     )}
                   </div>
@@ -68,7 +69,7 @@ function ExamplesRow({ hook, colSpan }) {
             })}
           </div>
         ) : (
-          <p className="text-xs text-slate-500">No se encontraron ejemplos de texto para este hook.</p>
+          <p className="text-xs text-slate-500">{tx("No se encontraron ejemplos de texto para este hook.", "No text examples found for this hook.")}</p>
         )}
       </td>
     </tr>
@@ -101,7 +102,7 @@ export default function HooksTable({ hooks, baselineER, formats, highlightId }) 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white shadow-sm print-card">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 p-4">
-        <h2 className="text-base font-bold text-slate-900">Rendimiento de hooks</h2>
+        <h2 className="text-base font-bold text-slate-900">{tx("Rendimiento de hooks", "Hook performance")}</h2>
         <div className="no-print flex items-center gap-2">
           <select
             value={sortKey}
@@ -110,7 +111,7 @@ export default function HooksTable({ hooks, baselineER, formats, highlightId }) 
           >
             {Object.entries(SORTS).map(([key, s]) => (
               <option key={key} value={key}>
-                {s.label}
+                {s.label()}
               </option>
             ))}
           </select>
@@ -119,7 +120,7 @@ export default function HooksTable({ hooks, baselineER, formats, highlightId }) 
             onChange={(e) => setFormatFilter(e.target.value)}
             className="rounded-lg border border-slate-300 bg-white shadow-sm px-3 py-1.5 text-xs font-semibold text-slate-700"
           >
-            <option value="all">Todos los formatos</option>
+            <option value="all">{tx("Todos los formatos", "All formats")}</option>
             {formats.map((f) => (
               <option key={f} value={f}>
                 {formatLabel(f)}
@@ -130,7 +131,7 @@ export default function HooksTable({ hooks, baselineER, formats, highlightId }) 
             onClick={() => exportCsv(visibleRows)}
             className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white shadow-sm px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
           >
-            <Download size={13} /> Exportar
+            <Download size={13} /> {tx("Exportar", "Export")}
           </button>
         </div>
       </div>
@@ -141,11 +142,11 @@ export default function HooksTable({ hooks, baselineER, formats, highlightId }) 
             <tr className="text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">
               <th className="w-6 px-2 py-2" />
               <th className="px-2 py-2">Hook</th>
-              <th className="px-3 py-2 text-right">Uso</th>
+              <th className="px-3 py-2 text-right">{tx("Uso", "Uses")}</th>
               <th className="px-3 py-2 text-right">Engagement Rate</th>
-              <th className="px-3 py-2 text-right">Alcance prom.</th>
-              <th className="px-3 py-2 text-right">Interacc. prom.</th>
-              <th className="px-3 py-2">Tendencia</th>
+              <th className="px-3 py-2 text-right">{tx("Alcance prom.", "Avg. reach")}</th>
+              <th className="px-3 py-2 text-right">{tx("Interacc. prom.", "Avg. interact.")}</th>
+              <th className="px-3 py-2">{tx("Tendencia", "Trend")}</th>
             </tr>
           </thead>
           <tbody>
@@ -204,7 +205,7 @@ export default function HooksTable({ hooks, baselineER, formats, highlightId }) 
       </div>
 
       <div className="border-t border-slate-200 px-4 py-3 text-xs text-slate-500">
-        Mostrando {visibleRows.length} de {hooks.length} hooks
+        {tx(`Mostrando ${visibleRows.length} de ${hooks.length} hooks`, `Showing ${visibleRows.length} of ${hooks.length} hooks`)}
       </div>
     </div>
   );

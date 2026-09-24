@@ -20,14 +20,15 @@ const MIN_WORDS = 6; // menos que esto es musica/ruido, no un guion
 
 const words = (t) => (t || "").trim().split(/\s+/).filter(Boolean).length;
 
-async function describeVisual({ caption, imageUrl, apiKey }) {
+async function describeVisual({ caption, imageUrl, apiKey, lang = "es" }) {
   if (!apiKey || (!caption && !imageUrl)) return null;
   const client = new OpenAI({ apiKey });
   const content = [
     {
       type: "text",
       text:
-        "Este Reel de Instagram no tiene voz transcribible. Con el copy y la portada, describe en 2-3 frases en español " +
+        "Este Reel de Instagram no tiene voz transcribible. Con el copy y la portada, describe en 2-3 frases " +
+        (lang === "en" ? "EN INGLÉS (write the description in English) " : "en español ") +
         "de qué trata el video: tema, formato (tutorial, humor, opinión, detrás de cámaras, producto, etc.) y el gancho " +
         "visual o de texto que se ve. No inventes datos que no se vean.\n\n" +
         `Copy: "${(caption || "(sin copy)").replace(/\s+/g, " ").slice(0, 800)}"`,
@@ -123,11 +124,11 @@ function saveTranscript(igUserId, mediaId, data) {
  * Transcribe un Reel. Si ya esta en cache, la devuelve sin llamar a Deepgram.
  * @returns { mediaId, transcript, confidence, duration, cached, error? }
  */
-export async function transcribeMedia({ igUserId, mediaId, mediaUrl, apiKey, force = false, caption = "", thumbnailUrl = null, openaiKey = null }) {
+export async function transcribeMedia({ igUserId, mediaId, mediaUrl, apiKey, force = false, caption = "", thumbnailUrl = null, openaiKey = null, lang = "es" }) {
   const withVisual = async (data) => {
     if (words(data.transcript) >= MIN_WORDS || data.visualSummary || !openaiKey) return data;
-    const visualSummary = await describeVisual({ caption, imageUrl: thumbnailUrl, apiKey: openaiKey });
-    return visualSummary ? { ...data, visualSummary, visualAt: new Date().toISOString() } : data;
+    const visualSummary = await describeVisual({ caption, imageUrl: thumbnailUrl, apiKey: openaiKey, lang });
+    return visualSummary ? { ...data, visualSummary, visualLang: lang, visualAt: new Date().toISOString() } : data;
   };
 
   if (!force) {
@@ -187,7 +188,7 @@ export async function transcribeMedia({ igUserId, mediaId, mediaUrl, apiKey, for
  * Transcribe una lista de Reels con concurrencia limitada (para no saturar).
  * Solo procesa REELS/VIDEO con media_url; el resto se ignora.
  */
-export async function transcribeMediaBatch(igUserId, mediaList, apiKey, { concurrency = 3, force = false, openaiKey = null } = {}) {
+export async function transcribeMediaBatch(igUserId, mediaList, apiKey, { concurrency = 3, force = false, openaiKey = null, lang = "es" } = {}) {
   const targets = mediaList.filter(
     (m) => m.mediaUrl && (m.mediaProductType === "REELS" || m.mediaType === "VIDEO")
   );
@@ -207,6 +208,7 @@ export async function transcribeMediaBatch(igUserId, mediaList, apiKey, { concur
         caption: m.caption,
         thumbnailUrl: m.thumbnailUrl,
         openaiKey,
+        lang,
       });
     }
   }

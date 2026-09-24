@@ -3,6 +3,7 @@
 // no hay un "periodo anterior" real que comparar) via trendOf/mean/byDate.
 import { Image, Eye, Heart, Gauge, Bookmark, Send } from "lucide-react";
 import { trendOf, mean, byDate, fmtCompactNumber } from "../../lib/categoryStats.js";
+import { tx } from "../../lib/i18n.js";
 
 function StatCard({ label, value, sub, subTone = "text-slate-500", icon: Icon, iconTone }) {
   return (
@@ -28,7 +29,7 @@ function sumAndTrend(posts, getVal) {
   return { total, trendPct };
 }
 
-function TrendSub({ trendPct, suffix = "reciente" }) {
+function TrendSub({ trendPct, suffix = tx("reciente", "recent") }) {
   if (trendPct == null) return null;
   const positive = trendPct >= 0;
   return (
@@ -64,42 +65,42 @@ export default function PostsStatCards({ posts }) {
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
       <StatCard
-        label="Publicaciones"
+        label={tx("Publicaciones", "Posts")}
         value={posts.length}
-        sub={`${reels} Reels · ${feedPosts} Posts · ${historias} Historias`}
+        sub={tx(`${reels} Reels · ${feedPosts} Posts · ${historias} Historias`, `${reels} Reels · ${feedPosts} Posts · ${historias} Stories`)}
         icon={Image}
         iconTone="bg-accent/15 text-accent-light"
       />
       <StatCard
-        label="Alcance total"
+        label={tx("Alcance total", "Total reach")}
         value={fmtCompactNumber(reach.total)}
         sub={<TrendSub trendPct={reach.trendPct} />}
         icon={Eye}
         iconTone="bg-sky-500/15 text-sky-600"
       />
       <StatCard
-        label="Interacciones"
+        label={tx("Interacciones", "Interactions")}
         value={fmtCompactNumber(interactions.total)}
         sub={<TrendSub trendPct={interactions.trendPct} />}
         icon={Heart}
         iconTone="bg-rose-500/15 text-rose-600"
       />
       <StatCard
-        label="Tasa de engagement"
+        label={tx("Tasa de engagement", "Engagement rate")}
         value={withER.length ? `${avgER.toFixed(1)}%` : "-"}
-        sub={erTrendPp != null ? <span className={erTrendPp >= 0 ? "text-sana" : "text-quemada"}>{erTrendPp >= 0 ? "▲ +" : "▼ "}{erTrendPp}pp reciente</span> : null}
+        sub={erTrendPp != null ? <span className={erTrendPp >= 0 ? "text-sana" : "text-quemada"}>{erTrendPp >= 0 ? "▲ +" : "▼ "}{erTrendPp}pp {tx("reciente", "recent")}</span> : null}
         icon={Gauge}
         iconTone="bg-sana/15 text-sana"
       />
       <StatCard
-        label="Guardados"
+        label={tx("Guardados", "Saves")}
         value={fmtCompactNumber(saved.total)}
         sub={<TrendSub trendPct={saved.trendPct} />}
         icon={Bookmark}
         iconTone="bg-fuchsia-500/15 text-fuchsia-600"
       />
       <StatCard
-        label="Veces compartido"
+        label={tx("Veces compartido", "Shares")}
         value={fmtCompactNumber(shares.total)}
         sub={<TrendSub trendPct={shares.trendPct} />}
         icon={Send}

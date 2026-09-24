@@ -1,15 +1,17 @@
 import { useState } from "react";
 import { formatStyle, fmtFecha } from "../../lib/plannerHelpers.js";
 import { ChevronRight, Plus } from "lucide-react";
+import { tx } from "../../lib/i18n.js";
 
 const FORMAT_ICON = { Reel: "🎬", Carrusel: "🖼️", Foto: "📷" };
 const ESTADOS = ["planeado", "grabado", "editado", "publicado", "descartado"];
+// Getters: se traducen al leerlos en cada render.
 const ESTADO_LABELS = {
-  planeado: "📋 Planeado",
-  grabado: "🎥 Grabado",
-  editado: "✏️ Editado",
-  publicado: "✅ Publicado",
-  descartado: "🚫 Descartado",
+  get planeado() { return tx("📋 Planeado", "📋 Planned"); },
+  get grabado() { return tx("🎥 Grabado", "🎥 Shot"); },
+  get editado() { return tx("✏️ Editado", "✏️ Edited"); },
+  get publicado() { return tx("✅ Publicado", "✅ Published"); },
+  get descartado() { return tx("🚫 Descartado", "🚫 Discarded"); },
 };
 const ESTADO_COLORS = {
   planeado: "bg-slate-50 border-slate-200",
@@ -67,15 +69,18 @@ export default function PlannerKanban({ plan, onSelect, onChangeEstado, onAdd })
                     {ESTADO_LABELS[estado]}
                   </h3>
                   <p className="text-xs text-slate-500 mt-1">
-                    {items.length} pieza{items.length === 1 ? "" : "s"}
+                    {tx(
+                      `${items.length} pieza${items.length === 1 ? "" : "s"}`,
+                      `${items.length} piece${items.length === 1 ? "" : "s"}`
+                    )}
                   </p>
                 </div>
                 <button
                   onClick={() => onAdd?.({ estado })}
-                  title="Crear nueva pieza en este estado"
+                  title={tx("Crear nueva pieza en este estado", "Create a new piece in this status")}
                   className="flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 hover:border-accent"
                 >
-                  <Plus size={14} /> Añadir
+                  <Plus size={14} /> {tx("Añadir", "Add")}
                 </button>
               </div>
 
@@ -83,7 +88,7 @@ export default function PlannerKanban({ plan, onSelect, onChangeEstado, onAdd })
               <div className="flex-1 overflow-y-auto p-3 space-y-2">
                 {items.length === 0 ? (
                   <p className="text-xs text-slate-400 text-center py-8">
-                    Sin contenido
+                    {tx("Sin contenido", "No content")}
                   </p>
                 ) : (
                   items.map((item) => (
@@ -103,7 +108,7 @@ export default function PlannerKanban({ plan, onSelect, onChangeEstado, onAdd })
                         </span>
                         <div className="min-w-0 flex-1">
                           <p className="text-xs font-semibold text-slate-900 truncate">
-                            {item.titulo || "Sin título"}
+                            {item.titulo || tx("Sin título", "Untitled")}
                           </p>
                           {item.fecha && (
                             <p className="text-[10px] text-slate-500 mt-1">
@@ -128,7 +133,7 @@ export default function PlannerKanban({ plan, onSelect, onChangeEstado, onAdd })
                         )}
                         {item.publishedMediaId && (
                           <span className="rounded-full bg-sana/15 px-2 py-0.5 text-sana">
-                            📊 Vinculado
+                            📊 {tx("Vinculado", "Linked")}
                           </span>
                         )}
                       </div>

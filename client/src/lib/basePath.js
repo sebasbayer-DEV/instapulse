@@ -1,8 +1,8 @@
 // ============================================================
 //  Prefijo bajo el que vive la app.
 //
-//  En producción es "/instapulse" (la app se sirve en
-//  sebasbayer.com/instapulse); en desarrollo y en el dominio de Railway,
+//  En producción es "/creatorpulse" (la app se sirve en
+//  sebasbayer.com/creatorpulse); en desarrollo y en el dominio de Railway,
 //  la cadena vacía. Sale de `base` en vite.config.js, así que hay UN solo
 //  lugar donde se define.
 //
@@ -15,14 +15,21 @@
 //      con el prefijo adelante.
 // ============================================================
 
-const BASE = (import.meta.env.BASE_URL || "/").replace(/\/$/, ""); // "" o "/instapulse"
+const BASE = (import.meta.env.BASE_URL || "/").replace(/\/$/, ""); // "" o "/creatorpulse"
 
 /** URL absoluta de una ruta de la app, lista para compartir. */
 export const appUrl = (path) => `${window.location.origin}${BASE}${path}`;
 
+// Prefijos que pueden llegar en el pathname: el actual y el viejo (/instapulse
+// redirige a /creatorpulse, pero un enlace viejo servido directo por Railway
+// todavia puede traerlo).
+const KNOWN_PREFIXES = [...new Set([BASE, "/creatorpulse", "/instapulse"].filter(Boolean))];
+
 /** El pathname SIN el prefijo, para poder matchear rutas de forma estable. */
 export function routePath() {
   const p = window.location.pathname;
-  if (BASE && (p === BASE || p.startsWith(`${BASE}/`))) return p.slice(BASE.length) || "/";
+  for (const pre of KNOWN_PREFIXES) {
+    if (p === pre || p.startsWith(`${pre}/`)) return p.slice(pre.length) || "/";
+  }
   return p;
 }

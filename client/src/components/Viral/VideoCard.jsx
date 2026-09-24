@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Play, Zap, TrendingUp, Users, Copy, ExternalLink, Layers } from "lucide-react";
 import { thumbUrl, fmtViews, LANG_FLAG, LANG_NAME } from "../../lib/viralApi.js";
+import { tx } from "../../lib/i18n.js";
 
 // El color del score de compatibilidad es la lectura mas rapida de la
 // tarjeta: verde = grabalo, gris = ni lo mires.
@@ -57,17 +58,23 @@ export default function VideoCard({ item, onOpen, onAdapt, adapting }) {
             {/* Estado: ya lo adaptaste, o ya te lo mostré antes */}
             {item.yaAdaptado ? (
               <span
-                title="Ya generaste un guion con este video — está en tu biblioteca de Ideas."
+                title={tx(
+                  "Ya generaste un guion con este video — está en tu biblioteca de Ideas.",
+                  "You already generated a script from this video — it's in your Ideas library."
+                )}
                 className="rounded-full bg-sana px-2 py-0.5 text-[10px] font-extrabold uppercase text-white backdrop-blur"
               >
-                ✓ Adaptado
+                ✓ {tx("Adaptado", "Adapted")}
               </span>
             ) : item.yaVisto ? (
               <span
-                title={`Ya apareció en una búsqueda anterior${item.vecesVisto > 1 ? ` (${item.vecesVisto} veces)` : ""}`}
+                title={tx(
+                  `Ya apareció en una búsqueda anterior${item.vecesVisto > 1 ? ` (${item.vecesVisto} veces)` : ""}`,
+                  `Already showed up in a previous search${item.vecesVisto > 1 ? ` (${item.vecesVisto} times)` : ""}`
+                )}
                 className="rounded-full bg-slate-900/70 px-2 py-0.5 text-[10px] font-bold uppercase text-white backdrop-blur"
               >
-                visto
+                {tx("visto", "seen")}
               </span>
             ) : null}
           </div>
@@ -76,8 +83,14 @@ export default function VideoCard({ item, onOpen, onAdapt, adapting }) {
           <span
             title={
               item.videoLang
-                ? `Video en ${LANG_NAME[item.videoLang] || item.videoLang.toUpperCase()} · encontrado buscando en ${LANG_NAME[item.queryLang] || item.queryLang}`
-                : `Encontrado buscando en ${LANG_NAME[item.queryLang] || item.queryLang}`
+                ? tx(
+                    `Video en ${LANG_NAME[item.videoLang] || item.videoLang.toUpperCase()} · encontrado buscando en ${LANG_NAME[item.queryLang] || item.queryLang}`,
+                    `Video in ${LANG_NAME[item.videoLang] || item.videoLang.toUpperCase()} · found searching in ${LANG_NAME[item.queryLang] || item.queryLang}`
+                  )
+                : tx(
+                    `Encontrado buscando en ${LANG_NAME[item.queryLang] || item.queryLang}`,
+                    `Found searching in ${LANG_NAME[item.queryLang] || item.queryLang}`
+                  )
             }
             className="rounded-full bg-white/85 px-2 py-0.5 text-[11px] backdrop-blur"
           >
@@ -95,19 +108,22 @@ export default function VideoCard({ item, onOpen, onAdapt, adapting }) {
                     vale, pero se avisa para que no se confunda con un viral. */}
                 {item.bajoUmbral && (
                   <span
-                    title="Menos de 1M de reproducciones: no llega a la vara de viral, pero su amplificación lo hace interesante."
+                    title={tx(
+                      "Menos de 1M de reproducciones: no llega a la vara de viral, pero su amplificación lo hace interesante.",
+                      "Under 1M plays: doesn't reach the viral bar, but its amplification makes it interesting."
+                    )}
                     className="rounded-full bg-alerta px-1.5 py-0.5 text-[9px] font-extrabold uppercase text-slate-900"
                   >
                     &lt;1M
                   </span>
                 )}
               </div>
-              <div className="text-[10px] uppercase tracking-wide opacity-80">reproducciones</div>
+              <div className="text-[10px] uppercase tracking-wide opacity-80">{tx("reproducciones", "plays")}</div>
             </div>
             {item.ratio != null && (
               <div className="text-right">
                 <div className="text-sm font-bold leading-none">{item.ratio}x</div>
-                <div className="text-[10px] opacity-80">su audiencia</div>
+                <div className="text-[10px] opacity-80">{tx("su audiencia", "their audience")}</div>
               </div>
             )}
           </div>
@@ -123,28 +139,28 @@ export default function VideoCard({ item, onOpen, onAdapt, adapting }) {
           <div className="min-w-0 flex-1">
             <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Sebas Fit</div>
             <div className="truncate text-xs text-slate-600" title={item.fitWhy || ""}>
-              {item.fitWhy || "Sin evaluar"}
+              {item.fitWhy || tx("Sin evaluar", "Not evaluated")}
             </div>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
-          <span className="flex items-center gap-1" title="Score de viralidad relativa">
+          <span className="flex items-center gap-1" title={tx("Score de viralidad relativa", "Relative virality score")}>
             <Zap size={12} className="text-accent-light" /> {item.viralScore}
           </span>
           {item.velocity != null && (
-            <span className="flex items-center gap-1" title="Reproducciones por día desde que se publicó">
-              <TrendingUp size={12} /> {fmtViews(item.velocity)}/día
+            <span className="flex items-center gap-1" title={tx("Reproducciones por día desde que se publicó", "Plays per day since it was posted")}>
+              <TrendingUp size={12} /> {fmtViews(item.velocity)}/{tx("día", "day")}
             </span>
           )}
           {item.authorFollowers != null && (
-            <span className="flex items-center gap-1" title="Seguidores del autor">
+            <span className="flex items-center gap-1" title={tx("Seguidores del autor", "Author's followers")}>
               <Users size={12} /> {fmtViews(item.authorFollowers)}
             </span>
           )}
           {item.variantes > 1 && (
-            <span className="flex items-center gap-1 text-amber-600" title="Otras cuentas replicaron el mismo audio/formato">
-              <Copy size={12} /> {item.variantes} versiones
+            <span className="flex items-center gap-1 text-amber-600" title={tx("Otras cuentas replicaron el mismo audio/formato", "Other accounts replicated the same audio/format")}>
+              <Copy size={12} /> {tx(`${item.variantes} versiones`, `${item.variantes} versions`)}
             </span>
           )}
         </div>
@@ -158,7 +174,7 @@ export default function VideoCard({ item, onOpen, onAdapt, adapting }) {
           {/* De qué término salió: sólo importa cuando se buscó más de uno */}
           {item.sourceTerm && (
             <span
-              title={`Encontrado buscando “${item.sourceTerm}”`}
+              title={tx(`Encontrado buscando “${item.sourceTerm}”`, `Found searching “${item.sourceTerm}”`)}
               className="rounded-full bg-accent/10 px-2 py-0.5 text-[11px] font-semibold text-accent"
             >
               {item.sourceTerm}
@@ -167,7 +183,7 @@ export default function VideoCard({ item, onOpen, onAdapt, adapting }) {
         </div>
 
         <p className="line-clamp-2 text-xs leading-snug text-slate-500">
-          {item.caption?.replace(/\s+/g, " ").trim() || "Sin caption."}
+          {item.caption?.replace(/\s+/g, " ").trim() || tx("Sin caption.", "No caption.")}
         </p>
 
         <div className="mt-auto flex items-center gap-2 pt-1">
@@ -177,13 +193,13 @@ export default function VideoCard({ item, onOpen, onAdapt, adapting }) {
             className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-xs font-bold text-white transition hover:bg-accent-dark disabled:opacity-60"
           >
             <Layers size={13} />
-            {adapting ? "Adaptando…" : "Adaptar"}
+            {adapting ? tx("Adaptando…", "Adapting…") : tx("Adaptar", "Adapt")}
           </button>
           <a
             href={item.url}
             target="_blank"
             rel="noreferrer"
-            title="Ver el original"
+            title={tx("Ver el original", "View the original")}
             className="rounded-lg border border-slate-200 p-2 text-slate-500 transition hover:bg-slate-50 hover:text-slate-700"
           >
             <ExternalLink size={14} />

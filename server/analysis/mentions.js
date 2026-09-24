@@ -4,6 +4,8 @@
 //  publicaciones rinden mejor (señal de colaboración). 100% local.
 // ============================================================
 
+import { tx } from "../src/lib/lang.js";
+
 const num = (x) => (typeof x === "number" && !isNaN(x) ? x : 0);
 const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
 
@@ -19,9 +21,9 @@ function computeER(insights = {}, likeCount, commentsCount) {
 
 const extractMentions = (c = "") => [...new Set((c.match(/@[\w.]+/g) || []).map((m) => m.slice(1).toLowerCase()))];
 
-export function analyzeMentions(posts) {
+export function analyzeMentions(posts, lang = "es") {
   const usable = posts.filter((p) => p.insights && typeof p.insights.reach === "number" && !p.insightsError);
-  if (usable.length < 4) return { ok: false, reason: "Pocas publicaciones para medir el efecto de las menciones." };
+  if (usable.length < 4) return { ok: false, reason: tx(lang, "Pocas publicaciones para medir el efecto de las menciones.", "Too few posts to measure the effect of mentions.") };
 
   const withM = [];
   const withoutM = [];
@@ -54,13 +56,29 @@ export function analyzeMentions(posts) {
 
   let recomendacion;
   if (!withM.length) {
-    recomendacion = "Aún no mencionas a otras cuentas. Colaborar y etiquetar a otros suele abrir tu contenido a nuevas audiencias.";
+    recomendacion = tx(
+      lang,
+      "Aún no mencionas a otras cuentas. Colaborar y etiquetar a otros suele abrir tu contenido a nuevas audiencias.",
+      "You don't mention other accounts yet. Collaborating and tagging others usually opens your content to new audiences."
+    );
   } else if (lift > 10) {
-    recomendacion = `Tus posts con menciones/colaboraciones rinden ${lift}% mejor. Busca más colaboraciones con cuentas afines.`;
+    recomendacion = tx(
+      lang,
+      `Tus posts con menciones/colaboraciones rinden ${lift}% mejor. Busca más colaboraciones con cuentas afines.`,
+      `Your posts with mentions/collaborations perform ${lift}% better. Look for more collaborations with similar accounts.`
+    );
   } else if (lift < -10) {
-    recomendacion = `Tus posts con menciones rinden ${Math.abs(lift)}% peor. Cuida que las colaboraciones sean realmente relevantes para tu audiencia.`;
+    recomendacion = tx(
+      lang,
+      `Tus posts con menciones rinden ${Math.abs(lift)}% peor. Cuida que las colaboraciones sean realmente relevantes para tu audiencia.`,
+      `Your posts with mentions perform ${Math.abs(lift)}% worse. Make sure collaborations are truly relevant to your audience.`
+    );
   } else {
-    recomendacion = "Las menciones no cambian mucho tu rendimiento; prueba colaboraciones con cuentas de tu nicho para amplificar alcance.";
+    recomendacion = tx(
+      lang,
+      "Las menciones no cambian mucho tu rendimiento; prueba colaboraciones con cuentas de tu nicho para amplificar alcance.",
+      "Mentions don't change your performance much; try collaborations with accounts in your niche to amplify reach."
+    );
   }
 
   return {

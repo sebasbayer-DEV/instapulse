@@ -10,10 +10,11 @@
 // (propio + campañas pagas) en un mismo total.
 import DocShell from "./DocShell.jsx";
 import { fmtNum } from "../../lib/money.js";
+import { tx, locale } from "../../lib/i18n.js";
 import { InstagramMark, TikTokMark, FacebookMark, MetaAdsMark } from "./wizard/icons.jsx";
 import { Heart, MessageCircle, ThumbsUp, Share2, Bookmark, Trophy, Sparkles, TrendingUp, Users, Target, Leaf, Megaphone } from "lucide-react";
 
-const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString("es-CO", { day: "2-digit", month: "short", year: "numeric" }) : "-");
+const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString(locale() === "es" ? "es-CO" : locale(), { day: "2-digit", month: "short", year: "numeric" }) : "-");
 const INSIGHT_ICONS = [Sparkles, TrendingUp, Users, Trophy];
 
 // Portada del video con mejor performance del creador si hay una disponible
@@ -83,14 +84,14 @@ export default function OnePagerView({ report }) {
   const totalViews = ownViews + externalViews + campaignsViews;
   const heroUsesViews = totalViews > 0;
   const heroValue = heroUsesViews ? totalViews : totalReach;
-  const heroLabel = heroUsesViews ? "Views" : "Alcance";
+  const heroLabel = heroUsesViews ? "Views" : tx("Alcance", "Reach");
   // El sufijo refleja EXACTAMENTE qué fuentes entraron en heroValue. En modo
   // Views, propio y externo se agrupan bajo "orgánico" (ninguno de los dos es
   // pauta paga) para que coincida con el desglose de las cajitas de abajo. En
   // modo Alcance, externo no entra (no es medible como alcance real).
   const heroSourcesUsed = heroUsesViews
-    ? [(own.length || external.length) && "orgánico", campaigns.length && "pauta"].filter(Boolean)
-    : [own.length && "propio", campaigns.length && "pauta"].filter(Boolean);
+    ? [(own.length || external.length) && tx("orgánico", "organic"), campaigns.length && tx("pauta", "paid")].filter(Boolean)
+    : [own.length && tx("propio", "own"), campaigns.length && tx("pauta", "paid")].filter(Boolean);
   const heroSuffix = heroSourcesUsed.length > 1 ? ` (${heroSourcesUsed.join(" + ")})` : "";
 
   // ---- Desglose orgánico/pauta de las 2 cajitas bajo el hero: debe usar la
@@ -100,7 +101,7 @@ export default function OnePagerView({ report }) {
   // propio + externo (nada de eso es pauta paga) para que las dos cajitas
   // sumen exactamente el total del hero — en modo Alcance no se suma externo
   // (no es medible como alcance real), por eso ahí sigue siendo solo propio.
-  const breakdownLabel = heroUsesViews ? "Views" : "Alcance";
+  const breakdownLabel = heroUsesViews ? "Views" : tx("Alcance", "Reach");
   const ownBreakdown = heroUsesViews ? ownViews + externalViews : ownReach;
   const campaignsBreakdown = heroUsesViews ? campaignsViews : campaignsReach;
   const breakdownTotal = ownBreakdown + campaignsBreakdown;
@@ -119,10 +120,10 @@ export default function OnePagerView({ report }) {
     const sortedOwn = [...own].sort((a, b) => (b.metrics?.reach || 0) - (a.metrics?.reach || 0));
     creators.push({
       key: "own",
-      name: report.accountSnapshot?.username ? `@${report.accountSnapshot.username}` : "Tu cuenta",
+      name: report.accountSnapshot?.username ? `@${report.accountSnapshot.username}` : tx("Tu cuenta", "Your account"),
       count: own.length,
-      headline: { label: "Alcance", value: fmtNum(ownReach) },
-      pct: campaigns.length > 0 ? `${ownPct}% del alcance propio+pauta` : null,
+      headline: { label: tx("Alcance", "Reach"), value: fmtNum(ownReach) },
+      pct: campaigns.length > 0 ? tx(`${ownPct}% del alcance propio+pauta`, `${ownPct}% of own+paid reach`) : null,
       avatarUrl: sortedOwn[0]?.thumbnailUrl || null,
       posts: sortedOwn.slice(0, 3).map((p) => p.caption?.slice(0, 60) || p.format),
       reactions: own.reduce((s, p) => s + (p.metrics?.likes || 0), 0),
@@ -143,7 +144,7 @@ export default function OnePagerView({ report }) {
       name: `@${c.creator}`,
       count: c.count,
       headline: hasViews ? { label: "Views", value: fmtNum(c.views) } : { label: "Likes", value: fmtNum(c.likes) },
-      pct: externalLikes > 0 ? `${Math.round((c.likes / externalLikes) * 100)}% de los likes externos` : null,
+      pct: externalLikes > 0 ? tx(`${Math.round((c.likes / externalLikes) * 100)}% de los likes externos`, `${Math.round((c.likes / externalLikes) * 100)}% of external likes`) : null,
       avatarUrl: bestPost?.thumbnailUrl || null,
       posts: creatorPosts.slice(0, 3).map((p) => p.caption?.slice(0, 60) || p.type),
       reactions: c.likes,
@@ -160,7 +161,7 @@ export default function OnePagerView({ report }) {
   // El ER se conserva como dato secundario (más chico), no define el orden.
   // Contenido sin views reales (posts estáticos, sin video) queda afuera del
   // ranking en vez de mostrar un "0 views" inventado.
-  const ownUsername = report.accountSnapshot?.username ? `@${report.accountSnapshot.username}` : "Tu cuenta";
+  const ownUsername = report.accountSnapshot?.username ? `@${report.accountSnapshot.username}` : tx("Tu cuenta", "Your account");
   const rankable = [
     ...own.map((p) => ({
       id: p.id,
@@ -183,7 +184,10 @@ export default function OnePagerView({ report }) {
 
   const insights = (report.narrative?.summary || []).slice(0, 4);
   const conclusions = report.narrative?.conclusions || [];
-  const closingLine = `El contenido analizado ${campaigns.length ? "combinó alcance orgánico y pauta digital para alcanzar" : "alcanzó"} un total de ${fmtNum(totalReach)} personas.`;
+  const closingLine = tx(
+    `El contenido analizado ${campaigns.length ? "combinó alcance orgánico y pauta digital para alcanzar" : "alcanzó"} un total de ${fmtNum(totalReach)} personas.`,
+    `The analyzed content ${campaigns.length ? "combined organic reach and paid media to reach" : "reached"} a total of ${fmtNum(totalReach)} people.`,
+  );
 
   return (
     <DocShell branding={report.branding} hideWatermark={report.hideWatermark} fontFamily={report.fontFamily} theme={report.theme}>
@@ -199,7 +203,7 @@ export default function OnePagerView({ report }) {
             <img src={report.branding.logoDataUrl} alt="" className="h-10 w-10 rounded-lg object-contain" />
           ) : null}
           <div>
-            <div className="text-[10px] font-extrabold uppercase tracking-widest text-slate-400">Resultados campaña digital</div>
+            <div className="text-[10px] font-extrabold uppercase tracking-widest text-slate-400">{tx("Resultados campaña digital", "Digital campaign results")}</div>
             <h1 className="text-xl font-extrabold leading-tight text-slate-900 dark:text-slate-100">{report.name}</h1>
           </div>
         </div>
@@ -212,7 +216,7 @@ export default function OnePagerView({ report }) {
       </div>
       {report.clientName && <p className="mt-1 text-sm font-semibold text-slate-500 dark:text-slate-400">{report.clientName}</p>}
       <p className="text-xs text-slate-400">
-        {report.dateRange?.from ? `${fmtDate(report.dateRange.from)} — ${fmtDate(report.dateRange.to)}` : "Historial completo"}
+        {report.dateRange?.from ? `${fmtDate(report.dateRange.from)} — ${fmtDate(report.dateRange.to)}` : tx("Historial completo", "Full history")}
       </p>
 
       {/* Hero: alcance total. Si no hay campañas, ocupa todo el ancho — el
@@ -230,24 +234,24 @@ export default function OnePagerView({ report }) {
         >
           <div className="text-4xl font-extrabold leading-none">{fmtNum(heroValue)}</div>
           <div className="mt-1.5 text-xs font-bold uppercase tracking-wide text-white/80">
-            {heroLabel} total{heroSuffix}
+            {tx(`${heroLabel} total${heroSuffix}`, `Total ${heroLabel}${heroSuffix}`)}
           </div>
         </div>
         {campaigns.length > 0 ? (
           <>
             <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800">
               <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-sana">
-                <Leaf size={13} /> {breakdownLabel} orgánico{heroUsesViews && external.length ? "" : " propio"}
+                <Leaf size={13} /> {tx(`${breakdownLabel} orgánico${heroUsesViews && external.length ? "" : " propio"}`, `${heroUsesViews && external.length ? "" : "Own "}organic ${breakdownLabel}`)}
               </div>
               <div className="mt-1 text-2xl font-extrabold text-slate-900 dark:text-slate-100">{fmtNum(ownBreakdown)}</div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">{ownBreakdownPct}% del total</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">{tx(`${ownBreakdownPct}% del total`, `${ownBreakdownPct}% of total`)}</div>
             </div>
             <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800">
               <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-accent-light">
-                <Megaphone size={13} /> {breakdownLabel} por pauta
+                <Megaphone size={13} /> {tx(`${breakdownLabel} por pauta`, `Paid ${breakdownLabel}`)}
               </div>
               <div className="mt-1 text-2xl font-extrabold text-slate-900 dark:text-slate-100">{fmtNum(campaignsBreakdown)}</div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">{campaignsBreakdownPct}% del total</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">{tx(`${campaignsBreakdownPct}% del total`, `${campaignsBreakdownPct}% of total`)}</div>
             </div>
           </>
         ) : null}
@@ -256,7 +260,7 @@ export default function OnePagerView({ report }) {
       {/* Resultados por creador */}
       {creators.length > 0 && (
         <section className="mt-6">
-          <h2 className="mb-3 text-xs font-extrabold uppercase tracking-wide text-slate-500">Resultados por creador</h2>
+          <h2 className="mb-3 text-xs font-extrabold uppercase tracking-wide text-slate-500">{tx("Resultados por creador", "Results by creator")}</h2>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {creators.map((c, i) => (
               <div key={c.key} className="rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-700 dark:bg-slate-800">
@@ -265,7 +269,7 @@ export default function OnePagerView({ report }) {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
                       <span className="truncate text-sm font-extrabold text-slate-900 dark:text-slate-100">{c.name}</span>
-                      <span className="shrink-0 text-[10px] text-slate-400">· {c.count} publicación{c.count === 1 ? "" : "es"}</span>
+                      <span className="shrink-0 text-[10px] text-slate-400">· {c.count} {c.count === 1 ? tx("publicación", "post") : tx("publicaciones", "posts")}</span>
                     </div>
                     <div className="mt-0.5 text-lg font-extrabold" style={{ color }}>
                       {c.headline.value} <span className="text-xs font-semibold text-slate-400">{c.headline.label}</span>
@@ -286,11 +290,11 @@ export default function OnePagerView({ report }) {
                     — un "0" ahí no sería un dato real, sería "no disponible"
                     disfrazado de cifra. */}
                 <div className="mt-2 flex items-center justify-around gap-1 border-t border-slate-100 pt-2 dark:border-slate-700">
-                  <Stat icon={ThumbsUp} value={fmtNum(c.reactions)} label="Me gusta" tone="bg-accent/10 text-accent-light" />
-                  <Stat icon={MessageCircle} value={fmtNum(c.comments)} label="Coment." tone="bg-sky-500/10 text-sky-500" />
-                  <Stat icon={Heart} value={fmtNum(c.reactions + c.comments)} label="Interacc." tone="bg-quemada/10 text-quemada" />
-                  {c.shares > 0 && <Stat icon={Share2} value={fmtNum(c.shares)} label="Compart." tone="bg-sana/10 text-sana" />}
-                  {c.saved > 0 && <Stat icon={Bookmark} value={fmtNum(c.saved)} label="Guard." tone="bg-alerta/10 text-alerta" />}
+                  <Stat icon={ThumbsUp} value={fmtNum(c.reactions)} label={tx("Me gusta", "Likes")} tone="bg-accent/10 text-accent-light" />
+                  <Stat icon={MessageCircle} value={fmtNum(c.comments)} label={tx("Coment.", "Comm.")} tone="bg-sky-500/10 text-sky-500" />
+                  <Stat icon={Heart} value={fmtNum(c.reactions + c.comments)} label={tx("Interacc.", "Interact.")} tone="bg-quemada/10 text-quemada" />
+                  {c.shares > 0 && <Stat icon={Share2} value={fmtNum(c.shares)} label={tx("Compart.", "Shares")} tone="bg-sana/10 text-sana" />}
+                  {c.saved > 0 && <Stat icon={Bookmark} value={fmtNum(c.saved)} label={tx("Guard.", "Saves")} tone="bg-alerta/10 text-alerta" />}
                 </div>
               </div>
             ))}
@@ -301,8 +305,8 @@ export default function OnePagerView({ report }) {
       {/* Top de contenidos */}
       {topContent.length > 0 && (
         <section className="mt-6">
-          <h2 className="text-xs font-extrabold uppercase tracking-wide text-slate-500">Top 5 contenidos</h2>
-          <p className="mb-2 text-[10px] text-slate-400">Ranking por Views — compara contenido propio y de creadores externos con la misma vara.</p>
+          <h2 className="text-xs font-extrabold uppercase tracking-wide text-slate-500">{tx("Top 5 contenidos", "Top 5 content")}</h2>
+          <p className="mb-2 text-[10px] text-slate-400">{tx("Ranking por Views — compara contenido propio y de creadores externos con la misma vara.", "Ranked by Views — compares own and external creators' content by the same yardstick.")}</p>
           <div className="space-y-1.5">
             {topContent.map((p, i) => (
               <div key={p.id || i} className="flex items-center gap-2.5 rounded-lg border border-slate-100 bg-white p-2 dark:border-slate-700 dark:bg-slate-800">
@@ -336,16 +340,16 @@ export default function OnePagerView({ report }) {
       {/* Pauta digital */}
       {campaigns.length > 0 && (
         <section className="mt-6">
-          <h2 className="mb-2 text-xs font-extrabold uppercase tracking-wide text-slate-500">Resultados de pauta digital</h2>
+          <h2 className="mb-2 text-xs font-extrabold uppercase tracking-wide text-slate-500">{tx("Resultados de pauta digital", "Paid media results")}</h2>
           <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700">
             <table className="w-full text-xs">
               <thead>
                 <tr className="border-b border-slate-100 bg-slate-50 text-[9px] font-bold uppercase tracking-wide text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-                  <th className="px-3 py-2 text-left">Campaña</th>
-                  <th className="px-3 py-2 text-left">Plataforma</th>
-                  <th className="px-3 py-2 text-right">Alcance</th>
+                  <th className="px-3 py-2 text-left">{tx("Campaña", "Campaign")}</th>
+                  <th className="px-3 py-2 text-left">{tx("Plataforma", "Platform")}</th>
+                  <th className="px-3 py-2 text-right">{tx("Alcance", "Reach")}</th>
                   <th className="px-3 py-2 text-right">Views</th>
-                  <th className="px-3 py-2 text-right">Interacciones</th>
+                  <th className="px-3 py-2 text-right">{tx("Interacciones", "Interactions")}</th>
                 </tr>
               </thead>
               <tbody className="bg-white dark:bg-slate-900">
@@ -370,7 +374,7 @@ export default function OnePagerView({ report }) {
       {/* Hallazgos principales */}
       {insights.length > 0 && (
         <section className="mt-6">
-          <h2 className="mb-2 text-xs font-extrabold uppercase tracking-wide text-slate-500">Hallazgos principales</h2>
+          <h2 className="mb-2 text-xs font-extrabold uppercase tracking-wide text-slate-500">{tx("Hallazgos principales", "Key findings")}</h2>
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             {insights.map((text, i) => {
               const Icon = INSIGHT_ICONS[i % INSIGHT_ICONS.length];
@@ -390,7 +394,7 @@ export default function OnePagerView({ report }) {
       {/* Conclusiones y recomendaciones */}
       {conclusions.length > 0 && (
         <section className="mt-6">
-          <h2 className="mb-2 text-xs font-extrabold uppercase tracking-wide text-slate-500">Conclusiones y recomendaciones</h2>
+          <h2 className="mb-2 text-xs font-extrabold uppercase tracking-wide text-slate-500">{tx("Conclusiones y recomendaciones", "Conclusions and recommendations")}</h2>
           <ul className="space-y-1.5 rounded-xl border border-slate-100 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800">
             {conclusions.map((c, i) => (
               <li key={i} className="flex gap-2 text-[12px] leading-relaxed text-slate-700 dark:text-slate-300">
@@ -409,7 +413,7 @@ export default function OnePagerView({ report }) {
       <section className="mt-6 flex items-start gap-3 rounded-xl p-4 text-white" style={{ background: color }}>
         <Target size={18} className="mt-0.5 shrink-0" />
         <div>
-          <div className="text-[10px] font-extrabold uppercase tracking-wide text-white/70">En síntesis</div>
+          <div className="text-[10px] font-extrabold uppercase tracking-wide text-white/70">{tx("En síntesis", "In summary")}</div>
           <p className="mt-0.5 text-sm leading-relaxed">{closingLine}</p>
         </div>
       </section>

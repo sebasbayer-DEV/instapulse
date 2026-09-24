@@ -2,8 +2,10 @@
 import { useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { formatStyle, todayStr } from "../../lib/plannerHelpers.js";
+import { tx, locale } from "../../lib/i18n.js";
 
-const DAY_HEADERS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
+const DAY_HEADERS = () =>
+  tx(["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"], ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
 const FORMAT_ICON = { Reel: "🎬", Carrusel: "🖼️", Foto: "📷" };
 
 const fmtDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -37,7 +39,7 @@ export default function PlannerCalendar({ plan, onSelect, onDayClick, onUpdateIt
   }
 
   const days = buildMonthGrid(cursor);
-  const monthLabel = cursor.toLocaleDateString("es", { month: "long", year: "numeric" });
+  const monthLabel = cursor.toLocaleDateString(locale(), { month: "long", year: "numeric" });
   const today = todayStr();
 
   const goto = (delta) => setCursor((c) => new Date(c.getFullYear(), c.getMonth() + delta, 1));
@@ -81,14 +83,14 @@ export default function PlannerCalendar({ plan, onSelect, onDayClick, onUpdateIt
       <div className="mb-3 flex items-center justify-between gap-2">
         <h3 className="text-sm font-bold capitalize text-slate-900">{monthLabel}</h3>
         <div className="flex items-center gap-1">
-          <button onClick={gotoToday} className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100">Hoy</button>
+          <button onClick={gotoToday} className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100">{tx("Hoy", "Today")}</button>
           <button onClick={() => goto(-1)} className="rounded-lg border border-slate-300 p-1.5 text-slate-600 hover:bg-slate-100"><ChevronLeft size={14} /></button>
           <button onClick={() => goto(1)} className="rounded-lg border border-slate-300 p-1.5 text-slate-600 hover:bg-slate-100"><ChevronRight size={14} /></button>
         </div>
       </div>
 
       <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-bold uppercase tracking-wide text-slate-500">
-        {DAY_HEADERS.map((d) => <div key={d} className="py-1">{d}</div>)}
+        {DAY_HEADERS().map((d) => <div key={d} className="py-1">{d}</div>)}
       </div>
 
       <div className="grid grid-cols-7 gap-1.5">
@@ -122,7 +124,7 @@ export default function PlannerCalendar({ plan, onSelect, onDayClick, onUpdateIt
                   </button>
                 ))}
                 {items.length > 2 && (
-                  <div className="px-1.5 text-[10px] text-slate-500">+{items.length - 2} más</div>
+                  <div className="px-1.5 text-[10px] text-slate-500">{tx(`+${items.length - 2} más`, `+${items.length - 2} more`)}</div>
                 )}
               </div>
             </div>
@@ -134,13 +136,13 @@ export default function PlannerCalendar({ plan, onSelect, onDayClick, onUpdateIt
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
           <div className="bg-white rounded-xl shadow-xl p-6 max-w-sm w-full mx-4">
             <h3 className="text-lg font-bold text-slate-900 mb-4">
-              ¿A qué hora?
+              {tx("¿A qué hora?", "At what time?")}
             </h3>
             <p className="text-sm text-slate-600 mb-4">
-              Moviendo <span className="font-semibold">{showTimePrompt.item.titulo}</span>
+              {tx("Moviendo", "Moving")} <span className="font-semibold">{showTimePrompt.item.titulo}</span>
             </p>
             <div className="mb-6">
-              <label className="block text-xs font-bold uppercase tracking-wide text-slate-500 mb-2">Hora</label>
+              <label className="block text-xs font-bold uppercase tracking-wide text-slate-500 mb-2">{tx("Hora", "Time")}</label>
               <input
                 type="time"
                 value={newHour}
@@ -153,13 +155,13 @@ export default function PlannerCalendar({ plan, onSelect, onDayClick, onUpdateIt
                 onClick={() => setShowTimePrompt(null)}
                 className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
               >
-                Cancelar
+                {tx("Cancelar", "Cancel")}
               </button>
               <button
                 onClick={confirmMove}
                 className="flex-1 rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-white hover:bg-accent-dark"
               >
-                Guardar
+                {tx("Guardar", "Save")}
               </button>
             </div>
           </div>

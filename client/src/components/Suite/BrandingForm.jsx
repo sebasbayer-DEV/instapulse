@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { Upload, X, Check } from "lucide-react";
 import { saveBranding } from "../../lib/suiteApi.js";
+import { tx } from "../../lib/i18n.js";
 
-const COLOR_PRESETS = [
-  { value: "#202124", label: "Carbón" },
-  { value: "#1e40af", label: "Azul" },
-  { value: "#059669", label: "Verde" },
-  { value: "#dc2626", label: "Rojo" },
-  { value: "#7c3aed", label: "Púrpura" },
+const getColorPresets = () => [
+  { value: "#202124", label: tx("Carbón", "Charcoal") },
+  { value: "#1e40af", label: tx("Azul", "Blue") },
+  { value: "#059669", label: tx("Verde", "Green") },
+  { value: "#dc2626", label: tx("Rojo", "Red") },
+  { value: "#7c3aed", label: tx("Púrpura", "Purple") },
 ];
 
 const inputCls = "rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm";
@@ -16,7 +17,7 @@ const fileToDataUrl = (file) =>
   new Promise((resolve, reject) => {
     const r = new FileReader();
     r.onload = () => resolve(r.result);
-    r.onerror = () => reject(new Error("No se pudo leer el archivo."));
+    r.onerror = () => reject(new Error(tx("No se pudo leer el archivo.", "Could not read the file.")));
     r.readAsDataURL(file);
   });
 
@@ -40,12 +41,12 @@ export default function BrandingForm({ initial, onSaved }) {
     try {
       const url = await fileToDataUrl(file);
       if (url.length > 700_000) {
-        setError("El logo es muy grande (máx. 500KB).");
+        setError(tx("El logo es muy grande (máx. 500KB).", "The logo is too large (max. 500KB)."));
         return;
       }
       set("logoDataUrl", url);
     } catch (e) {
-      setError("No se pudo cargar el logo.");
+      setError(tx("No se pudo cargar el logo.", "Could not load the logo."));
     }
   };
 
@@ -64,17 +65,17 @@ export default function BrandingForm({ initial, onSaved }) {
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <h3 className="text-base font-extrabold text-slate-900">Mi marca</h3>
-      <p className="mt-1 text-sm text-slate-600">Logo, nombre y color principal. Se aplica automáticamente a tus cuentas de cobro nuevas.</p>
+      <h3 className="text-base font-extrabold text-slate-900">{tx("Mi marca", "My brand")}</h3>
+      <p className="mt-1 text-sm text-slate-600">{tx("Logo, nombre y color principal. Se aplica automáticamente a tus cuentas de cobro nuevas.", "Logo, name and main color. Automatically applied to your new invoices.")}</p>
 
       <div className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2">
         {/* Logo */}
         <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-slate-600">Logo (opcional)</label>
+          <label className="text-xs font-semibold text-slate-600">{tx("Logo (opcional)", "Logo (optional)")}</label>
           {f.logoDataUrl ? (
             <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
               <img src={f.logoDataUrl} alt="" className="h-12 w-12 rounded-lg border border-slate-200 bg-white object-contain p-1" />
-              <div className="min-w-0 flex-1 text-xs text-slate-500">Logo cargado</div>
+              <div className="min-w-0 flex-1 text-xs text-slate-500">{tx("Logo cargado", "Logo uploaded")}</div>
               <button onClick={() => set("logoDataUrl", null)} className="shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-slate-200 hover:text-quemada">
                 <X size={15} />
               </button>
@@ -82,8 +83,8 @@ export default function BrandingForm({ initial, onSaved }) {
           ) : (
             <label className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border-2 border-dashed border-slate-300 bg-slate-50 py-6 text-center hover:border-accent/40 hover:bg-accent/5">
               <Upload size={18} className="text-slate-400" />
-              <span className="text-xs font-semibold text-accent-light">Subir logo</span>
-              <span className="text-[10px] text-slate-400">PNG, JPG o SVG · Máx. 500KB</span>
+              <span className="text-xs font-semibold text-accent-light">{tx("Subir logo", "Upload logo")}</span>
+              <span className="text-[10px] text-slate-400">{tx("PNG, JPG o SVG · Máx. 500KB", "PNG, JPG or SVG · Max. 500KB")}</span>
               <input type="file" accept="image/png,image/jpeg,image/jpg,image/svg+xml" className="hidden" onChange={(e) => handleLogoFile(e.target.files?.[0])} />
             </label>
           )}
@@ -91,9 +92,9 @@ export default function BrandingForm({ initial, onSaved }) {
 
         {/* Color */}
         <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-slate-600">Color principal</label>
+          <label className="text-xs font-semibold text-slate-600">{tx("Color principal", "Main color")}</label>
           <div className="flex flex-wrap items-center gap-2">
-            {COLOR_PRESETS.map((c) => (
+            {getColorPresets().map((c) => (
               <button
                 key={c.value}
                 onClick={() => set("color", c.value)}
@@ -117,16 +118,16 @@ export default function BrandingForm({ initial, onSaved }) {
       </div>
 
       <div className="mt-4 space-y-1.5">
-        <label className="text-xs font-semibold text-slate-600">Nombre de marca o agencia (opcional)</label>
-        <input value={f.agencyName} onChange={(e) => set("agencyName", e.target.value)} placeholder="Ej. Mi Agencia Digital" className={`${inputCls} w-full`} />
+        <label className="text-xs font-semibold text-slate-600">{tx("Nombre de marca o agencia (opcional)", "Brand or agency name (optional)")}</label>
+        <input value={f.agencyName} onChange={(e) => set("agencyName", e.target.value)} placeholder={tx("Ej. Mi Agencia Digital", "e.g. My Digital Agency")} className={`${inputCls} w-full`} />
       </div>
 
       {error && <p className="mt-2 text-sm text-quemada">⚠️ {error}</p>}
       <div className="mt-4 flex items-center gap-3">
         <button onClick={save} disabled={busy} className="rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-white hover:bg-accent-dark disabled:opacity-40">
-          {busy ? "Guardando…" : "Guardar marca"}
+          {busy ? tx("Guardando…", "Saving…") : tx("Guardar marca", "Save brand")}
         </button>
-        {saved && <span className="flex items-center gap-1 text-xs font-semibold text-sana"><Check size={13} /> Guardado</span>}
+        {saved && <span className="flex items-center gap-1 text-xs font-semibold text-sana"><Check size={13} /> {tx("Guardado", "Saved")}</span>}
       </div>
     </div>
   );

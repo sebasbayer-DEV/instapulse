@@ -1,5 +1,6 @@
 import { useState, useRef } from "react";
 import { Upload, X, RotateCcw } from "lucide-react";
+import { tx } from "../../../lib/i18n.js";
 
 export default function Step3Signature({ data, setData }) {
   const canvasRef = useRef(null);
@@ -78,21 +79,21 @@ export default function Step3Signature({ data, setData }) {
   return (
     <div className="space-y-4">
       <p className="text-sm text-slate-600">
-        Carga una imagen de tu firma o dibuja una aquí. Se incluirá en todas tus cuentas de cobro.
+        {tx("Carga una imagen de tu firma o dibuja una aquí. Se incluirá en todas tus cuentas de cobro.", "Upload an image of your signature or draw one here. It will be included on all your invoices.")}
       </p>
 
       <div className="rounded-lg border-2 border-slate-200 bg-slate-50 p-6">
         {data.signature && !uploadMode ? (
           <div className="space-y-4">
             <div className="flex items-center justify-center bg-white border border-slate-200 rounded-lg p-4">
-              <img src={data.signature} alt="Firma" className="max-h-32 object-contain" />
+              <img src={data.signature} alt={tx("Firma", "Signature")} className="max-h-32 object-contain" />
             </div>
             <button
               type="button"
               onClick={() => setUploadMode(true)}
               className="w-full rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
             >
-              Cambiar firma
+              {tx("Cambiar firma", "Change signature")}
             </button>
           </div>
         ) : (
@@ -108,7 +109,7 @@ export default function Step3Signature({ data, setData }) {
                   !uploadMode ? "bg-accent text-white" : "border border-slate-300 text-slate-700 hover:bg-slate-50"
                 }`}
               >
-                Dibujar
+                {tx("Dibujar", "Draw")}
               </button>
               <button
                 type="button"
@@ -117,7 +118,7 @@ export default function Step3Signature({ data, setData }) {
                   uploadMode ? "bg-accent text-white" : "border border-slate-300 text-slate-700 hover:bg-slate-50"
                 }`}
               >
-                Subir imagen
+                {tx("Subir imagen", "Upload image")}
               </button>
             </div>
 
@@ -140,22 +141,22 @@ export default function Step3Signature({ data, setData }) {
                     onClick={clearCanvas}
                     className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
                   >
-                    <RotateCcw size={13} /> Limpiar
+                    <RotateCcw size={13} /> {tx("Limpiar", "Clear")}
                   </button>
                   <button
                     type="button"
                     onClick={saveSignature}
                     className="flex-1 rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white hover:bg-accent-dark"
                   >
-                    Guardar firma
+                    {tx("Guardar firma", "Save signature")}
                   </button>
                 </div>
               </div>
             ) : (
               <label className="block cursor-pointer rounded-lg border-2 border-dashed border-slate-300 bg-white p-6 text-center hover:border-accent hover:bg-accent/5 transition">
                 <Upload size={24} className="mx-auto mb-2 text-slate-400" />
-                <p className="text-sm font-semibold text-slate-900">Subir imagen de firma</p>
-                <p className="text-xs text-slate-500 mt-1">JPG, PNG o GIF</p>
+                <p className="text-sm font-semibold text-slate-900">{tx("Subir imagen de firma", "Upload signature image")}</p>
+                <p className="text-xs text-slate-500 mt-1">{tx("JPG, PNG o GIF", "JPG, PNG or GIF")}</p>
                 <input
                   type="file"
                   onChange={handleFileUpload}

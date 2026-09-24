@@ -2,17 +2,18 @@
 // y tendencia de los ultimos 30 dias.
 import { useEffect, useState } from "react";
 import { useCountUp } from "../lib/useCountUp.js";
+import { tx } from "../lib/i18n.js";
 
 const STATUS = {
-  bajo: { label: "Bajo", text: "text-quemada", chip: "bg-quemada/15 text-quemada", bar: "bg-quemada" },
-  sano: { label: "Sano", text: "text-sana", chip: "bg-sana/15 text-sana", bar: "bg-sana" },
-  excelente: { label: "Excelente", text: "text-sky-600", chip: "bg-sky-500/15 text-sky-600", bar: "bg-sky-400" },
+  bajo: { label: () => tx("Bajo", "Low"), text: "text-quemada", chip: "bg-quemada/15 text-quemada", bar: "bg-quemada" },
+  sano: { label: () => tx("Sano", "Healthy"), text: "text-sana", chip: "bg-sana/15 text-sana", bar: "bg-sana" },
+  excelente: { label: () => tx("Excelente", "Excellent"), text: "text-sky-600", chip: "bg-sky-500/15 text-sky-600", bar: "bg-sky-400" },
 };
 
 const TREND = {
-  mejorando: { icon: "▲", text: "text-sana", label: "mejorando" },
-  empeorando: { icon: "▼", text: "text-quemada", label: "empeorando" },
-  estable: { icon: "▬", text: "text-slate-600", label: "estable" },
+  mejorando: { icon: "▲", text: "text-sana", label: () => tx("mejorando", "improving") },
+  empeorando: { icon: "▼", text: "text-quemada", label: () => tx("empeorando", "declining") },
+  estable: { icon: "▬", text: "text-slate-600", label: () => tx("estable", "stable") },
 };
 
 function MiniGauge({ value, range, status, unit = "", delayMs = 0 }) {
@@ -47,7 +48,7 @@ function MiniGauge({ value, range, status, unit = "", delayMs = 0 }) {
         <div
           className={`absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white shadow transition-[left] duration-700 ease-out ${s.bar}`}
           style={{ left: `${valuePct}%`, transitionDelay: `${delayMs}ms` }}
-          title={`Valor: ${value}${unit}`}
+          title={tx(`Valor: ${value}${unit}`, `Value: ${value}${unit}`)}
         />
       </div>
       {/* Extremos del rango sano, alineados debajo de la zona verde */}
@@ -83,7 +84,7 @@ function AnimatedValue({ value, unit, className, delayMs = 0 }) {
 }
 
 export default function DeepAnalysis({ indicators }) {
-  if (!indicators?.length) return <p className="text-slate-600">Sin datos para el analisis profundo.</p>;
+  if (!indicators?.length) return <p className="text-slate-600">{tx("Sin datos para el análisis profundo.", "No data for the deep analysis.")}</p>;
 
   return (
     <div className="grid gap-3 sm:grid-cols-2">
@@ -103,9 +104,9 @@ export default function DeepAnalysis({ indicators }) {
                 <AnimatedValue value={d.value} unit={d.unit} className={`text-2xl font-bold ${s.text}`} delayMs={delayMs} />
               </div>
               <div className="flex shrink-0 flex-col items-end gap-1">
-                <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${s.chip}`}>{s.label}</span>
+                <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${s.chip}`}>{s.label()}</span>
                 <span className={`flex items-center gap-0.5 whitespace-nowrap text-[11px] font-semibold ${t.text}`}>
-                  {t.icon} {d.trendPct !== 0 ? `${d.trendPct > 0 ? "+" : ""}${d.trendPct}%` : t.label}
+                  {t.icon} {d.trendPct !== 0 ? `${d.trendPct > 0 ? "+" : ""}${d.trendPct}%` : t.label()}
                 </span>
               </div>
             </div>
@@ -113,7 +114,7 @@ export default function DeepAnalysis({ indicators }) {
             <MiniGauge value={d.value} range={d.healthyRange} status={d.status} unit={d.unit} delayMs={delayMs} />
 
             <p className="mt-3 text-xs leading-snug text-slate-500">
-              <span className="text-slate-600">Qué influye:</span> {d.influence}
+              <span className="text-slate-600">{tx("Qué influye:", "What drives it:")}</span> {d.influence}
             </p>
           </div>
         );

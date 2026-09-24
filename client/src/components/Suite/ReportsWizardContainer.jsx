@@ -12,14 +12,15 @@ import { ChevronLeft } from "lucide-react";
 import ReportsWizardStep2 from "./ReportsWizardStep2";
 import ReportsWizardStep4 from "./ReportsWizardStep4";
 import Stepper from "./wizard/Stepper.jsx";
+import { tx } from "../../lib/i18n.js";
 import { saveWizardStep, finishWizard, cancelWizard } from "../../lib/suiteApi.js";
 
 // El backend persiste cada paso bajo su propia clave historica ("2","4");
 // currentStep (1..2) es solo la posicion visual en el stepper.
 const STEP_IDS = ["2", "4"];
-const STEP_META = [
-  { title: "Selecciona contenido", subtitle: "Puedes combinar publicaciones propias, enlaces externos y campañas pagas." },
-  { title: "Confirmación", subtitle: "Elegí el tipo de informe y completá los datos finales." },
+const STEP_META = () => [
+  { title: tx("Selecciona contenido", "Select content"), subtitle: tx("Puedes combinar publicaciones propias, enlaces externos y campañas pagas.", "You can combine your own posts, external links and paid campaigns.") },
+  { title: tx("Confirmación", "Confirmation"), subtitle: tx("Elegí el tipo de informe y completá los datos finales.", "Choose the report type and fill in the final details.") },
 ];
 
 export default function ReportsWizardContainer({ posts, profile, stats, onClose, onSuccess }) {
@@ -73,18 +74,18 @@ export default function ReportsWizardContainer({ posts, profile, stats, onClose,
 
   const stepData = wizardData.steps || {};
   const stepId = STEP_IDS[currentStep - 1];
-  const meta = STEP_META[currentStep - 1];
+  const meta = STEP_META()[currentStep - 1];
 
   return (
     <div className="space-y-6">
       <button onClick={handleCancel} className="flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-700">
-        <ChevronLeft size={13} /> Volver a informes
+        <ChevronLeft size={13} /> {tx("Volver a informes", "Back to reports")}
       </button>
 
       <div className="space-y-4">
         <div>
           <div className="text-xs font-bold uppercase tracking-widest text-accent-light">
-            Paso {currentStep} de {STEP_IDS.length}
+            {tx(`Paso ${currentStep} de ${STEP_IDS.length}`, `Step ${currentStep} of ${STEP_IDS.length}`)}
           </div>
           <h1 className="mt-1 text-2xl font-extrabold text-slate-900">{meta.title}</h1>
           <p className="mt-1 text-sm text-slate-600">{meta.subtitle}</p>

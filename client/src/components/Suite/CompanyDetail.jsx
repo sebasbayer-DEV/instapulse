@@ -7,16 +7,17 @@ import { PROPOSAL_STATUS, STATUS_ORDER, EN_JUEGO, EN_NEGOCIACION, compactMoney, 
 import ProposalsTable, { SORT_OPTIONS, sortProposals } from "./ProposalsTable.jsx";
 import ServicesCatalog from "./ServicesCatalog.jsx";
 import CompanyEditor from "./CompanyEditor.jsx";
+import { tx, locale } from "../../lib/i18n.js";
 
 const money = (n) => new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 }).format(Number(n) || 0);
-const fmtWhen = (iso) => (iso ? new Date(iso).toLocaleDateString("es-CO", { day: "2-digit", month: "short", year: "numeric" }) : "—");
+const fmtWhen = (iso) => (iso ? new Date(iso).toLocaleDateString(locale(), { day: "2-digit", month: "short", year: "numeric" }) : "—");
 
-const TABS = [
-  { id: "resumen", label: "Resumen", icon: LayoutDashboard },
-  { id: "servicios", label: "Servicios principales", icon: Package },
-  { id: "cotizaciones", label: "Cotizaciones", icon: FileText },
-  { id: "identidad", label: "Identidad y firma", icon: PenLine },
-  { id: "config", label: "Configuración", icon: Settings },
+const getTabs = () => [
+  { id: "resumen", label: tx("Resumen", "Overview"), icon: LayoutDashboard },
+  { id: "servicios", label: tx("Servicios principales", "Main services"), icon: Package },
+  { id: "cotizaciones", label: tx("Cotizaciones", "Quotes"), icon: FileText },
+  { id: "identidad", label: tx("Identidad y firma", "Identity and signature"), icon: PenLine },
+  { id: "config", label: tx("Configuración", "Settings"), icon: Settings },
 ];
 
 function Stat({ icon: Icon, tone, label, value }) {
@@ -69,27 +70,27 @@ export default function CompanyDetail({ company, proposals, services, suggestion
             : <span className="flex h-14 w-14 items-center justify-center rounded-xl bg-slate-100 text-base font-black text-slate-500">{(company.name || "?").slice(0, 2).toUpperCase()}</span>}
           <div>
             <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-400">
-              <button onClick={actions.onBack} className="hover:text-slate-700">Empresas emisoras</button> / <span className="text-slate-600">{company.name}</span>
+              <button onClick={actions.onBack} className="hover:text-slate-700">{tx("Empresas emisoras", "Issuing companies")}</button> / <span className="text-slate-600">{company.name}</span>
             </div>
             <h2 className="mt-0.5 text-2xl font-extrabold text-slate-900">{company.name}</h2>
             <div className="flex flex-wrap items-center gap-2 text-sm text-slate-500">
               {company.taxId && <span>NIT {company.taxId}</span>}
               <span className="flex items-center gap-1.5">
                 <span className={`h-1.5 w-1.5 rounded-full ${company.status === "inactiva" ? "bg-slate-400" : "bg-sana"}`} />
-                {company.status === "inactiva" ? "Inactiva" : "Activa"}
+                {company.status === "inactiva" ? tx("Inactiva", "Inactive") : tx("Activa", "Active")}
               </span>
             </div>
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <button onClick={() => setTab("identidad")} className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50"><Pencil size={15} /> Editar empresa</button>
-          <button onClick={() => actions.onNewProposal(company)} className="flex items-center gap-1.5 rounded-lg bg-ambar px-4 py-2.5 text-sm font-extrabold text-white transition hover:brightness-95"><Plus size={16} /> Nueva cotización</button>
+          <button onClick={() => setTab("identidad")} className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50"><Pencil size={15} /> {tx("Editar empresa", "Edit company")}</button>
+          <button onClick={() => actions.onNewProposal(company)} className="flex items-center gap-1.5 rounded-lg bg-ambar px-4 py-2.5 text-sm font-extrabold text-white transition hover:brightness-95"><Plus size={16} /> {tx("Nueva cotización", "New quote")}</button>
         </div>
       </div>
 
       {/* Pestañas */}
       <div className="flex flex-wrap gap-1 border-b border-slate-200">
-        {TABS.map((t) => (
+        {getTabs().map((t) => (
           <button key={t.id} onClick={() => setTab(t.id)}
             className={`-mb-px flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-bold transition ${tab === t.id ? "border-ambar text-ambar-dark" : "border-transparent text-slate-500 hover:text-slate-800"}`}>
             <t.icon size={15} /> {t.label}
@@ -100,39 +101,39 @@ export default function CompanyDetail({ company, proposals, services, suggestion
       {tab === "resumen" && (
         <div className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <Stat icon={FileText} tone="bg-ambar/15 text-ambar-dark" label="Cotizaciones" value={mine.length} />
-            <Stat icon={TrendingUp} tone="bg-sky-100 text-sky-700" label="Activas" value={activas.length} />
-            <Stat icon={CheckCircle2} tone="bg-sana/15 text-sana" label="Aprobadas" value={aprobadas.length} />
-            <Stat icon={DollarSign} tone="bg-amber-100 text-amber-700" label="Valor negociado" value={compactMoney(negociado)} />
+            <Stat icon={FileText} tone="bg-ambar/15 text-ambar-dark" label={tx("Cotizaciones", "Quotes")} value={mine.length} />
+            <Stat icon={TrendingUp} tone="bg-sky-100 text-sky-700" label={tx("Activas", "Active")} value={activas.length} />
+            <Stat icon={CheckCircle2} tone="bg-sana/15 text-sana" label={tx("Aprobadas", "Approved")} value={aprobadas.length} />
+            <Stat icon={DollarSign} tone="bg-amber-100 text-amber-700" label={tx("Valor negociado", "Negotiated value")} value={compactMoney(negociado)} />
           </div>
 
           <div className="grid items-start gap-4 lg:grid-cols-3">
             <div className="rounded-2xl border border-slate-200 bg-white p-5 lg:col-span-1">
-              <div className="mb-3 flex items-center gap-2 font-bold text-slate-900"><Building2 size={16} className="text-ambar-dark" /> Datos de la empresa</div>
+              <div className="mb-3 flex items-center gap-2 font-bold text-slate-900"><Building2 size={16} className="text-ambar-dark" /> {tx("Datos de la empresa", "Company details")}</div>
               <dl className="space-y-2 text-sm">
-                {[["Razón social", company.legalName], ["NIT", company.taxId], ["Correo", company.email], ["Teléfono", company.phone],
-                  ["Sitio web", company.website], ["Dirección", company.address], ["Ciudad", [company.city, company.country].filter(Boolean).join(", ")],
-                  ["Firma", [company.signerName, company.signerRole].filter(Boolean).join(" · ")]].filter(([, v]) => v).map(([k, v]) => (
+                {[[tx("Razón social", "Legal name"), company.legalName], ["NIT", company.taxId], [tx("Correo", "Email"), company.email], [tx("Teléfono", "Phone"), company.phone],
+                  [tx("Sitio web", "Website"), company.website], [tx("Dirección", "Address"), company.address], [tx("Ciudad", "City"), [company.city, company.country].filter(Boolean).join(", ")],
+                  [tx("Firma", "Signature"), [company.signerName, company.signerRole].filter(Boolean).join(" · ")]].filter(([, v]) => v).map(([k, v]) => (
                   <div key={k} className="flex justify-between gap-3">
                     <dt className="shrink-0 text-slate-500">{k}</dt><dd className="truncate text-right font-semibold text-slate-800">{v}</dd>
                   </div>
                 ))}
               </dl>
-              <button onClick={() => setTab("identidad")} className="mt-3 text-xs font-bold text-ambar-dark hover:underline">Editar empresa →</button>
+              <button onClick={() => setTab("identidad")} className="mt-3 text-xs font-bold text-ambar-dark hover:underline">{tx("Editar empresa →", "Edit company →")}</button>
             </div>
 
             <div className="rounded-2xl border border-slate-200 bg-white p-5">
-              <div className="mb-3 flex items-center gap-2 font-bold text-slate-900"><Package size={16} className="text-ambar-dark" /> Servicios más utilizados</div>
+              <div className="mb-3 flex items-center gap-2 font-bold text-slate-900"><Package size={16} className="text-ambar-dark" /> {tx("Servicios más utilizados", "Most used services")}</div>
               {!topServices.length ? (
-                <p className="text-sm text-slate-500">Todavía no hay servicios del catálogo usados en cotizaciones.
-                  <button onClick={() => setTab("servicios")} className="ml-1 font-bold text-ambar-dark hover:underline">Ver catálogo</button>
+                <p className="text-sm text-slate-500">{tx("Todavía no hay servicios del catálogo usados en cotizaciones.", "No catalog services have been used in quotes yet.")}
+                  <button onClick={() => setTab("servicios")} className="ml-1 font-bold text-ambar-dark hover:underline">{tx("Ver catálogo", "View catalog")}</button>
                 </p>
               ) : (
                 <ul className="space-y-2 text-sm">
                   {topServices.map(({ service, n }) => (
                     <li key={service.id} className="flex items-center justify-between gap-3">
                       <span className="truncate text-slate-700">{service.name}</span>
-                      <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">{n} {n === 1 ? "vez" : "veces"}</span>
+                      <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">{n} {n === 1 ? tx("vez", "time") : tx("veces", "times")}</span>
                     </li>
                   ))}
                 </ul>
@@ -140,13 +141,13 @@ export default function CompanyDetail({ company, proposals, services, suggestion
             </div>
 
             <div className="rounded-2xl border border-slate-200 bg-white p-5">
-              <div className="mb-3 flex items-center gap-2 font-bold text-slate-900"><Clock size={16} className="text-ambar-dark" /> Actividad reciente</div>
-              {!recent.length ? <p className="text-sm text-slate-500">Sin movimientos todavía.</p> : (
+              <div className="mb-3 flex items-center gap-2 font-bold text-slate-900"><Clock size={16} className="text-ambar-dark" /> {tx("Actividad reciente", "Recent activity")}</div>
+              {!recent.length ? <p className="text-sm text-slate-500">{tx("Sin movimientos todavía.", "No activity yet.")}</p> : (
                 <ul className="space-y-2.5 text-sm">
                   {recent.map((p) => (
                     <li key={p.id} className="flex items-start justify-between gap-3">
                       <button onClick={() => actions.onOpenProposal(p)} className="min-w-0 text-left">
-                        <span className="block truncate font-semibold text-slate-800 hover:text-ambar-dark">{p.title || "Sin título"}</span>
+                        <span className="block truncate font-semibold text-slate-800 hover:text-ambar-dark">{p.title || tx("Sin título", "Untitled")}</span>
                         <span className="block text-[11px] text-slate-500">{statusMeta(p.status).label} · {fmtWhen(p.updatedAt || p.createdAt)}</span>
                       </button>
                       <span className="shrink-0 text-xs font-bold text-slate-700">{money(proposalTotals(p).total)}</span>
@@ -177,18 +178,18 @@ export default function CompanyDetail({ company, proposals, services, suggestion
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative min-w-[220px] flex-1">
               <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar cotización o cliente…" className="w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-sm outline-none focus:border-ambar" />
+              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tx("Buscar cotización o cliente…", "Search quote or client…")} className="w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-sm outline-none focus:border-ambar" />
             </div>
             <select value={status} onChange={(e) => setStatus(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm">
-              <option value="all">Estado</option>
+              <option value="all">{tx("Estado", "Status")}</option>
               {STATUS_ORDER.map((s) => <option key={s} value={s}>{PROPOSAL_STATUS[s].label}</option>)}
             </select>
             <select value={sort} onChange={(e) => setSort(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm">
               {SORT_OPTIONS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
             </select>
-            <button onClick={() => actions.onNewProposal(company)} className="flex items-center gap-1.5 rounded-lg bg-ambar px-4 py-2.5 text-sm font-extrabold text-white hover:brightness-95"><Plus size={16} /> Nueva cotización</button>
+            <button onClick={() => actions.onNewProposal(company)} className="flex items-center gap-1.5 rounded-lg bg-ambar px-4 py-2.5 text-sm font-extrabold text-white hover:brightness-95"><Plus size={16} /> {tx("Nueva cotización", "New quote")}</button>
           </div>
-          <ProposalsTable proposals={filtered} actions={actions} emptyText={mine.length ? "Ninguna cotización coincide con la búsqueda." : "Esta empresa todavía no tiene cotizaciones."} />
+          <ProposalsTable proposals={filtered} actions={actions} emptyText={mine.length ? tx("Ninguna cotización coincide con la búsqueda.", "No quote matches your search.") : tx("Esta empresa todavía no tiene cotizaciones.", "This company has no quotes yet.")} />
         </div>
       )}
 

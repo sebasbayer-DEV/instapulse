@@ -13,6 +13,7 @@
 
 import OpenAI from "openai";
 import { loadStyleGuide } from "./profile.js";
+import { withLang } from "../lang.js";
 
 const MODEL = process.env.VIRAL_FIT_MODEL || "gpt-4o-mini";
 const BATCH_SIZE = 30;
@@ -86,11 +87,17 @@ function describeItem(item, i) {
   return parts.join(" | ");
 }
 
-async function classifyBatch(client, batch, offset, profile) {
+async function classifyBatch(client, batch, offset, profile, lang = "es") {
   const res = await client.chat.completions.create({
     model: MODEL,
     messages: [
-      { role: "system", content: systemPrompt(profile) },
+      {
+        role: "system",
+        content:
+          lang === "en"
+            ? withLang(systemPrompt(profile), lang) + " This overrides the 'en español' notes above for 'porQue', 'formato' and 'tema'; 'idioma' stays an ISO code."
+            : systemPrompt(profile),
+      },
       {
         role: "user",
         content: [
@@ -115,7 +122,7 @@ async function classifyBatch(client, batch, offset, profile) {
  * Sin OPENAI_API_KEY o si el modelo falla, todos quedan en fitScore null y
  * el ranking cae a viralidad pura. El modulo sigue usable, degradado.
  */
-export async function scoreFit(items, { apiKey } = {}) {
+export async function scoreFit(items, { apiKey, lang = "es" } = {}) {
   if (!items.length) return { ok: true, scored: 0 };
   if (!apiKey) {
     return { ok: false, scored: 0, error: "Falta OPENAI_API_KEY: no se puede calcular el score de compatibilidad." };
@@ -128,7 +135,7 @@ export async function scoreFit(items, { apiKey } = {}) {
   for (let i = 0; i < items.length; i += BATCH_SIZE) batches.push({ list: items.slice(i, i + BATCH_SIZE), offset: i });
 
   const settled = await Promise.allSettled(
-    batches.map((b) => classifyBatch(client, b.list, b.offset, profile))
+    batches.map((b) => classifyBatch(client, b.list, b.offset, profile, lang))
   );
 
   let scored = 0;

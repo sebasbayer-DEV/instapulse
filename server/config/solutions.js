@@ -9,67 +9,156 @@
 //  Las funciones reciben el detalle de la regla + contexto de la cuenta.
 // ============================================================
 
+import { tx } from "../src/lib/lang.js";
+
+// ctx.lang: "es" (default) | "en".
+const L = (ctx) => (ctx?.lang === "en" ? "en" : "es");
+
 const pct = (x, d = 1) => (typeof x === "number" ? `${x.toFixed(d)}%` : "-");
 
 export const SOLUTIONS = {
-  reachTrend: (detail, ctx) => ({
-    what: "Tu alcance viene cayendo publicacion tras publicacion.",
-    why: `Tu alcance reciente ${detail.changePct < 0 ? "cayó" : "cambió"} ${Math.abs(
-      detail.changePct ?? 0
-    )}% frente a tus posts anteriores (de ~${detail.olderMean ?? "?"} a ~${detail.newerMean ?? "?"} cuentas alcanzadas).`,
-    actions: [
-      "Publica 3 Reels seguidos cambiando SOLO el gancho de los primeros 2 segundos (pregunta, dato impactante, movimiento) y quedate con el que mas retiene.",
-      "Suma 1 pieza 'guardable' esta semana (guia/lista/tips): el contenido que se guarda recupera distribucion.",
-      "Responde TODOS los comentarios en la primera hora: le da senales de actividad al algoritmo justo cuando decide cuanto distribuir.",
-    ],
-    impact: "Recuperar 20-40% del alcance perdido.",
-    time: "1 a 3 semanas.",
-  }),
+  reachTrend: (detail, ctx) => {
+    const lang = L(ctx);
+    return {
+      what: tx(lang, "Tu alcance viene cayendo publicacion tras publicacion.", "Your reach has been dropping post after post."),
+      why: tx(
+        lang,
+        `Tu alcance reciente ${detail.changePct < 0 ? "cayó" : "cambió"} ${Math.abs(
+          detail.changePct ?? 0
+        )}% frente a tus posts anteriores (de ~${detail.olderMean ?? "?"} a ~${detail.newerMean ?? "?"} cuentas alcanzadas).`,
+        `Your recent reach ${detail.changePct < 0 ? "dropped" : "changed"} ${Math.abs(
+          detail.changePct ?? 0
+        )}% compared to your earlier posts (from ~${detail.olderMean ?? "?"} to ~${detail.newerMean ?? "?"} accounts reached).`
+      ),
+      actions:
+        lang === "en"
+          ? [
+              "Post 3 Reels in a row changing ONLY the hook in the first 2 seconds (a question, a striking fact, movement) and keep the one with the best retention.",
+              "Add 1 'saveable' piece this week (guide/list/tips): content that gets saved recovers distribution.",
+              "Reply to ALL comments in the first hour: it sends activity signals to the algorithm right when it decides how far to distribute.",
+            ]
+          : [
+              "Publica 3 Reels seguidos cambiando SOLO el gancho de los primeros 2 segundos (pregunta, dato impactante, movimiento) y quedate con el que mas retiene.",
+              "Suma 1 pieza 'guardable' esta semana (guia/lista/tips): el contenido que se guarda recupera distribucion.",
+              "Responde TODOS los comentarios en la primera hora: le da senales de actividad al algoritmo justo cuando decide cuanto distribuir.",
+            ],
+      impact: tx(lang, "Recuperar 20-40% del alcance perdido.", "Recover 20-40% of the lost reach."),
+      time: tx(lang, "1 a 3 semanas.", "1 to 3 weeks."),
+    };
+  },
 
-  reachRate: (detail, ctx) => ({
-    what: "Cada post llega a una fraccion baja de tus seguidores.",
-    why: `Alcanzas en promedio al ${pct((detail.rate ?? 0) * 100)} de tus ${ctx.followers?.toLocaleString(
-      "es"
-    )} seguidores. Para una cuenta de ${ctx.band.label}, lo sano es ${ctx.band.reachRate[0]}-${ctx.band.reachRate[1]}%.`,
-    actions: [
-      "Optimiza los primeros 3 segundos: arranca con movimiento o una pregunta, sin intro de logo ni relleno.",
-      "Publica en las franjas donde tu audiencia esta mas activa (ver 'mejores horarios') para maximizar el empujon inicial.",
-      "Usa 3-5 hashtags especificos de tu nicho en vez de genericos masivos donde te tapan cuentas enormes.",
-    ],
-    impact: "Subir el reach rate 1-2 puntos porcentuales.",
-    time: "2 a 4 semanas.",
-  }),
+  reachRate: (detail, ctx) => {
+    const lang = L(ctx);
+    return {
+      what: tx(lang, "Cada post llega a una fraccion baja de tus seguidores.", "Each post reaches only a small fraction of your followers."),
+      why: tx(
+        lang,
+        `Alcanzas en promedio al ${pct((detail.rate ?? 0) * 100)} de tus ${ctx.followers?.toLocaleString(
+          "es"
+        )} seguidores. Para una cuenta de ${ctx.band.label}, lo sano es ${ctx.band.reachRate[0]}-${ctx.band.reachRate[1]}%.`,
+        `On average you reach ${pct((detail.rate ?? 0) * 100)} of your ${ctx.followers?.toLocaleString(
+          "en"
+        )} followers. For an account with ${ctx.band.labelEn || ctx.band.label} followers, a healthy range is ${ctx.band.reachRate[0]}-${ctx.band.reachRate[1]}%.`
+      ),
+      actions:
+        lang === "en"
+          ? [
+              "Optimize the first 3 seconds: open with movement or a question, no logo intro or filler.",
+              "Post in the time slots when your audience is most active (see 'best times') to maximize the initial push.",
+              "Use 3-5 hashtags specific to your niche instead of massive generic ones where huge accounts bury you.",
+            ]
+          : [
+              "Optimiza los primeros 3 segundos: arranca con movimiento o una pregunta, sin intro de logo ni relleno.",
+              "Publica en las franjas donde tu audiencia esta mas activa (ver 'mejores horarios') para maximizar el empujon inicial.",
+              "Usa 3-5 hashtags especificos de tu nicho en vez de genericos masivos donde te tapan cuentas enormes.",
+            ],
+      impact: tx(lang, "Subir el reach rate 1-2 puntos porcentuales.", "Raise your reach rate by 1-2 percentage points."),
+      time: tx(lang, "2 a 4 semanas.", "2 to 4 weeks."),
+    };
+  },
 
-  engagementRate: (detail, ctx) => ({
-    what: "Pocas de las cuentas que te ven llegan a interactuar.",
-    why: `Tu engagement rate es ${pct(ctx.avgER)}. Para ${ctx.band.label}, lo sano es ${
-      ctx.band.engagementRate[0]
-    }-${ctx.band.engagementRate[1]}%.`,
-    actions: [
-      "Cierra cada caption con UN solo CTA claro (comenta, guarda O comparte, no los tres): dividir la accion baja la respuesta.",
-      "Haz preguntas binarias faciles ('¿A o B?', '¿Si o no?') para disparar comentarios rapidos.",
-      "Agrega texto en pantalla invitando a guardar ('Guardalo para despues') en el segundo mas util del video.",
-    ],
-    impact: "10-30% mas interacciones por post.",
-    time: "Inmediato a 1 semana.",
-  }),
+  engagementRate: (detail, ctx) => {
+    const lang = L(ctx);
+    return {
+      what: tx(lang, "Pocas de las cuentas que te ven llegan a interactuar.", "Few of the accounts that see you end up interacting."),
+      why: tx(
+        lang,
+        `Tu engagement rate es ${pct(ctx.avgER)}. Para ${ctx.band.label}, lo sano es ${
+          ctx.band.engagementRate[0]
+        }-${ctx.band.engagementRate[1]}%.`,
+        `Your engagement rate is ${pct(ctx.avgER)}. For ${ctx.band.labelEn || ctx.band.label} followers, a healthy range is ${
+          ctx.band.engagementRate[0]
+        }-${ctx.band.engagementRate[1]}%.`
+      ),
+      actions:
+        lang === "en"
+          ? [
+              "End every caption with ONE clear CTA (comment, save OR share, not all three): splitting the action lowers the response.",
+              "Ask easy either/or questions ('A or B?', 'Yes or no?') to trigger quick comments.",
+              "Add on-screen text inviting people to save ('Save this for later') at the most useful second of the video.",
+            ]
+          : [
+              "Cierra cada caption con UN solo CTA claro (comenta, guarda O comparte, no los tres): dividir la accion baja la respuesta.",
+              "Haz preguntas binarias faciles ('¿A o B?', '¿Si o no?') para disparar comentarios rapidos.",
+              "Agrega texto en pantalla invitando a guardar ('Guardalo para despues') en el segundo mas util del video.",
+            ],
+      impact: tx(lang, "10-30% mas interacciones por post.", "10-30% more interactions per post."),
+      time: tx(lang, "Inmediato a 1 semana.", "Immediate to 1 week."),
+    };
+  },
 
-  savesShares: (detail, ctx) => ({
-    what: "Tu contenido se guarda y se comparte poco.",
-    why: `Guardados + compartidos equivalen al ${pct((detail.rate ?? 0) * 100, 2)} de tu alcance. Son la senal MAS fuerte para que el algoritmo te distribuya.`,
-    actions: [
-      "Crea contenido 'guardable': tips numerados, checklists, guias paso a paso, 'errores comunes'.",
-      "Cierra con una lamina-resumen facil de guardar (todo el valor en una sola imagen).",
-      "Pide explicitamente compartir: 'Enviaselo a alguien a quien le sirva'.",
-    ],
-    impact: "Mas guardados = mas alcance organico sostenido en el tiempo.",
-    time: "1 a 2 semanas.",
-  }),
+  savesShares: (detail, ctx) => {
+    const lang = L(ctx);
+    return {
+      what: tx(lang, "Tu contenido se guarda y se comparte poco.", "Your content rarely gets saved or shared."),
+      why: tx(
+        lang,
+        `Guardados + compartidos equivalen al ${pct((detail.rate ?? 0) * 100, 2)} de tu alcance. Son la senal MAS fuerte para que el algoritmo te distribuya.`,
+        `Saves + shares equal ${pct((detail.rate ?? 0) * 100, 2)} of your reach. They are the STRONGEST signal for the algorithm to distribute you.`
+      ),
+      actions:
+        lang === "en"
+          ? [
+              "Create 'saveable' content: numbered tips, checklists, step-by-step guides, 'common mistakes'.",
+              "Close with an easy-to-save summary slide (all the value in a single image).",
+              "Explicitly ask people to share: 'Send this to someone who needs it'.",
+            ]
+          : [
+              "Crea contenido 'guardable': tips numerados, checklists, guias paso a paso, 'errores comunes'.",
+              "Cierra con una lamina-resumen facil de guardar (todo el valor en una sola imagen).",
+              "Pide explicitamente compartir: 'Enviaselo a alguien a quien le sirva'.",
+            ],
+      impact: tx(lang, "Mas guardados = mas alcance organico sostenido en el tiempo.", "More saves = more organic reach sustained over time."),
+      time: tx(lang, "1 a 2 semanas.", "1 to 2 weeks."),
+    };
+  },
 
   postingRegularity: (detail, ctx) => {
     const ppw = detail.postsPerWeek ?? 0;
     const overPosting = ppw > 7;
     const underPosting = ppw < 3;
+    const lang = L(ctx);
+    if (lang === "en") {
+      return {
+        what: overPosting
+          ? "You're over-posting and may be wearing out your audience."
+          : underPosting
+          ? "You post too little, and the algorithm rewards consistency."
+          : "Your posting pace is irregular.",
+        why: `You post ${ppw.toFixed(1)} times per week${
+          detail.cv > 0.5 ? ` and irregularly (high variation between posts)` : ""
+        }.`,
+        actions: [
+          overPosting
+            ? "Drop to 4-5 posts/week and raise the quality of each one; fewer, better-crafted pieces perform better."
+            : "Set 4-5 fixed days/times per week and keep them like an appointment.",
+          "Batch-produce (film 3-4 Reels on the same day) so you don't depend on daily inspiration.",
+          "Use a scheduler (Meta Business Suite) to keep the pace even when you're busy.",
+        ],
+        impact: "A steady pace stabilizes the baseline reach of each post.",
+        time: "2 to 4 weeks.",
+      };
+    }
     return {
       what: overPosting
         ? "Estas sobrepublicando y puedes estar saturando a tu audiencia."
@@ -93,6 +182,21 @@ export const SOLUTIONS = {
 
   hashtagRepetition: (detail, ctx) => {
     const top = detail.topTags?.[0];
+    if (L(ctx) === "en") {
+      return {
+        what: "You almost always repeat the same hashtags.",
+        why: top
+          ? `You use "${top.tag}" in ${Math.round((detail.topShare ?? 0) * 100)}% of your posts. Repeating the same set can read as spam.`
+          : "Your hashtag variety is very low.",
+        actions: [
+          "Build 3-4 sets of 8-10 different hashtags and rotate them between posts.",
+          "In each set mix big (>500k), medium (50-500k) and niche (<50k) hashtags to reach new audiences.",
+          "Drop hashtags that don't add reach (see 'Hashtag analysis') and replace them with other niche ones.",
+        ],
+        impact: "Avoid repetition penalties and reach new niches.",
+        time: "Immediate.",
+      };
+    }
     return {
       what: "Repites casi siempre los mismos hashtags.",
       why: top

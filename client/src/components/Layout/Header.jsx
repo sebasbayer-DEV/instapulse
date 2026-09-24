@@ -3,17 +3,19 @@
 import LangToggle from "../Shared/LangToggle.jsx";
 import { useEffect, useRef, useState } from "react";
 import { Calendar, ChevronDown, Check } from "lucide-react";
+import { tx, locale } from "../../lib/i18n.js";
 
 // Periodo que se analiza. "Ultimas 50" es el valor por defecto (y lo que la IA
 // analiza siempre); los rangos por fecha traen todas las publicaciones del periodo.
+// label/hint son getters: se leen en el idioma actual cada vez.
 export const RANGES = [
-  { id: "50", label: "Últimas 50 publicaciones", hint: "Por defecto" },
-  { id: "7d", label: "Últimos 7 días" },
-  { id: "14d", label: "Últimos 14 días" },
-  { id: "30d", label: "Últimos 30 días" },
-  { id: "90d", label: "Últimos 90 días" },
-  { id: "180d", label: "Últimos 6 meses" },
-  { id: "365d", label: "Último año" },
+  { id: "50", get label() { return tx("Últimas 50 publicaciones", "Last 50 posts"); }, get hint() { return tx("Por defecto", "Default"); } },
+  { id: "7d", get label() { return tx("Últimos 7 días", "Last 7 days"); } },
+  { id: "14d", get label() { return tx("Últimos 14 días", "Last 14 days"); } },
+  { id: "30d", get label() { return tx("Últimos 30 días", "Last 30 days"); } },
+  { id: "90d", get label() { return tx("Últimos 90 días", "Last 90 days"); } },
+  { id: "180d", get label() { return tx("Últimos 6 meses", "Last 6 months"); } },
+  { id: "365d", get label() { return tx("Último año", "Last year"); } },
 ];
 
 function RangePicker({ range, onChange, dates, postCount, disabled }) {
@@ -26,11 +28,11 @@ function RangePicker({ range, onChange, dates, postCount, disabled }) {
     return () => document.removeEventListener("mousedown", close);
   }, [open]);
   const custom = /^(\d{4}-\d{2}-\d{2})_(\d{4}-\d{2}-\d{2})$/.exec(String(range || ""));
-  const current = RANGES.find((r) => r.id === String(range)) || (custom ? { id: "custom", label: "Personalizado" } : RANGES[0]);
+  const current = RANGES.find((r) => r.id === String(range)) || (custom ? { id: "custom", label: tx("Personalizado", "Custom") } : RANGES[0]);
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
   const [from, setFrom] = useState(custom?.[1] || "");
   const [to, setTo] = useState(custom?.[2] || today);
-  const fmt = (d) => new Date(`${d}T12:00:00`).toLocaleDateString("es", { day: "numeric", month: "short", year: d.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric" });
+  const fmt = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(locale(), { day: "numeric", month: "short", year: d.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric" });
   const buttonLabel = custom ? `${fmt(custom[1])} – ${fmt(custom[2])}` : dates;
   const validCustom = from && to && from <= to && to <= today;
   return (
@@ -47,7 +49,7 @@ function RangePicker({ range, onChange, dates, postCount, disabled }) {
       </button>
       {open && (
         <div className="absolute left-0 top-full z-40 mt-1.5 w-72 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl animate-fadein">
-          <p className="px-3 pb-1 pt-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-400">Periodo a analizar</p>
+          <p className="px-3 pb-1 pt-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-400">{tx("Periodo a analizar", "Period to analyze")}</p>
           {RANGES.map((r) => {
             const active = r.id === current.id;
             return (
@@ -68,25 +70,29 @@ function RangePicker({ range, onChange, dates, postCount, disabled }) {
             );
           })}
           <div className={`mt-1 rounded-lg border px-3 py-2.5 ${current.id === "custom" ? "border-ambar/60 bg-ambar/5" : "border-slate-100"}`}>
-            <p className="text-xs font-bold text-slate-700">Personalizado</p>
+            <p className="text-xs font-bold text-slate-700">{tx("Personalizado", "Custom")}</p>
             <div className="mt-1.5 flex items-center gap-1.5">
-              <input type="date" value={from} max={to || today} onChange={(e) => setFrom(e.target.value)} className="min-w-0 flex-1 rounded-md border border-slate-300 px-2 py-1 text-xs" aria-label="Desde" />
-              <span className="text-xs text-slate-400">a</span>
-              <input type="date" value={to} min={from || undefined} max={today} onChange={(e) => setTo(e.target.value)} className="min-w-0 flex-1 rounded-md border border-slate-300 px-2 py-1 text-xs" aria-label="Hasta" />
+              <input type="date" value={from} max={to || today} onChange={(e) => setFrom(e.target.value)} className="min-w-0 flex-1 rounded-md border border-slate-300 px-2 py-1 text-xs" aria-label={tx("Desde", "From")} />
+              <span className="text-xs text-slate-400">{tx("a", "to")}</span>
+              <input type="date" value={to} min={from || undefined} max={today} onChange={(e) => setTo(e.target.value)} className="min-w-0 flex-1 rounded-md border border-slate-300 px-2 py-1 text-xs" aria-label={tx("Hasta", "To")} />
             </div>
             <button
               disabled={!validCustom}
               onClick={() => {
                 setOpen(false);
-                onChange?.(`${from}_${to}`, `del ${fmt(from)} al ${fmt(to)}`);
+                onChange?.(`${from}_${to}`, tx(`del ${fmt(from)} al ${fmt(to)}`, `from ${fmt(from)} to ${fmt(to)}`));
               }}
               className="mt-2 w-full rounded-md bg-carbon py-1.5 text-xs font-bold text-white hover:bg-accent-dark disabled:opacity-40"
             >
-              Ver este periodo
+              {tx("Ver este periodo", "View this period")}
             </button>
           </div>
           <p className="px-3 pb-1.5 pt-2 text-[11px] leading-snug text-slate-500">
-            {postCount != null ? `Ahora: ${postCount} publicaciones en el periodo. ` : ""}Los análisis con IA siempre usan tus últimas 50 publicaciones. Los seguidores día a día solo existen de los últimos 30 días (límite de Instagram).
+            {postCount != null ? tx(`Ahora: ${postCount} publicaciones en el periodo. `, `Now: ${postCount} posts in this period. `) : ""}
+            {tx(
+              "Los análisis con IA siempre usan tus últimas 50 publicaciones. Los seguidores día a día solo existen de los últimos 30 días (límite de Instagram).",
+              "AI analyses always use your last 50 posts. Daily follower data only exists for the last 30 days (Instagram limit)."
+            )}
           </p>
         </div>
       )}
@@ -107,7 +113,7 @@ export default function Header({
         {page.subtitle && <p className="text-sm text-slate-500">{page.subtitle}</p>}
         {profile && (
           <p className="text-xs text-slate-500">
-            @{profile.username} · {profile.followersCount?.toLocaleString("es")} seguidores · {profile.mediaCount} publicaciones
+            @{profile.username} · {profile.followersCount?.toLocaleString(locale())} {tx("seguidores", "followers")} · {profile.mediaCount} {tx("publicaciones", "posts")}
             {isDemo && <span className="ml-2 rounded bg-alerta/20 px-2 py-0.5 text-[10px] font-bold text-alerta">DEMO</span>}
           </p>
         )}

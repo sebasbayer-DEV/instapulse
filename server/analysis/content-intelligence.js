@@ -8,7 +8,8 @@
 //   y por transcripcion de audio de los Reels.)
 // ============================================================
 
-import { TIMEZONE, HOUR_RANGES, STOPWORDS_ES } from "../config/locale.js";
+import { TIMEZONE, HOUR_RANGES, STOPWORDS_ES, DAY_LABELS_EN } from "../config/locale.js";
+import { tx } from "../src/lib/lang.js";
 
 const num = (x) => (typeof x === "number" && !isNaN(x) ? x : 0);
 const mean = (arr) => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0);
@@ -119,7 +120,9 @@ const normDay = (d) => normalize(d);
  * Analiza a que dias y franjas horarias publicas tu mejor contenido
  * (segun engagement rate promedio).
  */
-export function analyzeTiming(posts, timeZone = TIMEZONE) {
+export function analyzeTiming(posts, timeZone = TIMEZONE, lang = "es") {
+  const rangeLabel = (r) => tx(lang, r.label, r.labelEn || r.label);
+  const dayLabel = (d) => tx(lang, d, DAY_LABELS_EN[d] || d);
   const usable = posts.filter((p) => p.insights && typeof p.insights.reach === "number" && !p.insightsError && p.timestamp);
 
   const days = new Map(); // day -> {er[], reach[], count}
@@ -154,14 +157,15 @@ export function analyzeTiming(posts, timeZone = TIMEZONE) {
 
   const byDay = DAY_ORDER.filter((d) => days.has(d)).map((d) => {
     const v = days.get(d);
-    return { day: d, count: v.count, avgER: Number(mean(v.er).toFixed(2)), avgReach: Math.round(mean(v.reach)) };
+    // `day` es una llave (el cliente la usa como id); `dayLabel` es solo para mostrar.
+    return { day: d, dayLabel: dayLabel(d), count: v.count, avgER: Number(mean(v.er).toFixed(2)), avgReach: Math.round(mean(v.reach)) };
   });
 
   const byRange = HOUR_RANGES.filter((r) => ranges.has(r.id)).map((r) => {
     const v = ranges.get(r.id);
     return {
       id: r.id,
-      label: r.label,
+      label: rangeLabel(r),
       hours: `${String(r.from).padStart(2, "0")}:00-${String(r.to).padStart(2, "0")}:00`,
       count: v.count,
       avgER: Number(mean(v.er).toFixed(2)),
@@ -188,7 +192,7 @@ export function analyzeTiming(posts, timeZone = TIMEZONE) {
       return {
         day,
         rangeId: r.id,
-        rangeLabel: r.label,
+        rangeLabel: rangeLabel(r),
         hourFrom: r.from,
         count: v?.count || 0,
         avgER: v ? Number(mean(v.er).toFixed(2)) : 0,
@@ -197,11 +201,20 @@ export function analyzeTiming(posts, timeZone = TIMEZONE) {
   );
 
   // Frase-recomendacion.
-  let recommendation = "Aun no hay suficientes publicaciones para una recomendacion firme de horario.";
+  let recommendation = tx(
+    lang,
+    "Aun no hay suficientes publicaciones para una recomendacion firme de horario.",
+    "There aren't enough posts yet for a solid timing recommendation."
+  );
   if (bestDays.length && bestRanges.length) {
-    const dayNames = bestDays.slice(0, 2).map((d) => capitalize(d.day)).join(" y ");
     const r = bestRanges[0];
-    recommendation = `Tus publicaciones rinden mas los ${dayNames.toLowerCase()} en la franja de ${r.label.toLowerCase()} (${r.hours}). Prioriza esos momentos.`;
+    if (lang === "en") {
+      const dayNames = bestDays.slice(0, 2).map((d) => `${d.dayLabel}s`).join(" and ");
+      recommendation = `Your posts perform best on ${dayNames} in the ${r.label.toLowerCase()} slot (${r.hours}). Prioritize those moments.`;
+    } else {
+      const dayNames = bestDays.slice(0, 2).map((d) => capitalize(d.day)).join(" y ");
+      recommendation = `Tus publicaciones rinden mas los ${dayNames.toLowerCase()} en la franja de ${r.label.toLowerCase()} (${r.hours}). Prioriza esos momentos.`;
+    }
   }
 
   return { timeZone, byDay, byRange, bestDays, bestRanges, recommendation, heatmap };

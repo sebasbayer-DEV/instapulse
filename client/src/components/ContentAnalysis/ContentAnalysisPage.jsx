@@ -7,9 +7,10 @@ import CaptionLengthChart from "./CaptionLengthChart.jsx";
 import CaptionsTab from "./CaptionsTab.jsx";
 import HashtagsTab from "./HashtagsTab.jsx";
 import QuickLinksRow from "./QuickLinksRow.jsx";
+import { tx } from "../../lib/i18n.js";
 
-const SUBTABS = [
-  { id: "formatos", label: "Formatos" },
+const SUBTABS = () => [
+  { id: "formatos", label: tx("Formatos", "Formats") },
   { id: "captions", label: "Captions" },
   { id: "hashtags", label: "Hashtags" },
 ];
@@ -20,7 +21,7 @@ export default function ContentAnalysisPage({ deepContent, categorizationHooks, 
   if (!deepContent) {
     return (
       <div className="rounded-2xl border border-slate-200 bg-white shadow-sm p-6 text-sm text-slate-600 print-card">
-        Aún no hay suficientes publicaciones con datos para este análisis.
+        {tx("Aún no hay suficientes publicaciones con datos para este análisis.", "Not enough posts with data for this analysis yet.")}
       </div>
     );
   }
@@ -32,13 +33,13 @@ export default function ContentAnalysisPage({ deepContent, categorizationHooks, 
           <Search size={18} />
         </span>
         <div>
-          <h2 className="text-lg font-bold text-slate-900">Formatos, captions y hashtags</h2>
-          <p className="text-sm text-slate-600">Descubre qué formatos, estilos de texto y hashtags te dan mejores resultados.</p>
+          <h2 className="text-lg font-bold text-slate-900">{tx("Formatos, captions y hashtags", "Formats, captions & hashtags")}</h2>
+          <p className="text-sm text-slate-600">{tx("Descubre qué formatos, estilos de texto y hashtags te dan mejores resultados.", "See which formats, caption styles and hashtags get you the best results.")}</p>
         </div>
       </div>
 
       <div className="flex gap-1 rounded-xl border border-slate-200 bg-white shadow-sm p-1 print-card">
-        {SUBTABS.map((t) => (
+        {SUBTABS().map((t) => (
           <button
             key={t.id}
             onClick={() => setSubTab(t.id)}

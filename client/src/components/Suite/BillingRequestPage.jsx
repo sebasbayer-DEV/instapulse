@@ -12,6 +12,7 @@ import { fetchBillingRequestInfo, submitBillingRequest, getBilling } from "../..
 import { getStoredAuth } from "../../lib/auth.js";
 import { apiUrl } from "../../lib/api.js";
 import { fmtNum } from "../../lib/money.js";
+import { tx } from "../../lib/i18n.js";
 
 const inputCls = "rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm";
 
@@ -19,7 +20,7 @@ const fileToDataUrl = (file) =>
   new Promise((resolve, reject) => {
     const r = new FileReader();
     r.onload = () => resolve(r.result);
-    r.onerror = () => reject(new Error("No se pudo leer el archivo."));
+    r.onerror = () => reject(new Error(tx("No se pudo leer el archivo.", "Could not read the file.")));
     r.readAsDataURL(file);
   });
 
@@ -43,7 +44,7 @@ export default function BillingRequestPage({ token }) {
       <Centered>
         <div className="max-w-sm rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
           <div className="text-3xl">🔗</div>
-          <p className="mt-2 text-sm font-semibold text-slate-900">Este enlace no está disponible</p>
+          <p className="mt-2 text-sm font-semibold text-slate-900">{tx("Este enlace no está disponible", "This link is not available")}</p>
           <p className="mt-1 text-xs text-slate-500">{state.error}</p>
         </div>
       </Centered>
@@ -54,8 +55,8 @@ export default function BillingRequestPage({ token }) {
       <Centered>
         <div className="max-w-sm rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-sana/15 text-sana"><Check size={26} /></div>
-          <p className="mt-3 text-base font-extrabold text-slate-900">¡Cuenta de cobro enviada!</p>
-          <p className="mt-1 text-sm text-slate-600">{state.recipientName} la recibió en su bandeja y te avisará cuando la revise.</p>
+          <p className="mt-3 text-base font-extrabold text-slate-900">{tx("¡Cuenta de cobro enviada!", "Invoice sent!")}</p>
+          <p className="mt-1 text-sm text-slate-600">{tx(`${state.recipientName} la recibió en su bandeja y te avisará cuando la revise.`, `${state.recipientName} received it in their inbox and will let you know once they review it.`)}</p>
         </div>
       </Centered>
     );
@@ -67,14 +68,14 @@ export default function BillingRequestPage({ token }) {
         <div className="mb-4 flex items-center gap-2.5">
           <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent/10 text-accent-light"><Building2 size={20} /></span>
           <div>
-            <p className="text-[11px] font-extrabold uppercase tracking-widest text-slate-400">Enviar cuenta de cobro a</p>
+            <p className="text-[11px] font-extrabold uppercase tracking-widest text-slate-400">{tx("Enviar cuenta de cobro a", "Send invoice to")}</p>
             <h1 className="text-lg font-extrabold text-slate-900">{state.recipientName}</h1>
           </div>
         </div>
         {loggedIn
           ? <InstaPulseSender token={token} recipientName={state.recipientName} onDone={() => setDone(true)} />
           : <ManualForm token={token} onDone={() => setDone(true)} />}
-        <p className="mt-4 text-center text-[10px] text-slate-400">Enviado de forma segura con Creator Pulse</p>
+        <p className="mt-4 text-center text-[10px] text-slate-400">{tx("Enviado de forma segura con Creator Pulse", "Sent securely with Creator Pulse")}</p>
       </div>
     </div>
   );
@@ -116,22 +117,22 @@ function ManualForm({ token, onDone }) {
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <input value={f.name} onChange={(e) => set("name", e.target.value)} placeholder="Tu nombre o razón social" className={`${inputCls} sm:col-span-2`} />
+        <input value={f.name} onChange={(e) => set("name", e.target.value)} placeholder={tx("Tu nombre o razón social", "Your name or company name")} className={`${inputCls} sm:col-span-2`} />
         <input value={f.doc} onChange={(e) => set("doc", e.target.value)} placeholder="CC / NIT" className={inputCls} />
-        <input value={f.city} onChange={(e) => set("city", e.target.value)} placeholder="Ciudad" className={inputCls} />
-        <input value={f.email} onChange={(e) => set("email", e.target.value)} placeholder="Tu email (para que te respondan)" className={`${inputCls} sm:col-span-2`} />
-        <input value={f.concept} onChange={(e) => set("concept", e.target.value)} placeholder="Concepto (ej. Reel colaborativo)" className={`${inputCls} sm:col-span-2`} />
+        <input value={f.city} onChange={(e) => set("city", e.target.value)} placeholder={tx("Ciudad", "City")} className={inputCls} />
+        <input value={f.email} onChange={(e) => set("email", e.target.value)} placeholder={tx("Tu email (para que te respondan)", "Your email (so they can reply)")} className={`${inputCls} sm:col-span-2`} />
+        <input value={f.concept} onChange={(e) => set("concept", e.target.value)} placeholder={tx("Concepto (ej. Reel colaborativo)", "Concept (e.g. Collab reel)")} className={`${inputCls} sm:col-span-2`} />
         <div className="relative sm:col-span-2">
           <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-400">$</span>
-          <input value={f.amount} onChange={(e) => set("amount", e.target.value.replace(/[^\d]/g, ""))} placeholder="Monto (COP)" inputMode="numeric" className={`${inputCls} w-full pl-7`} />
+          <input value={f.amount} onChange={(e) => set("amount", e.target.value.replace(/[^\d]/g, ""))} placeholder={tx("Monto (COP)", "Amount (COP)")} inputMode="numeric" className={`${inputCls} w-full pl-7`} />
         </div>
       </div>
 
       <div className="mt-4">
-        <p className="text-xs font-semibold text-slate-600">Documentos (cédula, RUT, tu cuenta de cobro en PDF…)</p>
+        <p className="text-xs font-semibold text-slate-600">{tx("Documentos (cédula, RUT, tu cuenta de cobro en PDF…)", "Documents (ID, RUT, your invoice as a PDF…)")}</p>
         <input type="file" accept="application/pdf,image/jpeg,image/png" onChange={(e) => addFile(e.target.files?.[0])} className="hidden" id="req-file" />
         <label htmlFor="req-file" className="mt-2 flex w-fit cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-          <Upload size={14} /> Adjuntar archivo
+          <Upload size={14} /> {tx("Adjuntar archivo", "Attach file")}
         </label>
         {files.length > 0 && (
           <div className="mt-2 space-y-1.5">
@@ -151,7 +152,7 @@ function ManualForm({ token, onDone }) {
         disabled={busy || !f.name.trim() || !f.concept.trim() || !(Number(f.amount) > 0)}
         className="mt-4 flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-white hover:bg-accent-dark disabled:opacity-40"
       >
-        {busy ? <><Loader2 size={15} className="animate-spin" /> Enviando…</> : <><Send size={15} /> Enviar cuenta de cobro</>}
+        {busy ? <><Loader2 size={15} className="animate-spin" /> {tx("Enviando…", "Sending…")}</> : <><Send size={15} /> {tx("Enviar cuenta de cobro", "Send invoice")}</>}
       </button>
     </div>
   );
@@ -206,10 +207,10 @@ function InstaPulseSender({ token, recipientName, onDone }) {
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <p className="text-sm text-slate-600">Elegí una de tus cuentas de cobro para enviársela a <b>{recipientName}</b>:</p>
+      <p className="text-sm text-slate-600">{tx("Elegí una de tus cuentas de cobro para enviársela a", "Choose one of your invoices to send to")} <b>{recipientName}</b>:</p>
       {invoices.length === 0 ? (
         <p className="mt-3 rounded-xl bg-slate-50 p-3 text-xs text-slate-500">
-          No tenés cuentas de cobro todavía. Podés <button onClick={() => setManual(true)} className="font-bold text-accent-light underline">cargar los datos a mano</button>.
+          {tx("No tenés cuentas de cobro todavía. Podés", "You don't have any invoices yet. You can")} <button onClick={() => setManual(true)} className="font-bold text-accent-light underline">{tx("cargar los datos a mano", "enter the details manually")}</button>.
         </p>
       ) : (
         <div className="mt-3 space-y-1.5">
@@ -230,16 +231,16 @@ function InstaPulseSender({ token, recipientName, onDone }) {
       )}
 
       {documents.length > 0 && selected && (
-        <p className="mt-3 text-[11px] text-slate-500">Se adjuntan: {documents.map((d) => d.label).join(", ")}.</p>
+        <p className="mt-3 text-[11px] text-slate-500">{tx("Se adjuntan:", "Attached:")} {documents.map((d) => d.label).join(", ")}.</p>
       )}
       {error && <p className="mt-3 text-sm text-quemada">⚠️ {error}</p>}
       {invoices.length > 0 && (
         <button onClick={send} disabled={busy || !selected} className="mt-4 flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-white hover:bg-accent-dark disabled:opacity-40">
-          {busy ? <><Loader2 size={15} className="animate-spin" /> Enviando…</> : <><Send size={15} /> Enviar a {recipientName}</>}
+          {busy ? <><Loader2 size={15} className="animate-spin" /> {tx("Enviando…", "Sending…")}</> : <><Send size={15} /> {tx("Enviar a", "Send to")} {recipientName}</>}
         </button>
       )}
       <button onClick={() => setManual(true)} className="mt-2 w-full text-center text-xs font-semibold text-slate-500 hover:text-slate-700">
-        …o cargar los datos a mano
+        {tx("…o cargar los datos a mano", "…or enter the details manually")}
       </button>
     </div>
   );

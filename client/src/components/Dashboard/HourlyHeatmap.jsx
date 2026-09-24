@@ -1,9 +1,11 @@
 // Heatmap dia x franja horaria (violeta -> rosa -> rojo segun engagement rate).
 // Consume analysis.contentIntelligence.timing.heatmap (backend: content-intelligence.js).
 import { Target } from "lucide-react";
+import { tx } from "../../lib/i18n.js";
 
 const DAY_ORDER = ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"];
-const DAY_LABEL = { lunes: "Lun", martes: "Mar", miercoles: "Mié", jueves: "Jue", viernes: "Vie", sabado: "Sáb", domingo: "Dom" };
+const DAY_LABEL_ES = { lunes: "Lun", martes: "Mar", miercoles: "Mié", jueves: "Jue", viernes: "Vie", sabado: "Sáb", domingo: "Dom" };
+const DAY_LABEL_EN = { lunes: "Mon", martes: "Tue", miercoles: "Wed", jueves: "Thu", viernes: "Fri", sabado: "Sat", domingo: "Sun" };
 
 // Escala de color por intensidad (0-1): indigo -> purpura -> fucsia -> rosa -> rojo.
 const STOPS = [
@@ -32,8 +34,9 @@ function intensityColor(t) {
 export default function HourlyHeatmap({ timing }) {
   const heatmap = timing?.heatmap;
   if (!heatmap?.length) {
-    return <p className="text-slate-600">No hay suficientes publicaciones para el heatmap horario.</p>;
+    return <p className="text-slate-600">{tx("No hay suficientes publicaciones para el heatmap horario.", "Not enough posts for the hourly heatmap.")}</p>;
   }
+  const DAY_LABEL = tx(DAY_LABEL_ES, DAY_LABEL_EN);
 
   // Columnas (franjas horarias), en el orden en que llegan del backend (ya ordenadas por hora).
   const ranges = [];
@@ -84,8 +87,8 @@ export default function HourlyHeatmap({ timing }) {
           key={key}
           title={
             has
-              ? `${isBest ? "🎯 Mejor momento — " : ""}${DAY_LABEL[day]} ${r.hourFrom}h: ER ${cell.avgER}% (${cell.count} post${cell.count > 1 ? "s" : ""})`
-              : `${DAY_LABEL[day]} ${r.hourFrom}h: sin publicaciones`
+              ? `${isBest ? tx("🎯 Mejor momento — ", "🎯 Best time — ") : ""}${DAY_LABEL[day]} ${r.hourFrom}h: ER ${cell.avgER}% (${cell.count} post${cell.count > 1 ? "s" : ""})`
+              : tx(`${DAY_LABEL[day]} ${r.hourFrom}h: sin publicaciones`, `${DAY_LABEL[day]} ${r.hourFrom}h: no posts`)
           }
           className={`relative aspect-square animate-fadein rounded-[3px] transition-transform ${
             isBest ? "z-10 scale-110 ring-2 ring-slate-900 shadow-[0_0_8px_rgba(15,23,42,0.45)]" : ""
@@ -119,8 +122,11 @@ export default function HourlyHeatmap({ timing }) {
         </div>
       </div>
       <p className="mt-3 text-xs text-slate-500">
-        <span className="text-slate-900">★</span> = tus momentos más confiables (mayor engagement, con más de una publicación). Basado en el
-        engagement rate promedio por día y franja horaria ({timing.timeZone}). Celdas grises = sin publicaciones.
+        <span className="text-slate-900">★</span>{" "}
+        {tx(
+          `= tus momentos más confiables (mayor engagement, con más de una publicación). Basado en el engagement rate promedio por día y franja horaria (${timing.timeZone}). Celdas grises = sin publicaciones.`,
+          `= your most reliable times (highest engagement, with more than one post). Based on average engagement rate by day and time slot (${timing.timeZone}). Gray cells = no posts.`
+        )}
       </p>
     </div>
   );

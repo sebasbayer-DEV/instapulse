@@ -6,11 +6,12 @@ import { Trophy } from "lucide-react";
 import { categoryIcon, categoryColor } from "../../lib/categoryVisuals.js";
 import { fmtNumber } from "../../lib/categoryStats.js";
 import CategoryPostRow from "./CategoryPostRow.jsx";
+import { tx } from "../../lib/i18n.js";
 
-const TABS = [
-  { id: "resumen", label: "Resumen" },
-  { id: "publicaciones", label: "Publicaciones" },
-  { id: "analisis", label: "Análisis" },
+const getTabs = () => [
+  { id: "resumen", label: tx("Resumen", "Overview") },
+  { id: "publicaciones", label: tx("Publicaciones", "Posts") },
+  { id: "analisis", label: tx("Análisis", "Analysis") },
 ];
 
 function Stat({ value, label }) {
@@ -61,7 +62,7 @@ export default function CategoryDetailPanel({ category, baselineER, onViewAll })
   if (!category) {
     return (
       <div className="flex h-full items-center justify-center rounded-2xl border border-slate-200 bg-white shadow-sm p-8 text-center text-sm text-slate-500 print-card">
-        Elige una categoría de la tabla para ver su detalle.
+        {tx("Elige una categoría de la tabla para ver su detalle.", "Pick a category from the table to see its details.")}
       </div>
     );
   }
@@ -81,13 +82,13 @@ export default function CategoryDetailPanel({ category, baselineER, onViewAll })
         </div>
         {category.lift >= 15 && (
           <span className="flex shrink-0 items-center gap-1 rounded-full bg-accent/15 px-2.5 py-1 text-[11px] font-bold text-accent-light">
-            <Trophy size={12} /> Mejor categoría
+            <Trophy size={12} /> {tx("Mejor categoría", "Top category")}
           </span>
         )}
       </div>
 
       <div className="flex gap-4 border-b border-slate-200 px-4">
-        {TABS.map((t) => (
+        {getTabs().map((t) => (
           <button
             key={t.id}
             onClick={() => setTab(t.id)}
@@ -104,13 +105,13 @@ export default function CategoryDetailPanel({ category, baselineER, onViewAll })
         {tab === "resumen" && (
           <div className="space-y-5">
             <div>
-              <div className="mb-2 text-sm font-semibold text-slate-600">Rendimiento de {category.nombre}</div>
+              <div className="mb-2 text-sm font-semibold text-slate-600">{tx(`Rendimiento de ${category.nombre}`, `${category.nombre} performance`)}</div>
               <div className="flex items-center justify-between gap-3">
                 <div className="grid flex-1 grid-cols-2 gap-3">
                   <Stat value={`${category.avgER}%`} label="Engagement Rate" />
-                  <Stat value={fmtNumber(avgReach)} label="Alcance promedio" />
-                  <Stat value={fmtNumber(totalInteractions)} label="Interacciones totales" />
-                  <Stat value={category.count} label="Posts publicados" />
+                  <Stat value={fmtNumber(avgReach)} label={tx("Alcance promedio", "Avg. reach")} />
+                  <Stat value={fmtNumber(totalInteractions)} label={tx("Interacciones totales", "Total interactions")} />
+                  <Stat value={category.count} label={tx("Posts publicados", "Posts published")} />
                 </div>
                 <Sparkline posts={posts} />
               </div>
@@ -118,16 +119,16 @@ export default function CategoryDetailPanel({ category, baselineER, onViewAll })
 
             <div>
               <div className="mb-2 flex items-center justify-between">
-                <span className="text-sm font-semibold text-slate-600">Mejores publicaciones</span>
+                <span className="text-sm font-semibold text-slate-600">{tx("Mejores publicaciones", "Top posts")}</span>
                 <button onClick={() => setTab("publicaciones")} className="text-xs font-semibold text-accent-light hover:underline">
-                  Ver todas &gt;
+                  {tx("Ver todas >", "View all >")}
                 </button>
               </div>
               <div className="space-y-1">
                 {bestPosts.slice(0, 5).map((p) => (
                   <CategoryPostRow key={p.id} post={p} />
                 ))}
-                {!bestPosts.length && <p className="text-xs text-slate-500">Sin publicaciones con datos suficientes.</p>}
+                {!bestPosts.length && <p className="text-xs text-slate-500">{tx("Sin publicaciones con datos suficientes.", "No posts with enough data.")}</p>}
               </div>
             </div>
           </div>
@@ -138,7 +139,7 @@ export default function CategoryDetailPanel({ category, baselineER, onViewAll })
             {bestPosts.map((p) => (
               <CategoryPostRow key={p.id} post={p} />
             ))}
-            {!bestPosts.length && <p className="text-xs text-slate-500">Sin publicaciones con datos suficientes.</p>}
+            {!bestPosts.length && <p className="text-xs text-slate-500">{tx("Sin publicaciones con datos suficientes.", "No posts with enough data.")}</p>}
           </div>
         )}
 
@@ -146,18 +147,24 @@ export default function CategoryDetailPanel({ category, baselineER, onViewAll })
           <div className="space-y-4 text-sm">
             {category.descripcion && <p className="text-slate-600">{category.descripcion}</p>}
             <div className="rounded-xl border border-slate-200 bg-slate-100 p-3 text-slate-600">
-              Esta categoría tiene un ER de <b className="text-slate-900">{category.avgER}%</b> frente al promedio de tu
-              cuenta de <b className="text-slate-900">{baselineER}%</b>, es decir{" "}
+              {tx("Esta categoría tiene un ER de ", "This category has an ER of ")}
+              <b className="text-slate-900">{category.avgER}%</b>
+              {tx(" frente al promedio de tu cuenta de ", " vs. your account average of ")}
+              <b className="text-slate-900">{baselineER}%</b>
+              {tx(", es decir ", ", a ")}
               <b className={category.lift >= 0 ? "text-sana" : "text-quemada"}>
                 {category.lift > 0 ? "+" : ""}
                 {category.lift}%
               </b>{" "}
-              de lift.
+              {tx("de lift.", "lift.")}
             </div>
             {category.stats.trendPct != null && (
               <div className="rounded-xl border border-slate-200 bg-slate-100 p-3 text-slate-600">
-                Comparando tus publicaciones más recientes de esta categoría contra las más antiguas, el ER{" "}
-                {category.stats.trendPct >= 0 ? "subió" : "bajó"}{" "}
+                {tx(
+                  "Comparando tus publicaciones más recientes de esta categoría contra las más antiguas, el ER",
+                  "Comparing your most recent posts in this category with the older ones, ER",
+                )}{" "}
+                {category.stats.trendPct >= 0 ? tx("subió", "rose") : tx("bajó", "fell")}{" "}
                 <b className={category.stats.trendPct >= 0 ? "text-sana" : "text-quemada"}>
                   {category.stats.trendPct > 0 ? "+" : ""}
                   {category.stats.trendPct}%

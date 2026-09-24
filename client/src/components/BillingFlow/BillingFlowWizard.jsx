@@ -1,18 +1,19 @@
 import { useState } from "react";
 import { ChevronRight, ChevronLeft, Loader2 } from "lucide-react";
 import { submitBillingFlow } from "../../lib/suiteApi.js";
+import { tx } from "../../lib/i18n.js";
 import Step1PersonalData from "./steps/Step1PersonalData.jsx";
 import Step2Documents from "./steps/Step2Documents.jsx";
 import Step3Signature from "./steps/Step3Signature.jsx";
 import Step4Preview from "./steps/Step4Preview.jsx";
 import Step5Account from "./steps/Step5Account.jsx";
 
-const STEPS = [
-  { number: 1, label: "Datos personales", icon: "📋" },
-  { number: 2, label: "Documentos", icon: "📄" },
-  { number: 3, label: "Firma", icon: "✍️" },
-  { number: 4, label: "Vista previa", icon: "👁️" },
-  { number: 5, label: "Crear cuenta", icon: "✅" },
+const STEPS = () => [
+  { number: 1, label: tx("Datos personales", "Personal data"), icon: "📋" },
+  { number: 2, label: tx("Documentos", "Documents"), icon: "📄" },
+  { number: 3, label: tx("Firma", "Signature"), icon: "✍️" },
+  { number: 4, label: tx("Vista previa", "Preview"), icon: "👁️" },
+  { number: 5, label: tx("Crear cuenta", "Create account"), icon: "✅" },
 ];
 
 export default function BillingFlowWizard({ companyName, companyNit, companyLogo, token }) {
@@ -81,7 +82,7 @@ export default function BillingFlowWizard({ companyName, companyNit, companyLogo
 
   const handleNext = async () => {
     if (!canProceed()) {
-      setError("Por favor completa todos los campos requeridos.");
+      setError(tx("Por favor completa todos los campos requeridos.", "Please fill in all required fields."));
       return;
     }
     setError(null);
@@ -97,7 +98,7 @@ export default function BillingFlowWizard({ companyName, companyNit, companyLogo
 
   const handleSubmit = async () => {
     if (!canProceed()) {
-      setError("Por favor completa todos los campos requeridos.");
+      setError(tx("Por favor completa todos los campos requeridos.", "Please fill in all required fields."));
       return;
     }
 
@@ -144,7 +145,7 @@ export default function BillingFlowWizard({ companyName, companyNit, companyLogo
 
       // Éxito: mostrar mensaje
       setError(null);
-      alert("✅ Cuenta de cobro enviada exitosamente. La empresa recibirá tu información para revisarla.");
+      alert(tx("✅ Cuenta de cobro enviada exitosamente. La empresa recibirá tu información para revisarla.", "✅ Invoice sent successfully. The company will receive your information for review."));
 
       // Redirigir al inicio o página de éxito
       setTimeout(() => {
@@ -179,7 +180,7 @@ export default function BillingFlowWizard({ companyName, companyNit, companyLogo
               <img src={companyLogo} alt={companyName} className="h-12 w-12 rounded object-cover" />
             )}
             <div>
-              <h1 className="text-2xl font-bold text-slate-900">Crear cuenta de cobro</h1>
+              <h1 className="text-2xl font-bold text-slate-900">{tx("Crear cuenta de cobro", "Create invoice")}</h1>
               <p className="text-sm text-slate-600">{companyName}</p>
             </div>
           </div>
@@ -189,7 +190,7 @@ export default function BillingFlowWizard({ companyName, companyNit, companyLogo
         <div className="mb-8 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="mb-4 flex items-center justify-between">
             <span className="text-sm font-semibold text-slate-900">
-              Paso {step} de 5
+              {tx(`Paso ${step} de 5`, `Step ${step} of 5`)}
             </span>
             <span className="text-xs text-slate-500">{Math.round(progress)}%</span>
           </div>
@@ -200,7 +201,7 @@ export default function BillingFlowWizard({ companyName, companyNit, companyLogo
             />
           </div>
           <div className="mt-4 flex gap-2">
-            {STEPS.map((s) => (
+            {STEPS().map((s) => (
               <div key={s.number} className="flex flex-col items-center gap-1">
                 <div
                   className={`flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold transition ${
@@ -234,7 +235,7 @@ export default function BillingFlowWizard({ companyName, companyNit, companyLogo
               disabled={step === 1}
               className="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40"
             >
-              <ChevronLeft size={14} /> Atrás
+              <ChevronLeft size={14} /> {tx("Atrás", "Back")}
             </button>
             <button
               onClick={step === 5 ? handleSubmit : handleNext}
@@ -245,7 +246,7 @@ export default function BillingFlowWizard({ companyName, companyNit, companyLogo
                 <Loader2 size={14} className="animate-spin" />
               ) : (
                 <>
-                  {step === 5 ? "Crear cuenta" : "Siguiente"}
+                  {step === 5 ? tx("Crear cuenta", "Create account") : tx("Siguiente", "Next")}
                   {step < 5 && <ChevronRight size={14} />}
                 </>
               )}

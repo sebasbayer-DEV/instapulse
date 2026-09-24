@@ -4,6 +4,7 @@
 // ultima vez mientras llegan los nuevos.
 import { Loader2 } from "lucide-react";
 import { useElapsed, mmss } from "../AI/AiRunModal.jsx";
+import { tx } from "../../lib/i18n.js";
 
 export default function RefreshBanner({ startedAt, label }) {
   const secs = useElapsed(true, startedAt);
@@ -15,8 +16,8 @@ export default function RefreshBanner({ startedAt, label }) {
     >
       <Loader2 size={16} className="shrink-0 animate-spin text-ambar" />
       <span className="min-w-0 flex-1 truncate text-sm">
-        <strong className="font-extrabold">{label || "Actualizando tus datos"}</strong>
-        <span className="text-white/60"> · puedes seguir usando Creator Pulse, ves los de la última vez</span>
+        <strong className="font-extrabold">{label || tx("Actualizando tus datos", "Updating your data")}</strong>
+        <span className="text-white/60">{tx(" · puedes seguir usando Creator Pulse, ves los de la última vez", " · you can keep using Creator Pulse with your last data")}</span>
       </span>
       <span className="shrink-0 text-xs font-semibold tabular-nums text-white/60">{mmss(secs)}</span>
       {/* Barra que se desliza: indica que sigue trabajando */}

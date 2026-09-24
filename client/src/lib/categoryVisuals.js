@@ -19,19 +19,19 @@ import {
 } from "lucide-react";
 
 const KEYWORD_ICONS = [
-  { test: /viaj/i, icon: Plane },
-  { test: /vida personal|personal/i, icon: User },
-  { test: /futbol|deporte|mundial|f[uú]tbol/i, icon: Trophy },
-  { test: /politic|elecci[oó]n/i, icon: Landmark },
-  { test: /opini[oó]n|reflexi[oó]n/i, icon: MessageCircle },
-  { test: /c[aá]mara|backstage|detr[aá]s/i, icon: Camera },
-  { test: /tip|consejo/i, icon: Lightbulb },
-  { test: /humor|comedia/i, icon: Laugh },
-  { test: /tecnolog|inteligencia artificial|\bia\b/i, icon: Cpu },
-  { test: /comida|gastro/i, icon: Utensils },
-  { test: /m[uú]sica/i, icon: Music },
-  { test: /amor|relaci[oó]n|pareja/i, icon: Heart },
-  { test: /trabajo|negocio|emprend/i, icon: Briefcase },
+  { test: /viaj|travel|trip/i, icon: Plane },
+  { test: /vida personal|personal|lifestyle/i, icon: User },
+  { test: /futbol|deporte|mundial|f[uú]tbol|sport|soccer|football|world cup/i, icon: Trophy },
+  { test: /politic|elecci[oó]n|election/i, icon: Landmark },
+  { test: /opini[oó]n|reflexi[oó]n|reflection/i, icon: MessageCircle },
+  { test: /c[aá]mara|backstage|detr[aá]s|camera|behind/i, icon: Camera },
+  { test: /tip|consejo|advice/i, icon: Lightbulb },
+  { test: /humor|comedia|comedy|funny/i, icon: Laugh },
+  { test: /tecnolog|inteligencia artificial|\bia\b|tech|artificial intelligence|\bai\b/i, icon: Cpu },
+  { test: /comida|gastro|food/i, icon: Utensils },
+  { test: /m[uú]sica|music/i, icon: Music },
+  { test: /amor|relaci[oó]n|pareja|love|relationship|dating/i, icon: Heart },
+  { test: /trabajo|negocio|emprend|work|business|entrepreneur/i, icon: Briefcase },
 ];
 
 const PALETTE = [

@@ -1,6 +1,7 @@
 import { Upload, Trash2, Eye, Download, FileIcon, Edit2, Loader2 } from "lucide-react";
 import { useRef, useState, useEffect } from "react";
 import { openDocInTab, downloadDoc } from "../../lib/docPreview.js";
+import { tx, locale } from "../../lib/i18n.js";
 
 const LABEL_BY_KIND = {
   cedula: "Cédula",
@@ -8,6 +9,15 @@ const LABEL_BY_KIND = {
   seguridad_social: "Seguridad Social",
   bancaria: "Certificación Bancaria",
 };
+
+// Nombre visible en la interfaz (el label en español se sigue guardando con el documento).
+const displayLabelFor = (kind) =>
+  ({
+    cedula: tx("Cédula", "ID card (Cédula)"),
+    rut: "RUT",
+    seguridad_social: tx("Seguridad Social", "Social Security"),
+    bancaria: tx("Certificación Bancaria", "Bank Certificate"),
+  })[kind] || tx("Documento", "Document");
 
 export default function DocumentSlot({ kind, document, onUpload, onDelete, onUpdate }) {
   const [preview, setPreview] = useState(null);
@@ -25,6 +35,7 @@ export default function DocumentSlot({ kind, document, onUpload, onDelete, onUpd
   }, [document]);
 
   const label = LABEL_BY_KIND[kind] || "Documento";
+  const displayLabel = displayLabelFor(kind);
 
   const handleOpenDoc = async () => {
     setLoadingAction("view");
@@ -96,14 +107,14 @@ export default function DocumentSlot({ kind, document, onUpload, onDelete, onUpd
         <div className="flex flex-col items-center gap-2">
           <Upload size={28} className="text-slate-400" />
           <div>
-            <p className="font-semibold text-slate-900">Subir {label}</p>
-            <p className="text-xs text-slate-500">JPG, PNG o PDF, máximo 8MB</p>
+            <p className="font-semibold text-slate-900">{tx("Subir", "Upload")} {displayLabel}</p>
+            <p className="text-xs text-slate-500">{tx("JPG, PNG o PDF, máximo 8MB", "JPG, PNG or PDF, max 8MB")}</p>
           </div>
           <button
             onClick={() => inputRef.current?.click()}
             className="mt-3 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white hover:bg-accent-dark"
           >
-            Seleccionar archivo
+            {tx("Seleccionar archivo", "Select file")}
           </button>
         </div>
       </div>
@@ -117,14 +128,14 @@ export default function DocumentSlot({ kind, document, onUpload, onDelete, onUpd
     <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
       <div className="flex items-start justify-between gap-3">
         <div className="flex-1">
-          <h4 className="font-semibold text-slate-900">{label}</h4>
+          <h4 className="font-semibold text-slate-900">{displayLabel}</h4>
           <p className="mt-1 text-sm text-slate-600">
             {document.fileName || document.label}
           </p>
           <p className="mt-1 text-xs text-slate-500">
             {document.size ? `${(document.size / 1024).toFixed(1)} KB` : "N/A"} •{" "}
             {document.uploadedAt
-              ? new Date(document.uploadedAt).toLocaleDateString("es-CO")
+              ? new Date(document.uploadedAt).toLocaleDateString(locale())
               : "N/A"}
           </p>
         </div>
@@ -132,7 +143,7 @@ export default function DocumentSlot({ kind, document, onUpload, onDelete, onUpd
         {isImage && preview && (
           <img
             src={preview}
-            alt={label}
+            alt={displayLabel}
             className="h-16 w-16 rounded object-cover"
           />
         )}
@@ -150,7 +161,7 @@ export default function DocumentSlot({ kind, document, onUpload, onDelete, onUpd
           className="flex flex-1 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
         >
           {loadingAction === "view" ? <Loader2 size={14} className="animate-spin" /> : <Eye size={14} />}
-          Ver
+          {tx("Ver", "View")}
         </button>
         <button
           onClick={handleDownloadDoc}
@@ -158,14 +169,14 @@ export default function DocumentSlot({ kind, document, onUpload, onDelete, onUpd
           className="flex flex-1 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
         >
           {loadingAction === "download" ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
-          Descargar
+          {tx("Descargar", "Download")}
         </button>
         <button
           onClick={() => inputRef.current?.click()}
           disabled={loadingAction !== null}
           className="flex flex-1 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
         >
-          <Edit2 size={14} /> Cambiar
+          <Edit2 size={14} /> {tx("Cambiar", "Replace")}
         </button>
         <button
           onClick={() => onDelete(document.id)}
@@ -195,7 +206,7 @@ export default function DocumentSlot({ kind, document, onUpload, onDelete, onUpd
           }
           className="h-4 w-4 rounded border-slate-300 text-accent"
         />
-        <span className="text-sm text-slate-700">Adjuntar por defecto</span>
+        <span className="text-sm text-slate-700">{tx("Adjuntar por defecto", "Attach by default")}</span>
       </label>
     </div>
   );

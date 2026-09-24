@@ -1,4 +1,5 @@
 // Tres tarjetas resumen con enlaces reales a donde vive el detalle completo.
+import { tx } from "../../lib/i18n.js";
 function Rank({ n }) {
   return <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[10px] font-bold text-slate-600">{n}</span>;
 }
@@ -38,9 +39,9 @@ export default function QuickLinksRow({ hooks, hashtags, bestRanges, onGoToHooks
 
   return (
     <div className="grid grid-cols-1 gap-4">
-      <QuickCard title="Hooks que mejor funcionan" items={hookItems} emptyText="Analiza tu contenido con IA para ver esto." cta="Ver análisis completo" onCta={onGoToHooks} />
-      <QuickCard title="Hashtags que más te impulsan" items={hashtagItems} emptyText="Sin hashtags suficientes." cta="Ver todos los hashtags" onCta={onGoToHashtags} />
-      <QuickCard title="Mejores horas para publicar" items={timeItems} emptyText="Aún no hay patrón de horario." cta="Ver calendario completo" onCta={onGoToTimes} />
+      <QuickCard title={tx("Hooks que mejor funcionan", "Top-performing hooks")} items={hookItems} emptyText={tx("Analiza tu contenido con IA para ver esto.", "Analyze your content with AI to see this.")} cta={tx("Ver análisis completo", "View full analysis")} onCta={onGoToHooks} />
+      <QuickCard title={tx("Hashtags que más te impulsan", "Hashtags that boost you most")} items={hashtagItems} emptyText={tx("Sin hashtags suficientes.", "Not enough hashtags.")} cta={tx("Ver todos los hashtags", "View all hashtags")} onCta={onGoToHashtags} />
+      <QuickCard title={tx("Mejores horas para publicar", "Best times to post")} items={timeItems} emptyText={tx("Aún no hay patrón de horario.", "No timing pattern yet.")} cta={tx("Ver calendario completo", "View full calendar")} onCta={onGoToTimes} />
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from "react";
-import { useLang } from "./lib/i18n.js";
+import { useLang, tx, locale } from "./lib/i18n.js";
 import { RefreshCw } from "lucide-react";
 import { fetchReport, transcribeReels, categorizeContent, generateIdeas, analyzeSentiment, completeOAuthLogin, getPlan, addPlanItem } from "./lib/api.js";
 import { MOCK_REPORT } from "./lib/mock.js";
@@ -68,11 +68,12 @@ function parseBillingFlow() {
 function dateRangeLabel(posts) {
   const times = (posts || []).filter((p) => p.timestamp).map((p) => new Date(p.timestamp).getTime());
   if (!times.length) return null;
-  const fmt = (t) => new Date(t).toLocaleDateString("es", { day: "2-digit", month: "short" });
+  const fmt = (t) => new Date(t).toLocaleDateString(locale(), { day: "2-digit", month: "short" });
   return `${fmt(Math.min(...times))} - ${fmt(Math.max(...times))}`;
 }
 
-const NAV_LABELS = Object.fromEntries(NAV_ITEMS.map((n) => [n.id, n.label]));
+// Función (no constante): las etiquetas se leen en el idioma actual.
+const navLabel = (id) => NAV_ITEMS.find((n) => n.id === id)?.label;
 
 export default function App() {
   // Re-render de toda la app al cambiar de idioma (los textos usan tx()).
@@ -141,15 +142,15 @@ export default function App() {
     try {
       const fresh = await fetchReport({ limit: used, refresh: force });
       setReport(fresh);
-      setToast({ message: "Tus datos están al día" });
+      setToast({ message: tx("Tus datos están al día", "Your data is up to date") });
     } catch (err) {
-      setToast({ type: "error", message: `No se pudieron actualizar los datos: ${err.message}. Sigues viendo los de la última vez.` });
+      setToast({ type: "error", message: tx(`No se pudieron actualizar los datos: ${err.message}. Sigues viendo los de la última vez.`, `Couldn't update your data: ${err.message}. You're still seeing the last version.`) });
     } finally {
       bgRunning.current = false;
       setBgRefresh(null);
       // Si mientras tanto eligieron otro periodo, se carga ese ahora.
       if (rangeRef.current !== used) {
-        const label = pendingRange.current || "Cargando el periodo elegido";
+        const label = pendingRange.current || tx("Cargando el periodo elegido", "Loading the selected period");
         pendingRange.current = null;
         setTimeout(() => refreshRef.current?.({ label }), 0);
       }
@@ -169,7 +170,7 @@ export default function App() {
       /* sin storage: solo no se recuerda */
     }
     if (demo) return;
-    refreshInBackground({ label: `Cargando ${label.toLowerCase()}` });
+    refreshInBackground({ label: tx(`Cargando ${label.toLowerCase()}`, `Loading ${label.toLowerCase()}`) });
   };
 
   const load = useCallback(async ({ refresh = false, useDemo = demo } = {}) => {
@@ -189,7 +190,7 @@ export default function App() {
       setReport(data);
       if (data.stale) refreshInBackground();
     } catch (err) {
-      setError(err.details || { message: err.message, hint: "Revisa que el backend este corriendo en el puerto 3001." });
+      setError(err.details || { message: err.message, hint: tx("Revisa que el backend este corriendo en el puerto 3001.", "Check that the backend is running on port 3001.") });
     } finally {
       setLoading(false);
     }
@@ -307,24 +308,24 @@ export default function App() {
       if (kind === "transcribe" || kind === "monthly") {
         try {
           const r = await transcribeReels({ limit: 50 }); // la IA siempre sobre las ultimas 50 (recomendado)
-          lines.push(`${r.transcritos}/${r.totalReels} Reels transcritos (${r.nuevos} nuevos)`);
+          lines.push(tx(`${r.transcritos}/${r.totalReels} Reels transcritos (${r.nuevos} nuevos)`, `${r.transcritos}/${r.totalReels} Reels transcribed (${r.nuevos} new)`));
         } catch (err) {
           // En el mensual, sin Deepgram igual se corre el analisis (con captions).
           if (kind === "transcribe") throw err;
-          lines.push(`Transcripción omitida: ${err.message}`);
+          lines.push(tx(`Transcripción omitida: ${err.message}`, `Transcription skipped: ${err.message}`));
         }
         setAiJob((j) => ({ ...j, minStep: 1 }));
       }
       if (kind === "analysis" || kind === "monthly") {
         const r = await categorizeContent({ limit: 50, force: true });
-        lines.push(`${r.analyzedPosts} publicaciones analizadas con ${r.model}`);
-        lines.push(`${r.categorias.length} temas y ${r.hooks.length} tipos de hook`);
-        if (r.diagnostico?.recomendaciones?.length) lines.push(`${r.diagnostico.recomendaciones.length} recomendaciones priorizadas`);
+        lines.push(tx(`${r.analyzedPosts} publicaciones analizadas con ${r.model}`, `${r.analyzedPosts} posts analyzed with ${r.model}`));
+        lines.push(tx(`${r.categorias.length} temas y ${r.hooks.length} tipos de hook`, `${r.categorias.length} topics and ${r.hooks.length} hook types`));
+        if (r.diagnostico?.recomendaciones?.length) lines.push(tx(`${r.diagnostico.recomendaciones.length} recomendaciones priorizadas`, `${r.diagnostico.recomendaciones.length} prioritized recommendations`));
       }
       setAiJob((j) => ({ ...j, minStep: 99 })); // ultimo paso: actualizar el dashboard
       // El resultado ya quedo guardado en el servidor; si la recarga falla
       // (ej. un redeploy justo en ese momento) se reintenta sin refrescar Meta.
-      if (!(await reloadWithRetry())) lines.push("Tus resultados quedaron guardados; si no los ves, pulsa «Actualizar datos».");
+      if (!(await reloadWithRetry())) lines.push(tx("Tus resultados quedaron guardados; si no los ves, pulsa «Actualizar datos».", "Your results were saved; if you don't see them, click “Refresh data”."));
       setAiJob((j) => ({ ...j, phase: "done", result: lines }));
     } catch (err) {
       setAiJob((j) => ({ ...j, phase: "error", error: err.message }));
@@ -359,10 +360,10 @@ export default function App() {
 
   const handleIdeas = async () => {
     setIdeating(true);
-    setTranscribeMsg("💡 Generando tu plan de contenido de 2 semanas con IA…");
+    setTranscribeMsg(tx("💡 Generando tu plan de contenido de 2 semanas con IA…", "💡 Generating your 2-week content plan with AI…"));
     try {
       const r = await generateIdeas({ limit: 50 });
-      setTranscribeMsg(`✅ Plan generado: ${r.calendario.length} ideas. Actualizando…`);
+      setTranscribeMsg(tx(`✅ Plan generado: ${r.calendario.length} ideas. Actualizando…`, `✅ Plan generated: ${r.calendario.length} ideas. Updating…`));
       await load({ refresh: true });
     } catch (err) {
       setTranscribeMsg(`⚠️ ${err.message}`);
@@ -373,10 +374,10 @@ export default function App() {
 
   const handleSentiment = async () => {
     setSentimenting(true);
-    setTranscribeMsg("💬 Trayendo y analizando los comentarios de tu audiencia con IA…");
+    setTranscribeMsg(tx("💬 Trayendo y analizando los comentarios de tu audiencia con IA…", "💬 Fetching and analyzing your audience's comments with AI…"));
     try {
       const r = await analyzeSentiment();
-      setTranscribeMsg(`✅ ${r.totalComentarios} comentarios analizados. Actualizando…`);
+      setTranscribeMsg(tx(`✅ ${r.totalComentarios} comentarios analizados. Actualizando…`, `✅ ${r.totalComentarios} comments analyzed. Updating…`));
       await load({ refresh: true });
     } catch (err) {
       setTranscribeMsg(`⚠️ ${err.message}`);
@@ -418,7 +419,7 @@ export default function App() {
   // Manda una recomendación (o una idea) al Planificador como pieza planeada.
   const addToPlanner = async (rec) => {
     if (report?.demo) {
-      setToast({ type: "error", message: "En modo demo no se guarda en el Planificador." });
+      setToast({ type: "error", message: tx("En modo demo no se guarda en el Planificador.", "Demo mode doesn't save to the Planner.") });
       return;
     }
     try {
@@ -431,40 +432,40 @@ export default function App() {
         semana: rec.prioridad === "alta" ? 1 : rec.prioridad === "media" ? 2 : 3,
         dia: "lunes",
       });
-      setToast({ message: "Añadido al Planificador", action: { label: "Abrir", onClick: () => goTo("planificador") } });
+      setToast({ message: tx("Añadido al Planificador", "Added to Planner"), action: { label: tx("Abrir", "Open"), onClick: () => goTo("planificador") } });
       getPlan().then(setPlanItems).catch(() => {});
     } catch (err) {
-      setToast({ type: "error", message: err.message || "No se pudo añadir al Planificador." });
+      setToast({ type: "error", message: err.message || tx("No se pudo añadir al Planificador.", "Couldn't add to the Planner.") });
     }
   };
 
   // Header por pestaña.
   const lastAnalysis = formatLastRun(categorization?.generatedAt);
-  const OVERVIEW_SEGMENTS = [{ id: "diagnostico", label: "Resumen" }, { id: "formula", label: "Rendimiento" }, { id: "audiencia", label: "Audiencia" }];
+  const OVERVIEW_SEGMENTS = [{ id: "diagnostico", label: tx("Resumen", "Overview") }, { id: "formula", label: tx("Rendimiento", "Performance") }, { id: "audiencia", label: tx("Audiencia", "Audience") }];
   const PAGES = {
-    formula: { title: "Fórmula y formatos", subtitle: "Lo que mejor te rinde y cómo repetirlo.", segments: OVERVIEW_SEGMENTS, activeSegment: "formula", onSegment: goTo },
-    audiencia: { title: "Audiencia", subtitle: "Quién te sigue y cómo crear contenido para ellos.", segments: OVERVIEW_SEGMENTS, activeSegment: "audiencia", onSegment: goTo },
-    estrategia: { title: "Estrategia", subtitle: "Tu copiloto de contenido, con todos tus datos a la mano." },
+    formula: { title: tx("Fórmula y formatos", "Formula & formats"), subtitle: tx("Lo que mejor te rinde y cómo repetirlo.", "What performs best for you and how to repeat it."), segments: OVERVIEW_SEGMENTS, activeSegment: "formula", onSegment: goTo },
+    audiencia: { title: tx("Audiencia", "Audience"), subtitle: tx("Quién te sigue y cómo crear contenido para ellos.", "Who follows you and how to create content for them."), segments: OVERVIEW_SEGMENTS, activeSegment: "audiencia", onSegment: goTo },
+    estrategia: { title: tx("Estrategia", "Strategy"), subtitle: tx("Tu copiloto de contenido, con todos tus datos a la mano.", "Your content copilot, with all your data at hand.") },
     diagnostico: {
       title: greeting(profile?.username),
-      subtitle: "Esto es lo más importante de tu cuenta hoy.",
+      subtitle: tx("Esto es lo más importante de tu cuenta hoy.", "Here's what matters most for your account today."),
       segments: OVERVIEW_SEGMENTS,
       activeSegment: "diagnostico",
       onSegment: goTo,
     },
     diagnostico_ia: {
-      title: "Diagnóstico IA",
-      subtitle: "Entiende qué está funcionando, qué está frenando tu cuenta y por qué",
+      title: tx("Diagnóstico IA", "AI Diagnosis"),
+      subtitle: tx("Entiende qué está funcionando, qué está frenando tu cuenta y por qué", "Understand what's working, what's holding your account back, and why"),
       date: lastAnalysis?.absolute,
-      primary: { label: aiRunning ? "Analizando…" : "Actualizar análisis", icon: RefreshCw, onClick: () => runAiJob("analysis"), busy: aiRunning === "analysis" || aiRunning === "monthly", disabled: !!aiRunning || demo },
+      primary: { label: aiRunning ? tx("Analizando…", "Analyzing…") : tx("Actualizar análisis", "Update analysis"), icon: RefreshCw, onClick: () => runAiJob("analysis"), busy: aiRunning === "analysis" || aiRunning === "monthly", disabled: !!aiRunning || demo },
       chip: categorization?.analyzedPosts ? `${categorization.analyzedPosts} posts · ${lastAnalysis?.relative || ""}` : null,
     },
     plan: {
-      title: "Plan de acción",
-      subtitle: "Convierte el diagnóstico en resultados, paso a paso.",
-      downloadLabel: "Descargar plan",
-      primary: { label: aiRunning ? "Analizando…" : "Actualizar desde diagnóstico", icon: RefreshCw, onClick: () => runAiJob("analysis"), busy: aiRunning === "analysis" || aiRunning === "monthly", disabled: !!aiRunning || demo },
-      segments: [{ id: "lista", label: "Lista" }, { id: "semana", label: "Semana" }, { id: "calendario", label: "Calendario" }],
+      title: tx("Plan de acción", "Action plan"),
+      subtitle: tx("Convierte el diagnóstico en resultados, paso a paso.", "Turn the diagnosis into results, step by step."),
+      downloadLabel: tx("Descargar plan", "Download plan"),
+      primary: { label: aiRunning ? tx("Analizando…", "Analyzing…") : tx("Actualizar desde diagnóstico", "Update from diagnosis"), icon: RefreshCw, onClick: () => runAiJob("analysis"), busy: aiRunning === "analysis" || aiRunning === "monthly", disabled: !!aiRunning || demo },
+      segments: [{ id: "lista", label: tx("Lista", "List") }, { id: "semana", label: tx("Semana", "Week") }, { id: "calendario", label: tx("Calendario", "Calendar") }],
       activeSegment: planView,
       onSegment: (id) => (id === "calendario" ? goTo("planificador") : setPlanView(id)),
     },
@@ -530,7 +531,7 @@ export default function App() {
           ideating={ideating}
           onIdeas={handleIdeas}
           onPrint={handlePrint}
-          page={PAGES[tab] || { title: NAV_LABELS[tab] || "Creator Pulse" }}
+          page={PAGES[tab] || { title: navLabel(tab) || "Creator Pulse" }}
           banner={
             aiJob?.phase === "running" && !aiModalOpen ? (
               <AiRunningBanner job={aiJob} onOpen={() => setAiModalOpen(true)} />
@@ -574,11 +575,11 @@ export default function App() {
           {/* Error */}
           {error && (
             <div className="mb-6 rounded-2xl border border-quemada/50 bg-quemada/10 p-5 no-print">
-              <h2 className="text-lg font-bold text-quemada">No se pudieron cargar tus datos</h2>
+              <h2 className="text-lg font-bold text-quemada">{tx("No se pudieron cargar tus datos", "Couldn't load your data")}</h2>
               <p className="mt-1 text-slate-700">{error.message}</p>
               {error.hint && <p className="mt-1 text-sm text-slate-600">💡 {error.hint}</p>}
               <button onClick={toggleDemo} className="mt-3 rounded-lg bg-alerta px-3 py-2 text-sm font-bold text-slate-900">
-                Ver el dashboard con datos de ejemplo (modo demo)
+                {tx("Ver el dashboard con datos de ejemplo (modo demo)", "View the dashboard with sample data (demo mode)")}
               </button>
             </div>
           )}
@@ -681,7 +682,7 @@ export default function App() {
                       const d = a.demographics;
                       if (!d?.ok) return null;
                       const age = [...(d.age || [])].sort((x, y) => y.value - x.value)[0];
-                      return [age ? `${age.key} años` : null, d.countries?.[0]?.label].filter(Boolean).join(" en ") || null;
+                      return [age ? tx(`${age.key} años`, `ages ${age.key}`) : null, d.countries?.[0]?.label].filter(Boolean).join(tx(" en ", " in ")) || null;
                     })(),
                     comentarios: !!a.sentiment?.ok,
                     plan: planItems.length,
@@ -737,7 +738,7 @@ export default function App() {
                   stats={a.stats}
                   isDemo={!!report?.demo}
                   onCreateInvoiceFromReport={(r) => {
-                    setInvoicePrefill({ fromLabel: `Reporte "${r.name}"`, clientName: r.clientName, concept: r.name, reportId: r.id });
+                    setInvoicePrefill({ fromLabel: tx(`Reporte "${r.name}"`, `Report "${r.name}"`), clientName: r.clientName, concept: r.name, reportId: r.id });
                     setTab("cobros");
                   }}
                 />
@@ -761,7 +762,7 @@ export default function App() {
                   onCreateInvoiceFromProposal={(p) => {
                     const pkg = p.packages.find((x) => x.name === p.acceptedPackage) || p.packages[0];
                     setInvoicePrefill({
-                      fromLabel: `Propuesta aceptada de ${p.client}`,
+                      fromLabel: tx(`Propuesta aceptada de ${p.client}`, `Accepted proposal from ${p.client}`),
                       clientName: p.client,
                       concept: pkg ? `${pkg.name}: ${pkg.deliverables.join(", ")}` : "",
                       amount: pkg?.price ? String(pkg.price) : "",
@@ -785,11 +786,11 @@ export default function App() {
               )}
 
               <footer className="pb-6 text-center text-xs text-slate-600 no-print">
-                <p>Generado {new Date(report.generatedAt).toLocaleString("es")} · Creator Pulse</p>
+                <p>{tx("Generado", "Generated")} {new Date(report.generatedAt).toLocaleString(locale())} · Creator Pulse</p>
                 <p className="mt-2 flex flex-wrap justify-center gap-x-4 gap-y-1">
-                  <a href={appUrl("/privacidad")} className="font-semibold text-slate-500 hover:text-slate-900 hover:underline">Política de privacidad</a>
-                  <a href={appUrl("/terminos")} className="font-semibold text-slate-500 hover:text-slate-900 hover:underline">Términos de servicio</a>
-                  <a href={appUrl("/eliminar-datos")} className="font-semibold text-slate-500 hover:text-slate-900 hover:underline">Eliminar mis datos</a>
+                  <a href={appUrl("/privacidad")} className="font-semibold text-slate-500 hover:text-slate-900 hover:underline">{tx("Política de privacidad", "Privacy policy")}</a>
+                  <a href={appUrl("/terminos")} className="font-semibold text-slate-500 hover:text-slate-900 hover:underline">{tx("Términos de servicio", "Terms of service")}</a>
+                  <a href={appUrl("/eliminar-datos")} className="font-semibold text-slate-500 hover:text-slate-900 hover:underline">{tx("Eliminar mis datos", "Delete my data")}</a>
                 </p>
               </footer>
             </div>

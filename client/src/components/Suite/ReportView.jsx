@@ -5,8 +5,9 @@ import { Heart, MessageCircle, ThumbsUp, Share2, Bookmark, Leaf, Megaphone } fro
 import DocShell, { DocHeader, DocSection } from "./DocShell.jsx";
 import { fmtNum } from "../../lib/money.js";
 import { InstagramMark, TikTokMark, FacebookMark, MetaAdsMark } from "./wizard/icons.jsx";
+import { tx, locale } from "../../lib/i18n.js";
 
-const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString("es-CO", { day: "2-digit", month: "short", year: "numeric" }) : "-");
+const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString(locale(), { day: "2-digit", month: "short", year: "numeric" }) : "-");
 const PLATFORM_MARK = { facebook: FacebookMark, instagram: InstagramMark, tiktok: TikTokMark, other: MetaAdsMark };
 
 function MetricBox({ label, value, note }) {
@@ -66,15 +67,15 @@ export default function ReportView({ report }) {
   const campaignsReachPct = totalReachAll > 0 ? 100 - ownReachPct : 0;
 
   // ---- Resultados por creador: tu cuenta + cada creador externo ----
-  const ownUsername = report.accountSnapshot?.username ? `@${report.accountSnapshot.username}` : "Tu cuenta";
+  const ownUsername = report.accountSnapshot?.username ? `@${report.accountSnapshot.username}` : tx("Tu cuenta", "Your account");
   const creators = [];
   if (ownPosts.length) {
     creators.push({
       key: "own",
       name: ownUsername,
       count: ownPosts.length,
-      headline: { label: "Alcance", value: fmtNum(ownReach) },
-      pct: campaigns.length > 0 ? `${ownReachPct}% del alcance propio+pauta` : null,
+      headline: { label: tx("Alcance", "Reach"), value: fmtNum(ownReach) },
+      pct: campaigns.length > 0 ? tx(`${ownReachPct}% del alcance propio+pauta`, `${ownReachPct}% of own+paid reach`) : null,
       reactions: ownPosts.reduce((s, p) => s + (p.metrics?.likes || 0), 0),
       comments: ownPosts.reduce((s, p) => s + (p.metrics?.comments || 0), 0),
       shares: ownPosts.reduce((s, p) => s + (p.metrics?.shares || 0), 0),
@@ -88,7 +89,7 @@ export default function ReportView({ report }) {
       name: `@${c.creator}`,
       count: c.count,
       headline: { label: "Likes", value: fmtNum(c.likes) },
-      pct: externalTotalLikes > 0 ? `${Math.round((c.likes / externalTotalLikes) * 100)}% de los likes externos` : null,
+      pct: externalTotalLikes > 0 ? tx(`${Math.round((c.likes / externalTotalLikes) * 100)}% de los likes externos`, `${Math.round((c.likes / externalTotalLikes) * 100)}% of external likes`) : null,
       reactions: c.likes,
       comments: c.comments,
       shares: c.shares || 0,
@@ -105,7 +106,7 @@ export default function ReportView({ report }) {
       caption: p.caption?.slice(0, 60) || p.format,
       creator: ownUsername,
       er: p.metrics?.engagementRate,
-      secondary: { label: "Alcance", value: fmtNum(p.metrics?.reach) },
+      secondary: { label: tx("Alcance", "Reach"), value: fmtNum(p.metrics?.reach) },
     })),
     ...externals.map((p) => ({
       id: p.id,
@@ -121,7 +122,7 @@ export default function ReportView({ report }) {
   // Datos de graficos (a partir del snapshot).
   const chronological = [...ownPosts].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
   const evolution = chronological.map((p, i) => ({
-    name: p.timestamp ? new Date(p.timestamp).toLocaleDateString("es-CO", { day: "2-digit", month: "2-digit" }) : `#${i + 1}`,
+    name: p.timestamp ? new Date(p.timestamp).toLocaleDateString(locale(), { day: "2-digit", month: "2-digit" }) : `#${i + 1}`,
     alcance: p.metrics?.reach || 0,
   }));
   const comparison = posts.slice(0, 10).map((p, i) => ({
@@ -142,7 +143,7 @@ export default function ReportView({ report }) {
       {isPaidOnly && (
         <div className="mb-4 flex justify-end">
           <button onClick={() => window.location.href = window.location.href} className="flex items-center gap-1.5 rounded-lg border border-yellow-400 bg-yellow-50 px-3 py-2 text-xs font-semibold text-yellow-900 hover:bg-yellow-100">
-            🔄 Volver a generar informe
+            🔄 {tx("Volver a generar informe", "Regenerate report")}
           </button>
         </div>
       )}
@@ -150,8 +151,8 @@ export default function ReportView({ report }) {
         branding={report.branding}
         clientLogoDataUrl={report.clientLogoDataUrl}
         ownContent={ownPosts.length > 0}
-        title="Reporte de campaña"
-        subtitle={`Generado el ${fmtDate(report.createdAt)}`}
+        title={tx("Reporte de campaña", "Campaign report")}
+        subtitle={tx(`Generado el ${fmtDate(report.createdAt)}`, `Generated on ${fmtDate(report.createdAt)}`)}
       />
       <div
         className="mt-8 rounded-2xl bg-cover bg-center p-6 text-white"
@@ -165,9 +166,9 @@ export default function ReportView({ report }) {
       >
         <h1 className="text-2xl font-extrabold leading-tight">{report.name}</h1>
         <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm opacity-90">
-          {report.clientName && <span>Cliente: <b>{report.clientName}</b></span>}
-          {periodo && <span>Periodo: <b>{periodo}</b></span>}
-          {report.accountSnapshot?.username && <span>Cuenta: <b>@{report.accountSnapshot.username}</b></span>}
+          {report.clientName && <span>{tx("Cliente", "Client")}: <b>{report.clientName}</b></span>}
+          {periodo && <span>{tx("Periodo", "Period")}: <b>{periodo}</b></span>}
+          {report.accountSnapshot?.username && <span>{tx("Cuenta", "Account")}: <b>@{report.accountSnapshot.username}</b></span>}
         </div>
       </div>
       {/* Métricas de pauta digital (solo cuando no hay posts propios) */}
@@ -177,24 +178,24 @@ export default function ReportView({ report }) {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="rounded-2xl border-2 border-slate-900 bg-slate-900 p-6 text-white">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-yellow-400 mb-2">
-                <span>👁️</span> Views totales
+                <span>👁️</span> {tx("Views totales", "Total views")}
               </div>
               <div className="text-4xl font-black">{fmtNum(totalViews)}</div>
-              <div className="mt-2 text-xs text-slate-300">{campaigns.length} contenidos promocionados</div>
+              <div className="mt-2 text-xs text-slate-300">{tx(`${campaigns.length} contenidos promocionados`, `${campaigns.length} promoted posts`)}</div>
             </div>
             <div className="rounded-2xl border border-slate-200 p-6">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-slate-600 mb-2">
-                <span>👥</span> Interacciones totales
+                <span>👥</span> {tx("Interacciones totales", "Total interactions")}
               </div>
               <div className="text-3xl font-black text-slate-900">{fmtNum(totalInteractions)}</div>
-              <div className="mt-2 text-xs text-slate-500">{totalViews > 0 ? Math.round((totalInteractions / totalViews) * 100) : 0}/1k interacciones por views</div>
+              <div className="mt-2 text-xs text-slate-500">{totalViews > 0 ? Math.round((totalInteractions / totalViews) * 100) : 0}{tx("/1k interacciones por views", "/1k interactions per views")}</div>
             </div>
             <div className="rounded-2xl border border-slate-200 p-6">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-slate-600 mb-2">
-                <span>🎯</span> Alcance
+                <span>🎯</span> {tx("Alcance", "Reach")}
               </div>
               <div className="text-3xl font-black text-slate-900">{fmtNum(totalReachCampaigns)}</div>
-              <div className="mt-2 text-xs text-slate-500">{reachCoveragePercent}% del volumen de views</div>
+              <div className="mt-2 text-xs text-slate-500">{tx(`${reachCoveragePercent}% del volumen de views`, `${reachCoveragePercent}% of view volume`)}</div>
             </div>
           </div>
           {/* Conclusión destacada */}
@@ -217,7 +218,7 @@ export default function ReportView({ report }) {
           {campaigns[0]?.locations && (
             <div className="rounded-2xl border border-slate-200 p-6">
               <h3 className="text-sm font-bold text-slate-900 mb-4 flex items-center gap-2">
-                <span>📍</span> Ubicaciones principales
+                <span>📍</span> {tx("Ubicaciones principales", "Top locations")}
               </h3>
               <div className="space-y-2 text-xs">
                 {campaigns[0].locations.split("\n").filter(l => l.trim()).map((line, i) => {
@@ -240,7 +241,7 @@ export default function ReportView({ report }) {
           {campaigns[0]?.specialSegments && (
             <div className="rounded-2xl border border-slate-200 p-6">
               <h3 className="text-sm font-bold text-slate-900 mb-4 flex items-center gap-2">
-                <span>🎯</span> Segmentaciones especiales
+                <span>🎯</span> {tx("Segmentaciones especiales", "Special segments")}
               </h3>
               <div className="space-y-2 text-xs">
                 {campaigns[0].specialSegments.split("\n").filter(l => l.trim()).map((line, i) => {
@@ -264,7 +265,7 @@ export default function ReportView({ report }) {
       )}
       {/* Resumen ejecutivo */}
       {report.narrative?.summary?.length > 0 && (
-        <DocSection color={color} title="Resumen ejecutivo">
+        <DocSection color={color} title={tx("Resumen ejecutivo", "Executive summary")}>
           <ul className="space-y-2">
             {report.narrative.summary.map((b, i) => (
               <li key={i} className="flex gap-2 text-sm leading-relaxed text-slate-700">
@@ -279,46 +280,49 @@ export default function ReportView({ report }) {
       {/* Metricas agregadas — solo si hay posts propios (alcance, guardados
           y ER real existen unicamente para la cuenta del usuario) */}
       {posts.length > 0 && (
-        <DocSection color={color} title="Métricas de la campaña">
+        <DocSection color={color} title={tx("Métricas de la campaña", "Campaign metrics")}>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <MetricBox label="Alcance total" value={fmtNum(agg.totalReach)} note={agg.vsAccountReachPct != null ? `${agg.vsAccountReachPct >= 0 ? "+" : ""}${agg.vsAccountReachPct}% vs promedio de la cuenta` : null} />
-            <MetricBox label="Interacciones" value={fmtNum(agg.totalInteractions)} />
-            {agg.avgER != null && <MetricBox label="ER promedio" value={`${agg.avgER}%`} note={agg.vsAccountERPct != null ? `${agg.vsAccountERPct >= 0 ? "+" : ""}${agg.vsAccountERPct}% vs promedio` : null} />}
-            <MetricBox label="Guardados" value={fmtNum(agg.totalSaved)} />
-            <MetricBox label="Compartidos" value={fmtNum(agg.totalShares)} />
-            {agg.totalViews > 0 && <MetricBox label="Reproducciones" value={fmtNum(agg.totalViews)} />}
+            <MetricBox label={tx("Alcance total", "Total reach")} value={fmtNum(agg.totalReach)} note={agg.vsAccountReachPct != null ? `${agg.vsAccountReachPct >= 0 ? "+" : ""}${agg.vsAccountReachPct}% ${tx("vs promedio de la cuenta", "vs account average")}` : null} />
+            <MetricBox label={tx("Interacciones", "Interactions")} value={fmtNum(agg.totalInteractions)} />
+            {agg.avgER != null && <MetricBox label={tx("ER promedio", "Avg. ER")} value={`${agg.avgER}%`} note={agg.vsAccountERPct != null ? `${agg.vsAccountERPct >= 0 ? "+" : ""}${agg.vsAccountERPct}% ${tx("vs promedio", "vs average")}` : null} />}
+            <MetricBox label={tx("Guardados", "Saves")} value={fmtNum(agg.totalSaved)} />
+            <MetricBox label={tx("Compartidos", "Shares")} value={fmtNum(agg.totalShares)} />
+            {agg.totalViews > 0 && <MetricBox label={tx("Reproducciones", "Plays")} value={fmtNum(agg.totalViews)} />}
           </div>
         </DocSection>
       )}
 
       {/* Alcance: orgánico (propio) vs pauta — solo si hay campañas cargadas */}
       {campaigns.length > 0 && (
-        <DocSection color={color} title="Alcance: orgánico vs pauta digital">
+        <DocSection color={color} title={tx("Alcance: orgánico vs pauta digital", "Reach: organic vs paid media")}>
           <div className="grid grid-cols-2 gap-3">
             <div className="rounded-xl border border-slate-200 p-4">
               <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-sana">
-                <Leaf size={13} /> Orgánico propio
+                <Leaf size={13} /> {tx("Orgánico propio", "Own organic")}
               </div>
               <div className="mt-1 text-2xl font-extrabold text-slate-900">{fmtNum(ownReach)}</div>
-              <div className="text-[11px] text-slate-500">{ownReachPct}% del alcance total</div>
+              <div className="text-[11px] text-slate-500">{tx(`${ownReachPct}% del alcance total`, `${ownReachPct}% of total reach`)}</div>
             </div>
             <div className="rounded-xl border border-slate-200 p-4">
               <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-accent-light">
-                <Megaphone size={13} /> Pauta digital
+                <Megaphone size={13} /> {tx("Pauta digital", "Paid media")}
               </div>
               <div className="mt-1 text-2xl font-extrabold text-slate-900">{fmtNum(campaignsReach)}</div>
-              <div className="text-[11px] text-slate-500">{campaignsReachPct}% del alcance total</div>
+              <div className="text-[11px] text-slate-500">{tx(`${campaignsReachPct}% del alcance total`, `${campaignsReachPct}% of total reach`)}</div>
             </div>
           </div>
           <p className="mt-3 text-[10px] text-slate-400">
-            Alcance total combinado: {fmtNum(totalReachAll)}. Solo se suman aquí las dos fuentes que de verdad son "alcance" (cuentas únicas): tus publicaciones y las campañas pagas.
+            {tx(
+              `Alcance total combinado: ${fmtNum(totalReachAll)}. Solo se suman aquí las dos fuentes que de verdad son "alcance" (cuentas únicas): tus publicaciones y las campañas pagas.`,
+              `Combined total reach: ${fmtNum(totalReachAll)}. Only the two sources that truly are "reach" (unique accounts) are added here: your posts and paid campaigns.`
+            )}
           </p>
         </DocSection>
       )}
 
       {/* Resultados por creador: tu cuenta + cada creador externo */}
       {creators.length > 0 && (
-        <DocSection color={color} title="Resultados por creador">
+        <DocSection color={color} title={tx("Resultados por creador", "Results by creator")}>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {creators.map((c, i) => (
               <div key={c.key} className="rounded-xl border border-slate-200 p-3.5">
@@ -327,7 +331,7 @@ export default function ReportView({ report }) {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
                       <span className="truncate text-sm font-extrabold text-slate-900">{c.name}</span>
-                      <span className="shrink-0 text-[10px] text-slate-400">· {c.count} publicación{c.count === 1 ? "" : "es"}</span>
+                      <span className="shrink-0 text-[10px] text-slate-400">· {tx(`${c.count} publicación${c.count === 1 ? "" : "es"}`, `${c.count} post${c.count === 1 ? "" : "s"}`)}</span>
                     </div>
                     <div className="mt-0.5 text-lg font-extrabold" style={{ color }}>
                       {c.headline.value} <span className="text-xs font-semibold text-slate-400">{c.headline.label}</span>
@@ -338,11 +342,11 @@ export default function ReportView({ report }) {
                 {/* Pulgar = me gusta, nube = comentarios, corazón = suma de los
                     dos. Compartidos/Guardados solo si la red los expone. */}
                 <div className="mt-2 flex items-center justify-around gap-1 border-t border-slate-100 pt-2">
-                  <Stat icon={ThumbsUp} value={fmtNum(c.reactions)} label="Me gusta" tone="bg-accent/10 text-accent-light" />
-                  <Stat icon={MessageCircle} value={fmtNum(c.comments)} label="Coment." tone="bg-sky-500/10 text-sky-500" />
-                  <Stat icon={Heart} value={fmtNum(c.reactions + c.comments)} label="Interacc." tone="bg-quemada/10 text-quemada" />
-                  {c.shares > 0 && <Stat icon={Share2} value={fmtNum(c.shares)} label="Compart." tone="bg-sana/10 text-sana" />}
-                  {c.saved > 0 && <Stat icon={Bookmark} value={fmtNum(c.saved)} label="Guard." tone="bg-alerta/10 text-alerta" />}
+                  <Stat icon={ThumbsUp} value={fmtNum(c.reactions)} label={tx("Me gusta", "Likes")} tone="bg-accent/10 text-accent-light" />
+                  <Stat icon={MessageCircle} value={fmtNum(c.comments)} label={tx("Coment.", "Comm.")} tone="bg-sky-500/10 text-sky-500" />
+                  <Stat icon={Heart} value={fmtNum(c.reactions + c.comments)} label={tx("Interacc.", "Interact.")} tone="bg-quemada/10 text-quemada" />
+                  {c.shares > 0 && <Stat icon={Share2} value={fmtNum(c.shares)} label={tx("Compart.", "Shares")} tone="bg-sana/10 text-sana" />}
+                  {c.saved > 0 && <Stat icon={Bookmark} value={fmtNum(c.saved)} label={tx("Guard.", "Saves")} tone="bg-alerta/10 text-alerta" />}
                 </div>
               </div>
             ))}
@@ -352,8 +356,8 @@ export default function ReportView({ report }) {
 
       {/* Top 5 contenidos: todos los creadores compiten por Engagement Rate */}
       {topContent.length > 0 && (
-        <DocSection color={color} title="Top 5 contenidos">
-          <p className="mb-3 text-[10px] text-slate-400">Ranking por Engagement Rate — compara contenido propio y de creadores externos con la misma vara.</p>
+        <DocSection color={color} title={tx("Top 5 contenidos", "Top 5 posts")}>
+          <p className="mb-3 text-[10px] text-slate-400">{tx("Ranking por Engagement Rate — compara contenido propio y de creadores externos con la misma vara.", "Ranked by Engagement Rate — compares own and external creator content on the same scale.")}</p>
           <div className="space-y-1.5">
             {topContent.map((p, i) => (
               <div key={p.id || i} className="flex items-center gap-2.5 rounded-lg border border-slate-100 p-2">
@@ -385,7 +389,7 @@ export default function ReportView({ report }) {
 
       {/* Graficos */}
       {evolution.length > 1 && (
-        <DocSection color={color} title="Evolución del alcance">
+        <DocSection color={color} title={tx("Evolución del alcance", "Reach over time")}>
           <div className="h-52 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={evolution} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
@@ -393,14 +397,14 @@ export default function ReportView({ report }) {
                 <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#64748b" }} />
                 <YAxis tick={{ fontSize: 11, fill: "#64748b" }} width={52} />
                 <Tooltip contentStyle={{ background: "#fff", border: "1px solid #e2e8f0", fontSize: 12 }} />
-                <Line type="monotone" dataKey="alcance" stroke={color} strokeWidth={2.5} dot={{ r: 3 }} isAnimationActive={false} />
+                <Line type="monotone" dataKey="alcance" name={tx("Alcance", "Reach")} stroke={color} strokeWidth={2.5} dot={{ r: 3 }} isAnimationActive={false} />
               </LineChart>
             </ResponsiveContainer>
           </div>
         </DocSection>
       )}
       {comparison.length > 1 && report.options?.includeComparative !== false && (
-        <DocSection color={color} title="Comparación entre publicaciones">
+        <DocSection color={color} title={tx("Comparación entre publicaciones", "Post comparison")}>
           <div className="h-52 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={comparison} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
@@ -408,17 +412,17 @@ export default function ReportView({ report }) {
                 <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#64748b" }} />
                 <YAxis tick={{ fontSize: 11, fill: "#64748b" }} width={52} />
                 <Tooltip contentStyle={{ background: "#fff", border: "1px solid #e2e8f0", fontSize: 12 }} />
-                <Bar dataKey="alcance" fill={color} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                <Bar dataKey="alcance" name={tx("Alcance", "Reach")} fill={color} radius={[4, 4, 0, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>
-          <p className="mt-1 text-[10px] text-slate-400">Publicaciones ordenadas por rendimiento (#1 = mayor alcance).</p>
+          <p className="mt-1 text-[10px] text-slate-400">{tx("Publicaciones ordenadas por rendimiento (#1 = mayor alcance).", "Posts ranked by performance (#1 = highest reach).")}</p>
         </DocSection>
       )}
 
       {/* Detalle por publicacion — solo posts propios */}
       {posts.length > 0 && (
-      <DocSection color={color} title="Detalle por publicación">
+      <DocSection color={color} title={tx("Detalle por publicación", "Post breakdown")}>
         <div className="space-y-3">
           {posts.map((p, i) => (
             <div key={p.id || i} className="flex gap-3 rounded-xl border border-slate-200 p-3">
@@ -431,18 +435,18 @@ export default function ReportView({ report }) {
                 <div className="flex flex-wrap items-center gap-2 text-[11px]">
                   <span className="rounded-full px-2 py-0.5 font-bold text-white" style={{ background: color }}>{p.format}</span>
                   <span className="text-slate-500">{fmtDate(p.timestamp)}</span>
-                  <span className="rounded-full bg-sana/15 px-2 py-0.5 font-semibold text-sana">métricas completas</span>
+                  <span className="rounded-full bg-sana/15 px-2 py-0.5 font-semibold text-sana">{tx("métricas completas", "full metrics")}</span>
                   {p.permalink && (
-                    <a href={p.permalink} target="_blank" rel="noreferrer" className="text-accent-light hover:underline no-print">Ver post</a>
+                    <a href={p.permalink} target="_blank" rel="noreferrer" className="text-accent-light hover:underline no-print">{tx("Ver post", "View post")}</a>
                   )}
                 </div>
                 {p.caption && <p className="mt-1 truncate text-xs text-slate-600">{p.caption}</p>}
                 <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-0.5 text-[11px] text-slate-600">
-                  <span>Alcance <b className="text-slate-900">{fmtNum(p.metrics?.reach)}</b></span>
+                  <span>{tx("Alcance", "Reach")} <b className="text-slate-900">{fmtNum(p.metrics?.reach)}</b></span>
                   <span>Likes <b className="text-slate-900">{fmtNum(p.metrics?.likes)}</b></span>
-                  <span>Comentarios <b className="text-slate-900">{fmtNum(p.metrics?.comments)}</b></span>
-                  <span>Guardados <b className="text-slate-900">{fmtNum(p.metrics?.saved)}</b></span>
-                  <span>Compartidos <b className="text-slate-900">{fmtNum(p.metrics?.shares)}</b></span>
+                  <span>{tx("Comentarios", "Comments")} <b className="text-slate-900">{fmtNum(p.metrics?.comments)}</b></span>
+                  <span>{tx("Guardados", "Saves")} <b className="text-slate-900">{fmtNum(p.metrics?.saved)}</b></span>
+                  <span>{tx("Compartidos", "Shares")} <b className="text-slate-900">{fmtNum(p.metrics?.shares)}</b></span>
                   {p.metrics?.views > 0 && <span>Views <b className="text-slate-900">{fmtNum(p.metrics.views)}</b></span>}
                   {p.metrics?.engagementRate != null && <span>ER <b className="text-slate-900">{p.metrics.engagementRate}%</b></span>}
                 </div>
@@ -457,24 +461,26 @@ export default function ReportView({ report }) {
       {/* Publicaciones externas: detalle post por post (el resumen agregado por
           creador ya está más arriba, en "Resultados por creador") */}
       {externals.length > 0 && (
-        <DocSection color={color} title="Detalle de publicaciones externas">
+        <DocSection color={color} title={tx("Detalle de publicaciones externas", "External posts breakdown")}>
           {/* Resumen general de externos (solo lo que cada red expone) */}
           {(() => {
             const tot = (k) => externals.reduce((s, p) => s + (p.metrics?.[k] || 0), 0);
             return (
               <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <MetricBox label="Publicaciones" value={fmtNum(externals.length)} />
+                <MetricBox label={tx("Publicaciones", "Posts")} value={fmtNum(externals.length)} />
                 <MetricBox label="Likes" value={fmtNum(tot("likes"))} />
-                <MetricBox label="Comentarios" value={fmtNum(tot("comments"))} />
+                <MetricBox label={tx("Comentarios", "Comments")} value={fmtNum(tot("comments"))} />
                 {tot("views") > 0 && <MetricBox label="Views" value={fmtNum(tot("views"))} />}
-                {tot("shares") > 0 && <MetricBox label="Compartidos" value={fmtNum(tot("shares"))} />}
-                {tot("saved") > 0 && <MetricBox label="Guardados" value={fmtNum(tot("saved"))} />}
+                {tot("shares") > 0 && <MetricBox label={tx("Compartidos", "Shares")} value={fmtNum(tot("shares"))} />}
+                {tot("saved") > 0 && <MetricBox label={tx("Guardados", "Saves")} value={fmtNum(tot("saved"))} />}
               </div>
             );
           })()}
           <p className="mb-4 text-[10px] text-slate-400">
-            Publicaciones de terceros: se muestran solo las métricas que cada red expone públicamente. El ER se estima
-            como (likes + comentarios) / seguidores del creador.
+            {tx(
+              "Publicaciones de terceros: se muestran solo las métricas que cada red expone públicamente. El ER se estima como (likes + comentarios) / seguidores del creador.",
+              "Third-party posts: only the metrics each network exposes publicly are shown. ER is estimated as (likes + comments) / creator followers."
+            )}
           </p>
 
           {/* Un bloque por creador con su resumen y sus publicaciones */}
@@ -485,12 +491,12 @@ export default function ReportView({ report }) {
                 <div key={g.creator || "todos"} className="rounded-xl border border-slate-200 p-3">
                   <div className="mb-2 flex flex-wrap items-center gap-2">
                     <span className="rounded-full px-2.5 py-0.5 text-xs font-extrabold text-white" style={{ background: color }}>
-                      @{g.creator || "externo"}
+                      @{g.creator || tx("externo", "external")}
                     </span>
                     <span className="text-[11px] text-slate-500">
-                      {creatorPosts.length} publicación{creatorPosts.length === 1 ? "" : "es"}
-                      {g.followers > 0 && <> · {fmtNum(g.followers)} seguidores</>}
-                      {g.creator != null && <> · {fmtNum(g.likes)} likes · {fmtNum(g.comments)} comentarios{g.views > 0 && <> · {fmtNum(g.views)} views</>}</>}
+                      {tx(`${creatorPosts.length} publicación${creatorPosts.length === 1 ? "" : "es"}`, `${creatorPosts.length} post${creatorPosts.length === 1 ? "" : "s"}`)}
+                      {g.followers > 0 && <> · {fmtNum(g.followers)} {tx("seguidores", "followers")}</>}
+                      {g.creator != null && <> · {fmtNum(g.likes)} likes · {fmtNum(g.comments)} {tx("comentarios", "comments")}{g.views > 0 && <> · {fmtNum(g.views)} views</>}</>}
                       {g.erEstimated != null && <> · ER est. <b className="text-slate-700">{g.erEstimated}%</b></>}
                     </span>
                   </div>
@@ -500,7 +506,7 @@ export default function ReportView({ report }) {
                         {p.thumbnailUrl ? (
                           <img src={p.thumbnailUrl} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover" />
                         ) : (
-                          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-slate-200 text-[9px] font-bold uppercase text-slate-500">Externa</div>
+                          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-slate-200 text-[9px] font-bold uppercase text-slate-500">{tx("Externa", "External")}</div>
                         )}
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2 text-[11px]">
@@ -509,16 +515,16 @@ export default function ReportView({ report }) {
                             </span>
                             <span className="rounded-full bg-slate-300 px-2 py-0.5 font-bold text-slate-700">{p.type}</span>
                             {p.timestamp && <span className="text-slate-500">{fmtDate(p.timestamp)}</span>}
-                            <span className="rounded-full bg-alerta/15 px-2 py-0.5 font-semibold text-alerta">métricas públicas</span>
-                            <a href={p.url} target="_blank" rel="noreferrer" className="text-accent-light hover:underline no-print">Ver post</a>
+                            <span className="rounded-full bg-alerta/15 px-2 py-0.5 font-semibold text-alerta">{tx("métricas públicas", "public metrics")}</span>
+                            <a href={p.url} target="_blank" rel="noreferrer" className="text-accent-light hover:underline no-print">{tx("Ver post", "View post")}</a>
                           </div>
                           {p.caption && <p className="mt-0.5 truncate text-xs text-slate-600">{p.caption}</p>}
                           <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-[11px] text-slate-600">
                             <span>Likes <b className="text-slate-900">{fmtNum(p.metrics?.likes)}</b></span>
-                            <span>Comentarios <b className="text-slate-900">{fmtNum(p.metrics?.comments)}</b></span>
+                            <span>{tx("Comentarios", "Comments")} <b className="text-slate-900">{fmtNum(p.metrics?.comments)}</b></span>
                             {p.metrics?.views > 0 && <span>Views <b className="text-slate-900">{fmtNum(p.metrics.views)}</b></span>}
-                            {p.metrics?.shares > 0 && <span>Compartidos <b className="text-slate-900">{fmtNum(p.metrics.shares)}</b></span>}
-                            {p.metrics?.saved > 0 && <span>Guardados <b className="text-slate-900">{fmtNum(p.metrics.saved)}</b></span>}
+                            {p.metrics?.shares > 0 && <span>{tx("Compartidos", "Shares")} <b className="text-slate-900">{fmtNum(p.metrics.shares)}</b></span>}
+                            {p.metrics?.saved > 0 && <span>{tx("Guardados", "Saves")} <b className="text-slate-900">{fmtNum(p.metrics.saved)}</b></span>}
                             {p.metrics?.erEstimated != null && <span>ER est. <b className="text-slate-900">{p.metrics.erEstimated}%</b></span>}
                           </div>
                         </div>
@@ -534,17 +540,17 @@ export default function ReportView({ report }) {
 
       {/* Resultados de pauta digital */}
       {campaigns.length > 0 && (
-        <DocSection color={color} title="Resultados de pauta digital">
+        <DocSection color={color} title={tx("Resultados de pauta digital", "Paid media results")}>
           <div className="overflow-hidden rounded-xl border border-slate-200">
             <table className="w-full text-xs">
               <thead>
                 <tr className="border-b border-slate-100 bg-slate-50 text-[9px] font-bold uppercase tracking-wide text-slate-500">
-                  <th className="px-3 py-2 text-left">Campaña</th>
-                  <th className="px-3 py-2 text-left">Plataforma</th>
-                  <th className="px-3 py-2 text-right">Alcance</th>
+                  <th className="px-3 py-2 text-left">{tx("Campaña", "Campaign")}</th>
+                  <th className="px-3 py-2 text-left">{tx("Plataforma", "Platform")}</th>
+                  <th className="px-3 py-2 text-right">{tx("Alcance", "Reach")}</th>
                   <th className="px-3 py-2 text-right">Views</th>
-                  <th className="px-3 py-2 text-right">Interacciones</th>
-                  <th className="px-3 py-2 text-right">ER estimado</th>
+                  <th className="px-3 py-2 text-right">{tx("Interacciones", "Interactions")}</th>
+                  <th className="px-3 py-2 text-right">{tx("ER estimado", "Estimated ER")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -570,7 +576,7 @@ export default function ReportView({ report }) {
 
       {/* Conclusiones (= "Recomendaciones IA" en el paso de personalización) */}
       {report.narrative?.conclusions?.length > 0 && report.options?.includeAI !== false && (
-        <DocSection color={color} title="Conclusiones y recomendaciones">
+        <DocSection color={color} title={tx("Conclusiones y recomendaciones", "Conclusions and recommendations")}>
           <ul className="space-y-2">
             {report.narrative.conclusions.map((b, i) => (
               <li key={i} className="flex gap-2 text-sm leading-relaxed text-slate-700">

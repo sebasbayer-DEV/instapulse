@@ -2,13 +2,16 @@
 // con estrella los dos momentos más confiables. Lo usan el home y Audiencia.
 // Con onSelect, cada cuadro se puede tocar (el home muestra el detalle).
 import { Star } from "lucide-react";
+import { tx } from "../../lib/i18n.js";
 
 const DAY_ORDER = ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"];
-const DAY_LABEL = { lunes: "Lun", martes: "Mar", miercoles: "Mié", jueves: "Jue", viernes: "Vie", sabado: "Sáb", domingo: "Dom" };
+const DAY_LABEL_ES = { lunes: "Lun", martes: "Mar", miercoles: "Mié", jueves: "Jue", viernes: "Vie", sabado: "Sáb", domingo: "Dom" };
+const DAY_LABEL_EN = { lunes: "Mon", martes: "Tue", miercoles: "Wed", jueves: "Thu", viernes: "Fri", sabado: "Sat", domingo: "Sun" };
 
 export default function MiniHeatmap({ timing, cell = "h-5", selected, onSelect }) {
+  const DAY_LABEL = tx(DAY_LABEL_ES, DAY_LABEL_EN);
   const heatmap = timing?.heatmap || [];
-  if (!heatmap.length) return <p className="text-xs text-slate-500">Sin datos de horarios todavía.</p>;
+  if (!heatmap.length) return <p className="text-xs text-slate-500">{tx("Sin datos de horarios todavía.", "No timing data yet.")}</p>;
   const ranges = [];
   const seen = new Set();
   for (const c of heatmap) if (!seen.has(c.rangeId)) { seen.add(c.rangeId); ranges.push(c); }

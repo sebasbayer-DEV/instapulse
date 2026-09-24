@@ -2,12 +2,13 @@ import { useState } from "react";
 import { Plus, Link2, Check, Trash2, Edit2, X, Loader2 } from "lucide-react";
 import { getBillingCompanies, createBillingCompany, updateBillingCompany, deleteBillingCompany } from "../../lib/suiteApi.js";
 import { appUrl } from "../../lib/basePath.js";
+import { tx } from "../../lib/i18n.js";
 
 const fileToDataUrl = (file) =>
   new Promise((resolve, reject) => {
     const r = new FileReader();
     r.onload = () => resolve(r.result);
-    r.onerror = () => reject(new Error("No se pudo leer el archivo."));
+    r.onerror = () => reject(new Error(tx("No se pudo leer el archivo.", "Could not read the file.")));
     r.readAsDataURL(file);
   });
 
@@ -48,16 +49,16 @@ export default function IncomingCompanies() {
       {/* Encabezado + botón nuevo */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="text-lg font-bold text-slate-900">Empresas proveedoras</h3>
+          <h3 className="text-lg font-bold text-slate-900">{tx("Empresas proveedoras", "Vendor companies")}</h3>
           <p className="text-sm text-slate-600">
-            Crea empresas y comparte un link para que sus empleados/representantes envíen cuentas de cobro.
+            {tx("Crea empresas y comparte un link para que sus empleados/representantes envíen cuentas de cobro.", "Create companies and share a link so their employees/representatives can send invoices.")}
           </p>
         </div>
         <button
           onClick={() => setShowForm(!showForm)}
           className="flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-sm font-semibold text-white hover:bg-accent-dark"
         >
-          <Plus size={15} /> Nueva empresa
+          <Plus size={15} /> {tx("Nueva empresa", "New company")}
         </button>
       </div>
 
@@ -71,9 +72,9 @@ export default function IncomingCompanies() {
       {companies && companies.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 p-10 text-center">
           <div className="text-3xl">🏢</div>
-          <p className="mt-2 text-sm font-semibold text-slate-600">No hay empresas aún</p>
+          <p className="mt-2 text-sm font-semibold text-slate-600">{tx("No hay empresas aún", "No companies yet")}</p>
           <p className="text-xs text-slate-500">
-            Crea tu primera empresa para generar un link que puedas compartir.
+            {tx("Crea tu primera empresa para generar un link que puedas compartir.", "Create your first company to generate a link you can share.")}
           </p>
         </div>
       ) : (
@@ -106,7 +107,7 @@ function CompanyForm({ onCreated, onError }) {
     try {
       const dataUrl = await fileToDataUrl(file);
       if (dataUrl.length > 500_000) {
-        onError("Logo muy grande (máx. 500KB)");
+        onError(tx("Logo muy grande (máx. 500KB)", "Logo too large (max. 500KB)"));
         return;
       }
       setF({ ...f, logoDataUrl: dataUrl });
@@ -117,7 +118,7 @@ function CompanyForm({ onCreated, onError }) {
 
   const submit = async () => {
     if (!f.name.trim()) {
-      onError("El nombre es requerido.");
+      onError(tx("El nombre es requerido.", "Name is required."));
       return;
     }
     setBusy(true);
@@ -134,23 +135,23 @@ function CompanyForm({ onCreated, onError }) {
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <h4 className="text-sm font-bold text-slate-900 mb-3">Nueva empresa</h4>
+      <h4 className="text-sm font-bold text-slate-900 mb-3">{tx("Nueva empresa", "New company")}</h4>
       <div className="space-y-3">
         <input
           value={f.name}
           onChange={(e) => setF({ ...f, name: e.target.value })}
-          placeholder="Nombre de la empresa"
+          placeholder={tx("Nombre de la empresa", "Company name")}
           className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm"
         />
         <input
           value={f.nit}
           onChange={(e) => setF({ ...f, nit: e.target.value })}
-          placeholder="NIT (opcional)"
+          placeholder={tx("NIT (opcional)", "NIT (optional)")}
           className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm"
         />
 
         {/* Logo */}
-        <label className="block text-xs font-semibold text-slate-600 mb-1">Logo (opcional)</label>
+        <label className="block text-xs font-semibold text-slate-600 mb-1">{tx("Logo (opcional)", "Logo (optional)")}</label>
         {f.logoDataUrl ? (
           <div className="flex items-center gap-2">
             <img src={f.logoDataUrl} alt="Logo" className="h-10 w-10 rounded object-cover" />
@@ -158,12 +159,12 @@ function CompanyForm({ onCreated, onError }) {
               onClick={() => setF({ ...f, logoDataUrl: null })}
               className="text-xs text-slate-500 hover:text-quemada"
             >
-              Quitar
+              {tx("Quitar", "Remove")}
             </button>
           </div>
         ) : (
           <label className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border-2 border-dashed border-slate-300 bg-slate-50 py-6 text-center hover:border-accent/40">
-            <span className="text-xs font-semibold text-accent-light">+ Subir logo</span>
+            <span className="text-xs font-semibold text-accent-light">{tx("+ Subir logo", "+ Upload logo")}</span>
             <input
               type="file"
               accept="image/*"
@@ -179,7 +180,7 @@ function CompanyForm({ onCreated, onError }) {
             disabled={busy || !f.name.trim()}
             className="flex-1 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white hover:bg-accent-dark disabled:opacity-40"
           >
-            {busy ? "Creando..." : "Crear empresa"}
+            {busy ? tx("Creando...", "Creating...") : tx("Crear empresa", "Create company")}
           </button>
         </div>
       </div>
@@ -197,7 +198,7 @@ function CompanyCard({ company, onCopied, copied, onDelete, onError }) {
   };
 
   const handleDelete = async () => {
-    if (!window.confirm(`¿Eliminar "${company.name}"?`)) return;
+    if (!window.confirm(tx(`¿Eliminar "${company.name}"?`, `Delete "${company.name}"?`))) return;
     setBusy(true);
     try {
       await deleteBillingCompany(company.id);
@@ -231,7 +232,7 @@ function CompanyCard({ company, onCopied, copied, onDelete, onError }) {
           className="flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200"
         >
           {copied ? <Check size={12} /> : <Link2 size={12} />}
-          {copied ? "Copiado" : "Copiar"}
+          {copied ? tx("Copiado", "Copied") : tx("Copiar", "Copy")}
         </button>
       </div>
 
@@ -241,7 +242,7 @@ function CompanyCard({ company, onCopied, copied, onDelete, onError }) {
         disabled={busy}
         className="mt-2 w-full rounded-lg border border-quemada/30 py-1.5 text-xs font-semibold text-quemada hover:bg-quemada/10 disabled:opacity-40"
       >
-        <Trash2 size={12} className="inline mr-1" /> Eliminar
+        <Trash2 size={12} className="inline mr-1" /> {tx("Eliminar", "Delete")}
       </button>
     </div>
   );

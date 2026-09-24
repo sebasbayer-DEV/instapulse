@@ -9,17 +9,25 @@ import { getStoredAuth } from "../../lib/auth.js";
 import { apiUrl } from "../../lib/api.js";
 import { fmtNum } from "../../lib/money.js";
 import { appUrl } from "../../lib/basePath.js";
+import { tx, locale } from "../../lib/i18n.js";
 
-const fmtDateTime = (iso) => (iso ? new Date(iso).toLocaleString("es-CO", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "-");
+const fmtDateTime = (iso) => (iso ? new Date(iso).toLocaleString(locale(), { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "-");
 
+// Labels como getters: se evalúan al renderizar, en el idioma actual.
 const STATUS = {
-  recibida: { label: "Recibida", cls: "bg-sky-500/15 text-sky-600" },
-  en_revision: { label: "En revisión", cls: "bg-alerta/15 text-alerta" },
-  aprobada: { label: "Aprobada", cls: "bg-sana/15 text-sana" },
-  rechazada: { label: "Rechazada", cls: "bg-quemada/15 text-quemada" },
-  pagada: { label: "Pagada", cls: "bg-sana/25 text-sana" },
+  recibida: { get label() { return tx("Recibida", "Received"); }, cls: "bg-sky-500/15 text-sky-600" },
+  en_revision: { get label() { return tx("En revisión", "In review"); }, cls: "bg-alerta/15 text-alerta" },
+  aprobada: { get label() { return tx("Aprobada", "Approved"); }, cls: "bg-sana/15 text-sana" },
+  rechazada: { get label() { return tx("Rechazada", "Rejected"); }, cls: "bg-quemada/15 text-quemada" },
+  pagada: { get label() { return tx("Pagada", "Paid"); }, cls: "bg-sana/25 text-sana" },
 };
-const EVENT_LABEL = { recibida: "Recibida", en_revision: "Puesta en revisión", aprobada: "Aprobada", rechazada: "Rechazada", pagada: "Marcada como pagada" };
+const EVENT_LABEL = {
+  get recibida() { return tx("Recibida", "Received"); },
+  get en_revision() { return tx("Puesta en revisión", "Put in review"); },
+  get aprobada() { return tx("Aprobada", "Approved"); },
+  get rechazada() { return tx("Rechazada", "Rejected"); },
+  get pagada() { return tx("Marcada como pagada", "Marked as paid"); },
+};
 
 function authHeadersLite() {
   const a = getStoredAuth();
@@ -30,7 +38,7 @@ function authHeadersLite() {
 // no sirve: bajamos los bytes y abrimos un blob URL.
 async function openDoc(recordId, docId) {
   const res = await fetch(apiUrl(`/api/inbox/${recordId}/documents/${docId}/file`), { headers: authHeadersLite() });
-  if (!res.ok) throw new Error("No se pudo abrir el documento.");
+  if (!res.ok) throw new Error(tx("No se pudo abrir el documento.", "Could not open the document."));
   const url = URL.createObjectURL(await res.blob());
   window.open(url, "_blank");
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
@@ -56,7 +64,7 @@ export default function InboxView() {
 
   const copy = () => { navigator.clipboard?.writeText(linkUrl); setCopied(true); setTimeout(() => setCopied(false), 1800); };
   const regenerate = async () => {
-    if (!window.confirm("El link actual dejará de funcionar y tendrás que compartir el nuevo. ¿Seguir?")) return;
+    if (!window.confirm(tx("El link actual dejará de funcionar y tendrás que compartir el nuevo. ¿Seguir?", "The current link will stop working and you'll have to share the new one. Continue?"))) return;
     try { setData({ ...data, link: await regenerateInboxLink() }); } catch (e) { setError(e.message); }
   };
 
@@ -66,7 +74,7 @@ export default function InboxView() {
     return updated;
   };
   const remove = async (id) => {
-    if (!window.confirm("¿Eliminar esta cuenta recibida? No se puede deshacer.")) return;
+    if (!window.confirm(tx("¿Eliminar esta cuenta recibida? No se puede deshacer.", "Delete this received invoice? This can't be undone."))) return;
     setData({ ...data, incoming: await deleteIncoming(id) });
     setOpenId(null);
   };
@@ -92,7 +100,7 @@ export default function InboxView() {
             tab === "cuentas" ? "bg-accent text-white" : "text-slate-600 hover:text-slate-700"
           }`}
         >
-          <Inbox size={14} /> Cuentas recibidas
+          <Inbox size={14} /> {tx("Cuentas recibidas", "Received invoices")}
         </button>
         <button
           onClick={() => setTab("empresas")}
@@ -100,7 +108,7 @@ export default function InboxView() {
             tab === "empresas" ? "bg-accent text-white" : "text-slate-600 hover:text-slate-700"
           }`}
         >
-          <Building2 size={14} /> Empresas
+          <Building2 size={14} /> {tx("Empresas", "Companies")}
         </button>
       </div>
 
@@ -115,15 +123,15 @@ export default function InboxView() {
         <>
           {/* Link para compartir */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h3 className="text-base font-extrabold text-slate-900">Tu link para recibir cuentas de cobro</h3>
-            <p className="mt-1 text-sm text-slate-600">Pasáselo a tus creadores o proveedores. Suben su cuenta y sus documentos, y caen acá para que las revises.</p>
+            <h3 className="text-base font-extrabold text-slate-900">{tx("Tu link para recibir cuentas de cobro", "Your link to receive invoices")}</h3>
+            <p className="mt-1 text-sm text-slate-600">{tx("Pasáselo a tus creadores o proveedores. Suben su cuenta y sus documentos, y caen acá para que las revises.", "Share it with your creators or vendors. They upload their invoice and documents, and they land here for you to review.")}</p>
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <code className="min-w-0 flex-1 truncate rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-700">{linkUrl}</code>
               <button onClick={copy} className="flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-sm font-semibold text-white hover:bg-accent-dark">
-                {copied ? <><Check size={14} /> Copiado</> : <><Link2 size={14} /> Copiar</>}
+                {copied ? <><Check size={14} /> {tx("Copiado", "Copied")}</> : <><Link2 size={14} /> {tx("Copiar", "Copy")}</>}
               </button>
-              <button onClick={regenerate} title="Generar un link nuevo e invalidar el actual" className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50">
-                <RefreshCw size={14} /> Regenerar
+              <button onClick={regenerate} title={tx("Generar un link nuevo e invalidar el actual", "Generate a new link and invalidate the current one")} className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50">
+                <RefreshCw size={14} /> {tx("Regenerar", "Regenerate")}
               </button>
             </div>
           </div>
@@ -131,9 +139,9 @@ export default function InboxView() {
           {/* Resumen */}
           {data.incoming.length > 0 && (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              <Kpi label="Por revisar" value={pendientes.length} tone="text-alerta" />
-              <Kpi label="Por pagar" value={`$${fmtNum(totalPorPagar)}`} tone="text-sana" />
-              <Kpi label="Total recibidas" value={data.incoming.length} tone="text-slate-900" />
+              <Kpi label={tx("Por revisar", "To review")} value={pendientes.length} tone="text-alerta" />
+              <Kpi label={tx("Por pagar", "To pay")} value={`$${fmtNum(totalPorPagar)}`} tone="text-sana" />
+              <Kpi label={tx("Total recibidas", "Total received")} value={data.incoming.length} tone="text-slate-900" />
             </div>
           )}
 
@@ -141,18 +149,18 @@ export default function InboxView() {
       {data.incoming.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 p-10 text-center">
           <Inbox size={28} className="mx-auto text-slate-300" />
-          <p className="mt-2 text-sm font-semibold text-slate-600">Todavía no recibiste cuentas de cobro</p>
-          <p className="text-xs text-slate-500">Compartí tu link y lo que te manden aparecerá acá.</p>
+          <p className="mt-2 text-sm font-semibold text-slate-600">{tx("Todavía no recibiste cuentas de cobro", "You haven't received any invoices yet")}</p>
+          <p className="text-xs text-slate-500">{tx("Compartí tu link y lo que te manden aparecerá acá.", "Share your link and whatever they send will show up here.")}</p>
         </div>
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative flex-1">
               <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar por creador o concepto…" className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm" />
+              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tx("Buscar por creador o concepto…", "Search by creator or concept…")} className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm" />
             </div>
             <select value={filter} onChange={(e) => setFilter(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm text-slate-700">
-              <option value="all">Todas</option>
+              <option value="all">{tx("Todas", "All")}</option>
               {Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
             </select>
           </div>
@@ -170,7 +178,7 @@ export default function InboxView() {
                 <div className="shrink-0 text-sm font-extrabold text-slate-900">${fmtNum(r.amount)}</div>
               </button>
             ))}
-            {filtered.length === 0 && <p className="rounded-xl bg-slate-50 p-4 text-center text-xs text-slate-500">Nada coincide con el filtro.</p>}
+            {filtered.length === 0 && <p className="rounded-xl bg-slate-50 p-4 text-center text-xs text-slate-500">{tx("Nada coincide con el filtro.", "Nothing matches the filter.")}</p>}
           </div>
         </>
       )}
@@ -213,7 +221,7 @@ function IncomingDetail({ record: r, onBack, onPatch, onRemove, error, setError 
   return (
     <div className="space-y-4">
       <button onClick={onBack} className="flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-700">
-        <ArrowLeft size={13} /> Volver a la bandeja
+        <ArrowLeft size={13} /> {tx("Volver a la bandeja", "Back to inbox")}
       </button>
       {error && (
         <p className="flex items-start justify-between gap-2 rounded-lg bg-quemada/10 px-3 py-2 text-sm text-quemada">
@@ -230,7 +238,7 @@ function IncomingDetail({ record: r, onBack, onPatch, onRemove, error, setError 
                   <h2 className="text-lg font-extrabold text-slate-900">{r.from.name}</h2>
                   <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${STATUS[r.status]?.cls}`}>{STATUS[r.status]?.label}</span>
                 </div>
-                <p className="text-xs text-slate-500">{[r.from.doc, r.from.city, r.from.email].filter(Boolean).join(" · ") || "Sin datos de contacto"}</p>
+                <p className="text-xs text-slate-500">{[r.from.doc, r.from.city, r.from.email].filter(Boolean).join(" · ") || tx("Sin datos de contacto", "No contact details")}</p>
               </div>
               <div className="text-right">
                 <div className="text-2xl font-extrabold text-slate-900">${fmtNum(r.amount)}</div>
@@ -238,25 +246,25 @@ function IncomingDetail({ record: r, onBack, onPatch, onRemove, error, setError 
               </div>
             </div>
             <div className="mt-4 border-t border-slate-100 pt-3">
-              <div className="text-[11px] font-bold uppercase tracking-wide text-slate-400">Concepto</div>
+              <div className="text-[11px] font-bold uppercase tracking-wide text-slate-400">{tx("Concepto", "Concept")}</div>
               <p className="mt-0.5 whitespace-pre-line text-sm text-slate-800">{r.concept}</p>
             </div>
             {r.status === "rechazada" && r.rejectionReason && (
-              <div className="mt-3 rounded-xl bg-quemada/10 p-3 text-xs text-quemada"><b>Motivo del rechazo:</b> {r.rejectionReason}</div>
+              <div className="mt-3 rounded-xl bg-quemada/10 p-3 text-xs text-quemada"><b>{tx("Motivo del rechazo:", "Rejection reason:")}</b> {r.rejectionReason}</div>
             )}
           </div>
 
           {/* Documentos adjuntos */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h3 className="text-sm font-extrabold text-slate-900">Documentos ({r.documents.length})</h3>
+            <h3 className="text-sm font-extrabold text-slate-900">{tx("Documentos", "Documents")} ({r.documents.length})</h3>
             {r.documents.length === 0 ? (
-              <p className="mt-2 text-xs text-slate-500">No adjuntó documentos.</p>
+              <p className="mt-2 text-xs text-slate-500">{tx("No adjuntó documentos.", "No documents attached.")}</p>
             ) : (
               <div className="mt-3 space-y-1.5">
                 {r.documents.map((d) => (
                   <div key={d.id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 p-2.5">
                     <span className="flex min-w-0 items-center gap-2 text-sm text-slate-700"><FileText size={14} className="shrink-0 text-slate-400" /><span className="truncate">{d.label}</span><span className="shrink-0 text-[10px] text-slate-400">{Math.round(d.size / 1024)}KB</span></span>
-                    <button onClick={() => view(d.id)} className="flex shrink-0 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"><Eye size={12} /> Ver</button>
+                    <button onClick={() => view(d.id)} className="flex shrink-0 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"><Eye size={12} /> {tx("Ver", "View")}</button>
                   </div>
                 ))}
               </div>
@@ -267,40 +275,40 @@ function IncomingDetail({ record: r, onBack, onPatch, onRemove, error, setError 
         {/* Acciones + trazabilidad */}
         <div className="space-y-3">
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <h4 className="text-xs font-extrabold uppercase tracking-wide text-slate-500">Acciones</h4>
+            <h4 className="text-xs font-extrabold uppercase tracking-wide text-slate-500">{tx("Acciones", "Actions")}</h4>
             <div className="mt-3 space-y-2">
               {r.status === "recibida" && (
                 <button disabled={busy} onClick={() => act("en_revision")} className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40">
-                  <Clock size={14} /> Poner en revisión
+                  <Clock size={14} /> {tx("Poner en revisión", "Put in review")}
                 </button>
               )}
               {r.status !== "aprobada" && r.status !== "pagada" && (
                 <button disabled={busy} onClick={() => act("aprobada")} className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-sana px-3 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-40">
-                  <Check size={14} /> Aprobar
+                  <Check size={14} /> {tx("Aprobar", "Approve")}
                 </button>
               )}
               {r.status === "aprobada" && (
                 <button disabled={busy} onClick={() => act("pagada")} className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-sana px-3 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-40">
-                  <DollarSign size={14} /> Marcar como pagada
+                  <DollarSign size={14} /> {tx("Marcar como pagada", "Mark as paid")}
                 </button>
               )}
               {r.status !== "rechazada" && r.status !== "pagada" && !rejecting && (
                 <button disabled={busy} onClick={() => { setRejecting(true); setTimeout(() => rejectRef.current?.focus(), 0); }} className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-quemada/30 px-3 py-2 text-sm font-semibold text-quemada hover:bg-quemada/10 disabled:opacity-40">
-                  <X size={14} /> Rechazar
+                  <X size={14} /> {tx("Rechazar", "Reject")}
                 </button>
               )}
               {rejecting && (
                 <div className="rounded-xl border border-quemada/30 p-2.5">
-                  <textarea ref={rejectRef} value={reason} onChange={(e) => setReason(e.target.value)} rows={2} placeholder="Motivo del rechazo (obligatorio)" className="w-full rounded-lg border border-slate-300 bg-slate-50 px-2 py-1.5 text-xs" />
+                  <textarea ref={rejectRef} value={reason} onChange={(e) => setReason(e.target.value)} rows={2} placeholder={tx("Motivo del rechazo (obligatorio)", "Rejection reason (required)")} className="w-full rounded-lg border border-slate-300 bg-slate-50 px-2 py-1.5 text-xs" />
                   <div className="mt-2 flex gap-2">
-                    <button disabled={busy || !reason.trim()} onClick={() => act("rechazada", reason)} className="flex-1 rounded-lg bg-quemada px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40">Confirmar rechazo</button>
-                    <button onClick={() => { setRejecting(false); setReason(""); }} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-600">Cancelar</button>
+                    <button disabled={busy || !reason.trim()} onClick={() => act("rechazada", reason)} className="flex-1 rounded-lg bg-quemada px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40">{tx("Confirmar rechazo", "Confirm rejection")}</button>
+                    <button onClick={() => { setRejecting(false); setReason(""); }} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-600">{tx("Cancelar", "Cancel")}</button>
                   </div>
                 </div>
               )}
             </div>
             <button onClick={() => onRemove(r.id)} className="mt-3 flex w-full items-center justify-center gap-1 border-t border-slate-100 pt-3 text-xs font-semibold text-slate-400 hover:text-quemada">
-              <Trash2 size={12} /> Eliminar
+              <Trash2 size={12} /> {tx("Eliminar", "Delete")}
             </button>
           </div>
 
@@ -315,7 +323,7 @@ function Timeline({ events = [] }) {
   if (!events.length) return null;
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-      <h4 className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-slate-500"><Clock size={13} /> Trazabilidad</h4>
+      <h4 className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-slate-500"><Clock size={13} /> {tx("Trazabilidad", "Activity log")}</h4>
       <ol className="mt-3 space-y-2.5">
         {[...events].reverse().map((e, i) => (
           <li key={i} className="flex gap-2.5">

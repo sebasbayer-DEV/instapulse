@@ -10,6 +10,7 @@ import TopHooksCards from "./TopHooksCards.jsx";
 import HooksFormatMatrix from "./HooksFormatMatrix.jsx";
 import HooksInsightBanner from "./HooksInsightBanner.jsx";
 import { computeAllCategoryStats, computeGlobalStats, computeFormatMatrix } from "../../lib/categoryStats.js";
+import { tx } from "../../lib/i18n.js";
 
 export default function HooksPage({ categorization, posts = [] }) {
   const postsById = useMemo(() => Object.fromEntries(posts.map((p) => [p.id, p])), [posts]);
@@ -32,8 +33,10 @@ export default function HooksPage({ categorization, posts = [] }) {
   if (!categorization || !categorization.ok) {
     return (
       <div className="rounded-2xl border border-slate-200 bg-white shadow-sm p-6 text-sm text-slate-600 print-card">
-        Aún no has analizado el contenido con IA. Pulsa «🤖 Analizar con IA» en el menú superior para detectar tus
-        hooks y ver su rendimiento aquí.
+        {tx(
+          "Aún no has analizado el contenido con IA. Abre «Inteligencia de tu cuenta» en el Resumen y pulsa «Generar análisis» para detectar tus hooks y ver su rendimiento aquí.",
+          "You haven't analyzed your content with AI yet. Open «Account intelligence» on the Overview and click «Run analysis» to detect your hooks and see how they perform here.",
+        )}
       </div>
     );
   }
@@ -50,7 +53,7 @@ export default function HooksPage({ categorization, posts = [] }) {
         </span>
         <div>
           <h2 className="text-lg font-bold text-slate-900">Hooks</h2>
-          <p className="text-sm text-slate-600">Descubre qué hooks captan más la atención y generan más engagement.</p>
+          <p className="text-sm text-slate-600">{tx("Descubre qué hooks captan más la atención y generan más engagement.", "Find out which hooks grab the most attention and drive the most engagement.")}</p>
         </div>
       </div>
 

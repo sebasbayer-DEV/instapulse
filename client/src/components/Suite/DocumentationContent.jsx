@@ -1,3 +1,4 @@
+import { tx } from "../../lib/i18n.js";
 export default function DocumentationContent({
   activeSection,
   data,
@@ -10,20 +11,20 @@ export default function DocumentationContent({
 }) {
   const sections = {
     profile: {
-      title: "Tus datos como emisor",
-      description: "Se llenan una sola vez: es lo que aparece firmando cada cuenta de cobro.",
+      title: tx("Tus datos como emisor", "Your issuer details"),
+      description: tx("Se llenan una sola vez: es lo que aparece firmando cada cuenta de cobro.", "Filled in only once: this is what appears signing each invoice."),
     },
     email: {
-      title: "Envío de correo",
-      description: "Para mandar las cuentas de cobro desde la app. Salen desde tu propio correo, así el cliente te responde a vos.",
+      title: tx("Envío de correo", "Email sending"),
+      description: tx("Para mandar las cuentas de cobro desde la app. Salen desde tu propio correo, así el cliente te responde a vos.", "To send invoices from the app. They go out from your own email, so the client replies to you."),
     },
     branding: {
-      title: "Mi marca",
-      description: "Personaliza cómo se ven tus cuentas de cobro con logo, colores y nombre de agencia.",
+      title: tx("Mi marca", "My brand"),
+      description: tx("Personaliza cómo se ven tus cuentas de cobro con logo, colores y nombre de agencia.", "Customize how your invoices look with a logo, colors and agency name."),
     },
     documents: {
-      title: "Documentos",
-      description: "Administra los archivos que puedes adjuntar a tus cuentas de cobro.",
+      title: tx("Documentos", "Documents"),
+      description: tx("Administra los archivos que puedes adjuntar a tus cuentas de cobro.", "Manage the files you can attach to your invoices."),
     },
   };
 

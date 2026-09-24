@@ -10,14 +10,26 @@ export const TIMEZONE = "America/Bogota";
 
 // Franjas horarias (hora local) usadas para agrupar publicaciones.
 export const HOUR_RANGES = [
-  { id: "madrugada", label: "Madrugada", from: 0, to: 6 }, // 00:00-05:59
-  { id: "manana", label: "Mañana", from: 6, to: 9 }, // 06:00-08:59
-  { id: "media_manana", label: "Media mañana", from: 9, to: 12 },
-  { id: "mediodia", label: "Mediodía", from: 12, to: 15 },
-  { id: "tarde", label: "Tarde", from: 15, to: 18 },
-  { id: "tarde_noche", label: "Tarde-noche", from: 18, to: 21 },
-  { id: "noche", label: "Noche", from: 21, to: 24 }, // 21:00-23:59
+  { id: "madrugada", label: "Madrugada", labelEn: "Late night", from: 0, to: 6 }, // 00:00-05:59
+  { id: "manana", label: "Mañana", labelEn: "Early morning", from: 6, to: 9 }, // 06:00-08:59
+  { id: "media_manana", label: "Media mañana", labelEn: "Mid-morning", from: 9, to: 12 },
+  { id: "mediodia", label: "Mediodía", labelEn: "Midday", from: 12, to: 15 },
+  { id: "tarde", label: "Tarde", labelEn: "Afternoon", from: 15, to: 18 },
+  { id: "tarde_noche", label: "Tarde-noche", labelEn: "Evening", from: 18, to: 21 },
+  { id: "noche", label: "Noche", labelEn: "Night", from: 21, to: 24 }, // 21:00-23:59
 ];
+
+// Nombres de los dias para mostrar en ingles (las llaves siguen en espanol
+// sin acentos: "lunes", "miercoles"... porque el cliente las usa como id).
+export const DAY_LABELS_EN = {
+  lunes: "Monday",
+  martes: "Tuesday",
+  miercoles: "Wednesday",
+  jueves: "Thursday",
+  viernes: "Friday",
+  sabado: "Saturday",
+  domingo: "Sunday",
+};
 
 // Palabras vacias (stopwords) en espanol para la extraccion de temas.
 export const STOPWORDS_ES = new Set([

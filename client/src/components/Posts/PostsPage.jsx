@@ -7,6 +7,7 @@ import PostsFilterBar from "./PostsFilterBar.jsx";
 import PostsTable from "./PostsTable.jsx";
 import PostGrid from "./PostGrid.jsx";
 import PostDetail from "./PostDetail.jsx";
+import { tx, locale } from "../../lib/i18n.js";
 
 function interactionsLikes(p) {
   return p.insights?.likes ?? p.likeCount ?? 0;
@@ -26,16 +27,19 @@ const SORTERS = {
 };
 
 function exportCsv(rows, categoriaByPostId) {
-  const header = ["Publicación", "Tipo", "Formato", "Categoría", "Fecha", "Alcance", "Engagement", "Me gusta", "Comentarios", "Guardados", "Compartidos"];
-  const TIPO_LABEL = { REELS: "Reel", FEED: "Post", STORY: "Historia" };
-  const FORMATO_LABEL = { VIDEO: "Video", IMAGE: "Foto", CAROUSEL_ALBUM: "Carrusel" };
+  const header = tx(
+    ["Publicación", "Tipo", "Formato", "Categoría", "Fecha", "Alcance", "Engagement", "Me gusta", "Comentarios", "Guardados", "Compartidos"],
+    ["Post", "Type", "Format", "Category", "Date", "Reach", "Engagement", "Likes", "Comments", "Saves", "Shares"]
+  );
+  const TIPO_LABEL = { REELS: "Reel", FEED: "Post", STORY: tx("Historia", "Story") };
+  const FORMATO_LABEL = { VIDEO: "Video", IMAGE: tx("Foto", "Photo"), CAROUSEL_ALBUM: tx("Carrusel", "Carousel") };
   const lines = rows.map((p) =>
     [
       (p.caption || "").split("\n")[0].slice(0, 80),
       TIPO_LABEL[p.mediaProductType] || p.mediaProductType || "",
       FORMATO_LABEL[p.mediaType] || p.mediaType || "",
       categoriaByPostId[p.id] || "",
-      p.timestamp ? new Date(p.timestamp).toLocaleDateString("es") : "",
+      p.timestamp ? new Date(p.timestamp).toLocaleDateString(locale()) : "",
       p.insights?.reach ?? "",
       p.engagementRate != null ? `${p.engagementRate}%` : "",
       interactionsLikes(p),
@@ -51,7 +55,7 @@ function exportCsv(rows, categoriaByPostId) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = "publicaciones.csv";
+  a.download = tx("publicaciones.csv", "posts.csv");
   a.click();
   URL.revokeObjectURL(url);
 }
@@ -101,8 +105,8 @@ export default function PostsPage({ posts, categorization }) {
   return (
     <div className="space-y-5">
       <div>
-        <h2 className="text-lg font-bold text-slate-900">🗂️ Lista de publicaciones</h2>
-        <p className="text-sm text-slate-600">Analiza el rendimiento de tus Reels y Posts para entender qué contenido conecta más con tu audiencia.</p>
+        <h2 className="text-lg font-bold text-slate-900">{tx("🗂️ Lista de publicaciones", "🗂️ Post list")}</h2>
+        <p className="text-sm text-slate-600">{tx("Analiza el rendimiento de tus Reels y Posts para entender qué contenido conecta más con tu audiencia.", "Analyze how your Reels and posts perform to see which content resonates most with your audience.")}</p>
       </div>
 
       <PostsStatCards posts={posts} />

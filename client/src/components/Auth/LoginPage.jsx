@@ -17,6 +17,7 @@ import { setStoredAuth } from "../../lib/auth.js";
 import lockup from "../../assets/lockup.png";
 import monograma from "../../assets/monograma.png";
 import { appUrl } from "../../lib/basePath.js";
+import { tx } from "../../lib/i18n.js";
 
 const STEP = { HOME: "home", CHOOSE: "choose", TOKEN: "token" };
 
@@ -32,64 +33,83 @@ function FacebookGlyph({ size = 18 }) {
   );
 }
 
-const PAIN_POINTS = [
-  "¿No sabes cuánto cobrar?",
-  "¿Haces los informes a mano en Canva?",
-  "¿Te devuelven la cuenta de cobro porque está mal?",
+// Funciones (no constantes): los textos se leen en el idioma actual en cada render.
+const PAIN_POINTS = () => [
+  tx("¿No sabes cuánto cobrar?", "Not sure how much to charge?"),
+  tx("¿Haces los informes a mano en Canva?", "Still building reports by hand in Canva?"),
+  tx("¿Te devuelven la cuenta de cobro porque está mal?", "Getting your invoices sent back because they're wrong?"),
 ];
 
-const FEATURES = [
-  { icon: Radar, title: "Análisis inteligente", text: "Sabe qué contenido funciona, por qué, y qué hacer para crecer.", tone: "bg-accent/15 text-accent-light" },
-  { icon: FileText, title: "Reportes para clientes en 1 clic", text: "Informes profesionales con tu marca, listos para presentar.", tone: "bg-ambar/15 text-ambar-dark" },
-  { icon: FileSignature, title: "Propuestas que cierran ventas", text: "Cotizaciones con tus métricas reales, no promesas.", tone: "bg-sana/15 text-sana" },
-  { icon: Receipt, title: "Cuentas de cobro sin errores", text: "Numeradas, con valor en letras y listas para enviar.", tone: "bg-alerta/15 text-alerta" },
-  { icon: Calculator, title: "Calculadora de tarifas", text: "Deja de adivinar: rangos sugeridos según tus números.", tone: "bg-sky-500/15 text-sky-600" },
+const FEATURES = () => [
+  { icon: Radar, title: tx("Análisis inteligente", "Smart analytics"), text: tx("Sabe qué contenido funciona, por qué, y qué hacer para crecer.", "Know what content works, why, and what to do to grow."), tone: "bg-accent/15 text-accent-light" },
+  { icon: FileText, title: tx("Reportes para clientes en 1 clic", "One-click client reports"), text: tx("Informes profesionales con tu marca, listos para presentar.", "Professional, branded reports ready to present."), tone: "bg-ambar/15 text-ambar-dark" },
+  { icon: FileSignature, title: tx("Propuestas que cierran ventas", "Proposals that close deals"), text: tx("Cotizaciones con tus métricas reales, no promesas.", "Quotes backed by your real metrics, not promises."), tone: "bg-sana/15 text-sana" },
+  { icon: Receipt, title: tx("Cuentas de cobro sin errores", "Error-free invoices"), text: tx("Numeradas, con valor en letras y listas para enviar.", "Numbered, with the amount spelled out, and ready to send."), tone: "bg-alerta/15 text-alerta" },
+  { icon: Calculator, title: tx("Calculadora de tarifas", "Rate calculator"), text: tx("Deja de adivinar: rangos sugeridos según tus números.", "Stop guessing: suggested ranges based on your numbers."), tone: "bg-sky-500/15 text-sky-600" },
 ];
 
-const FOR_CREATORS = [
-  "Conoce tu tarifa justa antes de negociar con una marca",
-  "Responde a las marcas con propuestas profesionales en minutos",
-  "Entrega reportes de campaña que te hacen ver como agencia",
-  "Genera tu cuenta de cobro sin pelear con Word",
+const FOR_CREATORS = () => [
+  tx("Conoce tu tarifa justa antes de negociar con una marca", "Know your fair rate before negotiating with a brand"),
+  tx("Responde a las marcas con propuestas profesionales en minutos", "Answer brands with professional proposals in minutes"),
+  tx("Entrega reportes de campaña que te hacen ver como agencia", "Deliver campaign reports that make you look like an agency"),
+  tx("Genera tu cuenta de cobro sin pelear con Word", "Create your invoice without fighting with Word"),
 ];
 
-const FOR_AGENCIES = [
-  "Reportes con el branding de tu agencia para cada cliente",
-  "Métricas reales de Instagram sin pedir capturas a nadie",
-  "Cotiza, factura y reporta desde un solo lugar",
-  "Detecta a tiempo cuándo una cuenta pierde alcance",
+const FOR_AGENCIES = () => [
+  tx("Reportes con el branding de tu agencia para cada cliente", "Reports with your agency's branding for every client"),
+  tx("Métricas reales de Instagram sin pedir capturas a nadie", "Real Instagram metrics without asking anyone for screenshots"),
+  tx("Cotiza, factura y reporta desde un solo lugar", "Quote, invoice and report from one place"),
+  tx("Detecta a tiempo cuándo una cuenta pierde alcance", "Spot early when an account is losing reach"),
 ];
 
-const HOW_IT_WORKS = [
-  { icon: Plug, title: "Conecta tu Instagram", text: "Inicia sesión con Facebook. Sin tokens, sin configuración técnica." },
-  { icon: BarChart3, title: "Creator Pulse analiza", text: "Salud de la cuenta, formatos, horarios, audiencia y contenido que funciona." },
-  { icon: Send, title: "Genera y envía", text: "Reportes, propuestas y cuentas de cobro con tu marca, en PDF o por link." },
+const HOW_IT_WORKS = () => [
+  { icon: Plug, title: tx("Conecta tu Instagram", "Connect your Instagram"), text: tx("Inicia sesión con Facebook. Sin tokens, sin configuración técnica.", "Log in with Facebook. No tokens, no technical setup.") },
+  { icon: BarChart3, title: tx("Creator Pulse analiza", "Creator Pulse analyzes"), text: tx("Salud de la cuenta, formatos, horarios, audiencia y contenido que funciona.", "Account health, formats, timing, audience and the content that works.") },
+  { icon: Send, title: tx("Genera y envía", "Create and send"), text: tx("Reportes, propuestas y cuentas de cobro con tu marca, en PDF o por link.", "Branded reports, proposals and invoices, as PDF or via link.") },
 ];
 
-const FAQ = [
+const FAQ = () => [
   {
-    q: "¿Necesito una cuenta Business o Creator?",
-    a: "Sí. Instagram solo entrega métricas (alcance, guardados, audiencia) de cuentas Business o Creator vinculadas a una página de Facebook. Cambiar tu cuenta a Creator es gratis y toma 2 minutos desde la app de Instagram.",
+    q: tx("¿Necesito una cuenta Business o Creator?", "Do I need a Business or Creator account?"),
+    a: tx(
+      "Sí. Instagram solo entrega métricas (alcance, guardados, audiencia) de cuentas Business o Creator vinculadas a una página de Facebook. Cambiar tu cuenta a Creator es gratis y toma 2 minutos desde la app de Instagram.",
+      "Yes. Instagram only provides metrics (reach, saves, audience) for Business or Creator accounts linked to a Facebook Page. Switching to a Creator account is free and takes 2 minutes in the Instagram app."
+    ),
   },
   {
-    q: "¿Pueden ver mis mensajes o mis datos privados?",
-    a: "No. Creator Pulse solo lee las métricas y publicaciones que Instagram expone por su API oficial: alcance, interacciones, audiencia. Nunca vemos tus mensajes ni tu contraseña.",
+    q: tx("¿Pueden ver mis mensajes o mis datos privados?", "Can you see my messages or private data?"),
+    a: tx(
+      "No. Creator Pulse solo lee las métricas y publicaciones que Instagram expone por su API oficial: alcance, interacciones, audiencia. Nunca vemos tus mensajes ni tu contraseña.",
+      "No. Creator Pulse only reads the metrics and posts Instagram exposes through its official API: reach, interactions, audience. We never see your messages or your password."
+    ),
   },
   {
-    q: "¿Publican algo en mi nombre?",
-    a: "Nunca. Creator Pulse es de solo lectura: analiza y genera documentos. No puede publicar, comentar ni seguir a nadie desde tu cuenta.",
+    q: tx("¿Publican algo en mi nombre?", "Do you post anything on my behalf?"),
+    a: tx(
+      "Nunca. Creator Pulse es de solo lectura: analiza y genera documentos. No puede publicar, comentar ni seguir a nadie desde tu cuenta.",
+      "Never. Creator Pulse is read-only: it analyzes and generates documents. It can't post, comment or follow anyone from your account."
+    ),
   },
   {
-    q: "¿Funciona en mi país?",
-    a: "El análisis funciona en cualquier país. Las cuentas de cobro están optimizadas para Colombia (declaración juramentada, retención, valor en letras en pesos) y pronto sumaremos más países.",
+    q: tx("¿Funciona en mi país?", "Does it work in my country?"),
+    a: tx(
+      "El análisis funciona en cualquier país. Las cuentas de cobro están optimizadas para Colombia (declaración juramentada, retención, valor en letras en pesos) y pronto sumaremos más países.",
+      "Analytics work in any country. Invoices are optimized for Colombia (sworn statement, withholding, amount spelled out in pesos), and we'll add more countries soon."
+    ),
   },
   {
-    q: "¿Cuánto cuesta?",
-    a: "Por ahora nada: los planes todavía no están publicados. Cuando los definamos van a aparecer en esta misma página, y no hay permanencia mínima de por medio. Podés desconectar tu cuenta de Instagram cuando quieras.",
+    q: tx("¿Cuánto cuesta?", "How much does it cost?"),
+    a: tx(
+      "Por ahora nada: los planes todavía no están publicados. Cuando los definamos van a aparecer en esta misma página, y no hay permanencia mínima de por medio. Podés desconectar tu cuenta de Instagram cuando quieras.",
+      "Nothing for now: plans haven't been published yet. When we define them they'll appear on this page, with no minimum commitment. You can disconnect your Instagram account at any time."
+    ),
   },
   {
-    q: "¿Qué pasa con mis datos si me voy?",
-    a: "Tu sesión vive en tu navegador y los datos analizados se pueden eliminar cuando lo pidas. No vendemos ni compartimos tu información.",
+    q: tx("¿Qué pasa con mis datos si me voy?", "What happens to my data if I leave?"),
+    a: tx(
+      "Tu sesión vive en tu navegador y los datos analizados se pueden eliminar cuando lo pidas. No vendemos ni compartimos tu información.",
+      "Your session lives in your browser, and the analyzed data can be deleted whenever you ask. We don't sell or share your information."
+    ),
   },
 ];
 
@@ -122,7 +142,7 @@ function TokenForm({ onVerify, loading, error, onBack }) {
       // Resuelve el igUserId a partir del token.
       const { pages } = await findIgUserIdFromToken(token.trim());
       if (!pages || pages.length === 0) {
-        setLocalError("El token no tiene ninguna cuenta de Instagram vinculada.");
+        setLocalError(tx("El token no tiene ninguna cuenta de Instagram vinculada.", "This token has no linked Instagram account."));
         return;
       }
       // Si hay una sola cuenta, conecta directo; si hay varias, pide que elija.
@@ -147,12 +167,16 @@ function TokenForm({ onVerify, loading, error, onBack }) {
       <textarea
         value={token}
         onChange={(e) => setToken(e.target.value)}
-        placeholder="Pega aquí tu access token (long-lived, 60+ días)"
+        placeholder={tx("Pega aquí tu access token (long-lived, 60+ días)", "Paste your access token here (long-lived, 60+ days)")}
         rows={4}
         className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 font-mono text-xs"
       />
       <p className="text-[11px] text-slate-500">
-        💡 <b>¿Dónde conseguir el token?</b> Meta Developers → tu app → Instagram Graph API → Graph API Explorer → instrucciones en el tutorial (abajo del login).
+        💡 <b>{tx("¿Dónde conseguir el token?", "Where do I get the token?")}</b>{" "}
+        {tx(
+          "Meta Developers → tu app → Instagram Graph API → Graph API Explorer → instrucciones en el tutorial (abajo del login).",
+          "Meta Developers → your app → Instagram Graph API → Graph API Explorer → instructions in the tutorial (below the login)."
+        )}
       </p>
       {displayError && <p className="text-xs text-quemada">⚠️ {displayError}</p>}
       <div className="flex gap-2">
@@ -161,14 +185,14 @@ function TokenForm({ onVerify, loading, error, onBack }) {
           disabled={busy || !token.trim()}
           className="flex-1 rounded-lg bg-accent px-4 py-2 text-sm font-bold text-white hover:bg-accent-dark disabled:opacity-40"
         >
-          {busy ? "Verificando…" : "Conectar"}
+          {busy ? tx("Verificando…", "Verifying…") : tx("Conectar", "Connect")}
         </button>
         <button
           type="button"
           onClick={onBack}
           className="flex-1 rounded-lg border border-slate-300 px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50"
         >
-          Volver
+          {tx("Volver", "Back")}
         </button>
       </div>
     </form>
@@ -188,15 +212,15 @@ function DashboardPreview() {
         </div>
         <div className="grid grid-cols-3 gap-2">
           <div className="rounded-lg bg-slate-50 p-2">
-            <div className="text-[9px] text-slate-500">Seguidores</div>
+            <div className="text-[9px] text-slate-500">{tx("Seguidores", "Followers")}</div>
             <div className="text-sm font-bold text-slate-900">31.5K</div>
           </div>
           <div className="rounded-lg bg-slate-50 p-2">
-            <div className="text-[9px] text-slate-500">Alcance</div>
+            <div className="text-[9px] text-slate-500">{tx("Alcance", "Reach")}</div>
             <div className="text-sm font-bold text-slate-900">374.2K</div>
           </div>
           <div className="rounded-lg bg-slate-50 p-2">
-            <div className="text-[9px] text-slate-500">Tarifa reel</div>
+            <div className="text-[9px] text-slate-500">{tx("Tarifa reel", "Reel rate")}</div>
             <div className="text-sm font-bold text-sana">$450K</div>
           </div>
         </div>
@@ -208,16 +232,16 @@ function DashboardPreview() {
         </svg>
         <div className="mt-3 space-y-1.5">
           <div className="flex items-center justify-between rounded-lg bg-slate-50 px-2.5 py-1.5">
-            <span className="text-[9px] font-semibold text-slate-600">📄 Reporte "Campaña Junio"</span>
-            <span className="rounded bg-sana/15 px-1.5 text-[8px] font-bold text-sana">LISTO</span>
+            <span className="text-[9px] font-semibold text-slate-600">{tx('📄 Reporte "Campaña Junio"', '📄 Report "June Campaign"')}</span>
+            <span className="rounded bg-sana/15 px-1.5 text-[8px] font-bold text-sana">{tx("LISTO", "READY")}</span>
           </div>
           <div className="flex items-center justify-between rounded-lg bg-slate-50 px-2.5 py-1.5">
-            <span className="text-[9px] font-semibold text-slate-600">🧾 Cuenta de cobro N° 004</span>
-            <span className="rounded bg-sky-500/15 px-1.5 text-[8px] font-bold text-sky-600">ENVIADA</span>
+            <span className="text-[9px] font-semibold text-slate-600">{tx("🧾 Cuenta de cobro N° 004", "🧾 Invoice No. 004")}</span>
+            <span className="rounded bg-sky-500/15 px-1.5 text-[8px] font-bold text-sky-600">{tx("ENVIADA", "SENT")}</span>
           </div>
           <div className="flex items-center justify-between rounded-lg bg-slate-50 px-2.5 py-1.5">
-            <span className="text-[9px] font-semibold text-slate-600">✍️ Propuesta Marca ABC</span>
-            <span className="rounded bg-sana/15 px-1.5 text-[8px] font-bold text-sana">ACEPTADA</span>
+            <span className="text-[9px] font-semibold text-slate-600">{tx("✍️ Propuesta Marca ABC", "✍️ Proposal: ABC Brand")}</span>
+            <span className="rounded bg-sana/15 px-1.5 text-[8px] font-bold text-sana">{tx("ACEPTADA", "ACCEPTED")}</span>
           </div>
         </div>
       </div>
@@ -235,12 +259,16 @@ function DashboardPreview() {
 // Pantalla de transicion al volver de Facebook: sin esto se veia la landing
 // unos segundos mientras se verificaba la cuenta, y parecia que el login
 // habia fallado.
-const ENTERING_STEPS = ["Conectando con Instagram…", "Verificando tu cuenta…", "Preparando tu panel…"];
+const ENTERING_STEPS = () => [
+  tx("Conectando con Instagram…", "Connecting to Instagram…"),
+  tx("Verificando tu cuenta…", "Verifying your account…"),
+  tx("Preparando tu panel…", "Preparing your dashboard…"),
+];
 
 function EnteringScreen() {
   const [i, setI] = useState(0);
   useEffect(() => {
-    const id = setInterval(() => setI((v) => Math.min(v + 1, ENTERING_STEPS.length - 1)), 1600);
+    const id = setInterval(() => setI((v) => Math.min(v + 1, ENTERING_STEPS().length - 1)), 1600);
     return () => clearInterval(id);
   }, []);
   return (
@@ -250,8 +278,8 @@ function EnteringScreen() {
         <img src={monograma} alt="" className="relative h-16 w-16 rounded-2xl shadow-lg" />
       </div>
       <div>
-        <p className="text-xl font-extrabold text-carbon">Entrando a tu cuenta</p>
-        <p key={i} className="mt-1 animate-fadein text-sm text-slate-500">{ENTERING_STEPS[i]}</p>
+        <p className="text-xl font-extrabold text-carbon">{tx("Entrando a tu cuenta", "Signing you in")}</p>
+        <p key={i} className="mt-1 animate-fadein text-sm text-slate-500">{ENTERING_STEPS()[i]}</p>
       </div>
       <Loader2 size={20} className="animate-spin text-ambar-dark" />
     </div>
@@ -299,14 +327,14 @@ export default function LoginPage({ onLogin, onDemo, oauthResult, oauthError, en
   const verifyingSingle = !!oauthResult && oauthResult.pages.length === 1 && !error;
   if (waitingOAuth || verifyingSingle) return <EnteringScreen />;
 
-  const LoginButton = ({ className = "", label = "Conectar mi Instagram gratis" }) => (
+  const LoginButton = ({ className = "", label = tx("Conectar mi Instagram gratis", "Connect my Instagram for free") }) => (
     <a
       href={apiUrl("/api/auth/login")}
       aria-disabled={loading}
       className={`flex items-center justify-center gap-2.5 rounded-xl bg-accent px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-accent-dark ${loading ? "pointer-events-none opacity-60" : ""} ${className}`}
     >
       {loading ? <Loader2 size={16} className="animate-spin" /> : <FacebookGlyph size={16} />}
-      {loading ? "Conectando…" : label}
+      {loading ? tx("Conectando…", "Connecting…") : label}
     </a>
   );
 
@@ -315,8 +343,8 @@ export default function LoginPage({ onLogin, onDemo, oauthResult, oauthError, en
     return (
       <div className="flex min-h-screen items-center justify-center bg-marfil px-4">
         <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-sm p-6">
-          <p className="text-base font-semibold text-slate-900">Conectar con token</p>
-          <p className="mt-1 text-xs text-slate-500">Para desarrollo/testing: pega tu access token de Instagram Graph API.</p>
+          <p className="text-base font-semibold text-slate-900">{tx("Conectar con token", "Connect with a token")}</p>
+          <p className="mt-1 text-xs text-slate-500">{tx("Para desarrollo/testing: pega tu access token de Instagram Graph API.", "For development/testing: paste your Instagram Graph API access token.")}</p>
           <TokenForm onVerify={verify} loading={loading} error={error} onBack={() => { setStep(STEP.HOME); setError(null); }} />
         </div>
       </div>
@@ -328,8 +356,8 @@ export default function LoginPage({ onLogin, onDemo, oauthResult, oauthError, en
     return (
       <div className="flex min-h-screen items-center justify-center bg-marfil px-4">
         <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-sm p-5">
-          <p className="text-sm font-semibold text-slate-900">¿Cuál cuenta de Instagram quieres analizar?</p>
-          <p className="mt-1 text-xs text-slate-500">Tu cuenta de Facebook tiene varias páginas vinculadas.</p>
+          <p className="text-sm font-semibold text-slate-900">{tx("¿Cuál cuenta de Instagram quieres analizar?", "Which Instagram account do you want to analyze?")}</p>
+          <p className="mt-1 text-xs text-slate-500">{tx("Tu cuenta de Facebook tiene varias páginas vinculadas.", "Your Facebook account has several linked Pages.")}</p>
           <div className="mt-3 space-y-2">
             {accounts.map((a) => (
               <button
@@ -348,7 +376,7 @@ export default function LoginPage({ onLogin, onDemo, oauthResult, oauthError, en
           </div>
           {error && <p className="mt-2 text-xs text-quemada">⚠️ {error}</p>}
           <button onClick={() => { setStep(STEP.HOME); setError(null); }} className="mt-3 flex items-center gap-1 text-xs text-slate-500 hover:text-slate-600">
-            <ArrowLeft size={12} /> Volver
+            <ArrowLeft size={12} /> {tx("Volver", "Back")}
           </button>
         </div>
       </div>
@@ -368,7 +396,7 @@ export default function LoginPage({ onLogin, onDemo, oauthResult, oauthError, en
           href="mailto:hola@sebasbayer.com"
           className="flex items-center gap-1.5 rounded-full border border-accent/30 bg-accent/10 px-3.5 py-1.5 text-xs font-semibold text-accent-light hover:bg-accent/15"
         >
-          <HelpCircle size={14} /> ¿Necesitas ayuda?
+          <HelpCircle size={14} /> {tx("¿Necesitas ayuda?", "Need help?")}
         </a>
         </div>
       </header>
@@ -378,14 +406,17 @@ export default function LoginPage({ onLogin, onDemo, oauthResult, oauthError, en
         <div className="grid grid-cols-1 items-center gap-10 py-8 lg:grid-cols-2 lg:py-14">
           <div>
             <h1 className="text-3xl font-extrabold leading-tight text-slate-900 sm:text-4xl">
-              Deja de adivinar.
+              {tx("Deja de adivinar.", "Stop guessing.")}
               <br />
               <span className="text-carbon">
-                Empieza a cobrar como profesional.
+                {tx("Empieza a cobrar como profesional.", "Start charging like a pro.")}
               </span>
             </h1>
             <p className="mt-4 max-w-md text-sm text-slate-600 sm:text-base">
-              Creator Pulse analiza tu Instagram, te dice qué funciona, y te genera los reportes, propuestas y cuentas de cobro que tu trabajo merece.
+              {tx(
+                "Creator Pulse analiza tu Instagram, te dice qué funciona, y te genera los reportes, propuestas y cuentas de cobro que tu trabajo merece.",
+                "Creator Pulse analyzes your Instagram, tells you what works, and creates the reports, proposals and invoices your work deserves."
+              )}
             </p>
             <div className="mt-6 flex flex-col gap-3 sm:flex-row">
               <LoginButton />
@@ -393,14 +424,14 @@ export default function LoginPage({ onLogin, onDemo, oauthResult, oauthError, en
                 onClick={onDemo}
                 className="rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-bold text-slate-700 shadow-sm transition hover:bg-slate-50"
               >
-                Ver demo
+                {tx("Ver demo", "View demo")}
               </button>
             </div>
             <button
               onClick={() => setStep(STEP.TOKEN)}
               className="mt-2 text-xs font-semibold text-slate-500 hover:text-slate-700"
             >
-              ¿Tenés un token? Conecta aquí
+              {tx("¿Tenés un token? Conecta aquí", "Have a token? Connect here")}
             </button>
             {error && <p className="mt-3 text-xs text-quemada">⚠️ {error}</p>}
           </div>
@@ -409,16 +440,16 @@ export default function LoginPage({ onLogin, onDemo, oauthResult, oauthError, en
 
         {/* 2. Barra de dolor */}
         <div className="grid grid-cols-1 gap-3 rounded-2xl bg-carbon p-6 sm:grid-cols-3">
-          {PAIN_POINTS.map((p) => (
+          {PAIN_POINTS().map((p) => (
             <p key={p} className="text-center text-sm font-bold text-white">{p}</p>
           ))}
         </div>
 
         {/* 3. Features */}
         <div className="mt-16">
-          <h2 className="text-center text-2xl font-extrabold text-slate-900">Todo lo que necesitas para vivir de crear contenido</h2>
+          <h2 className="text-center text-2xl font-extrabold text-slate-900">{tx("Todo lo que necesitas para vivir de crear contenido", "Everything you need to make a living creating content")}</h2>
           <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
-            {FEATURES.map((f) => (
+            {FEATURES().map((f) => (
               <div key={f.title} className="rounded-2xl border border-slate-200 bg-white shadow-sm p-4">
                 <span className={`flex h-10 w-10 items-center justify-center rounded-xl ${f.tone}`}>
                   <f.icon size={20} />
@@ -435,10 +466,10 @@ export default function LoginPage({ onLogin, onDemo, oauthResult, oauthError, en
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <div className="flex items-center gap-2.5">
               <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent/15 text-accent-light"><User size={20} /></span>
-              <h3 className="text-lg font-extrabold text-slate-900">Para creadores</h3>
+              <h3 className="text-lg font-extrabold text-slate-900">{tx("Para creadores", "For creators")}</h3>
             </div>
             <ul className="mt-4 space-y-2.5">
-              {FOR_CREATORS.map((b) => (
+              {FOR_CREATORS().map((b) => (
                 <li key={b} className="flex gap-2 text-sm text-slate-700">
                   <Check size={16} className="mt-0.5 shrink-0 text-sana" /> {b}
                 </li>
@@ -448,10 +479,10 @@ export default function LoginPage({ onLogin, onDemo, oauthResult, oauthError, en
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <div className="flex items-center gap-2.5">
               <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-ambar/15 text-ambar-dark"><Building2 size={20} /></span>
-              <h3 className="text-lg font-extrabold text-slate-900">Para agencias</h3>
+              <h3 className="text-lg font-extrabold text-slate-900">{tx("Para agencias", "For agencies")}</h3>
             </div>
             <ul className="mt-4 space-y-2.5">
-              {FOR_AGENCIES.map((b) => (
+              {FOR_AGENCIES().map((b) => (
                 <li key={b} className="flex gap-2 text-sm text-slate-700">
                   <Check size={16} className="mt-0.5 shrink-0 text-sana" /> {b}
                 </li>
@@ -462,9 +493,9 @@ export default function LoginPage({ onLogin, onDemo, oauthResult, oauthError, en
 
         {/* 5. Como funciona */}
         <div className="mt-16">
-          <h2 className="text-center text-2xl font-extrabold text-slate-900">Cómo funciona</h2>
+          <h2 className="text-center text-2xl font-extrabold text-slate-900">{tx("Cómo funciona", "How it works")}</h2>
           <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
-            {HOW_IT_WORKS.map((s, i) => (
+            {HOW_IT_WORKS().map((s, i) => (
               <div key={s.title} className="relative rounded-2xl border border-slate-200 bg-white p-5 text-center shadow-sm">
                 <span className="absolute -top-3 left-1/2 flex h-7 w-7 -translate-x-1/2 items-center justify-center rounded-full bg-accent text-xs font-extrabold text-white">
                   {i + 1}
@@ -486,27 +517,29 @@ export default function LoginPage({ onLogin, onDemo, oauthResult, oauthError, en
         <div className="mt-16">
           <div className="mx-auto max-w-2xl rounded-2xl border border-ambar/30 bg-ambar/5 p-8 text-center">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-ambar/20 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wide text-ambar-dark">
-              <Clock size={12} /> Disponible muy pronto
+              <Clock size={12} /> {tx("Disponible muy pronto", "Coming very soon")}
             </span>
-            <h2 className="mt-4 text-2xl font-extrabold text-carbon">Planes y precios</h2>
+            <h2 className="mt-4 text-2xl font-extrabold text-carbon">{tx("Planes y precios", "Plans and pricing")}</h2>
             <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-slate-600">
-              Todavía estamos afinando el producto antes de ponerle precio. Cuando los planes estén listos, los vas a
-              ver acá.
+              {tx(
+                "Todavía estamos afinando el producto antes de ponerle precio. Cuando los planes estén listos, los vas a ver acá.",
+                "We're still fine-tuning the product before pricing it. When plans are ready, you'll see them here."
+              )}
             </p>
             <a
               href={apiUrl("/api/auth/login")}
               className="mt-6 inline-block rounded-lg bg-carbon px-5 py-2.5 text-sm font-bold text-white transition hover:bg-accent-light"
             >
-              Entrar y probarlo
+              {tx("Entrar y probarlo", "Sign in and try it")}
             </a>
           </div>
         </div>
 
         {/* 7. FAQ */}
         <div className="mt-16">
-          <h2 className="text-center text-2xl font-extrabold text-slate-900">Preguntas frecuentes</h2>
+          <h2 className="text-center text-2xl font-extrabold text-slate-900">{tx("Preguntas frecuentes", "Frequently asked questions")}</h2>
           <div className="mx-auto mt-8 max-w-2xl space-y-2">
-            {FAQ.map((item) => (
+            {FAQ().map((item) => (
               <FaqItem key={item.q} {...item} />
             ))}
           </div>
@@ -514,20 +547,20 @@ export default function LoginPage({ onLogin, onDemo, oauthResult, oauthError, en
 
         {/* CTA final */}
         <div className="mt-16 rounded-2xl bg-carbon p-8 text-center">
-          <h2 className="text-xl font-extrabold text-white sm:text-2xl">Tu trabajo vale. Cóbralo como profesional.</h2>
-          <p className="mt-1 text-sm text-white/80">Conecta tu Instagram y genera tu primer reporte hoy mismo.</p>
+          <h2 className="text-xl font-extrabold text-white sm:text-2xl">{tx("Tu trabajo vale. Cóbralo como profesional.", "Your work has value. Charge for it like a pro.")}</h2>
+          <p className="mt-1 text-sm text-white/80">{tx("Conecta tu Instagram y genera tu primer reporte hoy mismo.", "Connect your Instagram and create your first report today.")}</p>
           <div className="mt-5 flex justify-center">
             <a
               href={apiUrl("/api/auth/login")}
               className="flex items-center gap-2.5 rounded-xl bg-white px-6 py-3 text-sm font-bold text-accent shadow-lg transition hover:scale-105"
             >
-              <FacebookGlyph size={16} /> Conectar mi Instagram gratis
+              <FacebookGlyph size={16} /> {tx("Conectar mi Instagram gratis", "Connect my Instagram for free")}
             </a>
           </div>
         </div>
 
         <p className="mt-10 flex items-center justify-center gap-1.5 text-center text-xs text-slate-500">
-          <ShieldCheck size={13} /> Tus datos están 100% seguros. Nunca publicaremos contenido en tu nombre.
+          <ShieldCheck size={13} /> {tx("Tus datos están 100% seguros. Nunca publicaremos contenido en tu nombre.", "Your data is 100% secure. We'll never post content on your behalf.")}
         </p>
       </main>
 
@@ -539,10 +572,10 @@ export default function LoginPage({ onLogin, onDemo, oauthResult, oauthError, en
             <span className="text-xs font-bold tracking-marca text-carbon/70">CREATOR PULSE</span>
           </div>
           <div className="flex gap-5 text-xs text-slate-500">
-            <a href={appUrl("/privacidad")} className="hover:text-slate-700">Política de privacidad</a>
-            <a href={appUrl("/terminos")} className="hover:text-slate-700">Términos de servicio</a>
-            <a href={appUrl("/eliminar-datos")} className="hover:text-slate-700">Eliminar mis datos</a>
-            <a href="mailto:hola@sebasbayer.com" className="hover:text-slate-700">Contacto</a>
+            <a href={appUrl("/privacidad")} className="hover:text-slate-700">{tx("Política de privacidad", "Privacy policy")}</a>
+            <a href={appUrl("/terminos")} className="hover:text-slate-700">{tx("Términos de servicio", "Terms of service")}</a>
+            <a href={appUrl("/eliminar-datos")} className="hover:text-slate-700">{tx("Eliminar mis datos", "Delete my data")}</a>
+            <a href="mailto:hola@sebasbayer.com" className="hover:text-slate-700">{tx("Contacto", "Contact")}</a>
           </div>
         </div>
       </footer>

@@ -5,6 +5,8 @@
 // tocar el catálogo después no cambia lo ya cotizado.
 import { useState } from "react";
 import { X, Search, ChevronDown, Package, Info, Check } from "lucide-react";
+import { tx } from "../../lib/i18n.js";
+import { catLabel } from "./ServicesCatalog.jsx";
 
 const money = (n, cur = "COP") => new Intl.NumberFormat("es-CO", { style: "currency", currency: cur, maximumFractionDigits: 0 }).format(Number(n) || 0);
 
@@ -75,8 +77,8 @@ export default function CatalogPicker({ services, onAdd, onClose }) {
       <div className="flex h-full w-full max-w-xl flex-col bg-white shadow-2xl">
         <div className="flex items-start justify-between gap-3 border-b border-slate-200 p-5">
           <div>
-            <h3 className="text-lg font-extrabold text-slate-900">Añadir del catálogo</h3>
-            <p className="text-xs text-slate-500">Servicios guardados de esta empresa. Puedes llevarte el servicio completo o solo algunos ítems.</p>
+            <h3 className="text-lg font-extrabold text-slate-900">{tx("Añadir del catálogo", "Add from catalog")}</h3>
+            <p className="text-xs text-slate-500">{tx("Servicios guardados de esta empresa. Puedes llevarte el servicio completo o solo algunos ítems.", "This company's saved services. You can add the whole service or just some of its items.")}</p>
           </div>
           <button onClick={onClose} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"><X size={18} /></button>
         </div>
@@ -84,12 +86,12 @@ export default function CatalogPicker({ services, onAdd, onClose }) {
         <div className="border-b border-slate-200 p-4">
           <div className="relative">
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar servicio guardado…" className="w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-sm outline-none focus:border-ambar" />
+            <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tx("Buscar servicio guardado…", "Search saved services…")} className="w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-sm outline-none focus:border-ambar" />
           </div>
         </div>
 
         <div className="flex-1 space-y-2 overflow-y-auto p-4">
-          {!shown.length && <p className="rounded-xl border-2 border-dashed border-slate-200 p-8 text-center text-sm text-slate-500">{services.length ? "Ningún servicio coincide." : "Esta empresa todavía no tiene servicios guardados."}</p>}
+          {!shown.length && <p className="rounded-xl border-2 border-dashed border-slate-200 p-8 text-center text-sm text-slate-500">{services.length ? tx("Ningún servicio coincide.", "No services match.") : tx("Esta empresa todavía no tiene servicios guardados.", "This company has no saved services yet.")}</p>}
           {shown.map((s) => {
             const chosen = picked.get(s.id);
             const items = s.items || [];
@@ -97,17 +99,17 @@ export default function CatalogPicker({ services, onAdd, onClose }) {
             return (
               <div key={s.id} className={`rounded-xl border transition ${chosen ? "border-ambar bg-ambar/[0.05]" : "border-slate-200"}`}>
                 <div className="flex items-center gap-3 p-3">
-                  <button onClick={() => toggleService(s)} title={chosen ? "Quitar" : "Añadir servicio completo"}
+                  <button onClick={() => toggleService(s)} title={chosen ? tx("Quitar", "Remove") : tx("Añadir servicio completo", "Add whole service")}
                     className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border-2 transition ${chosen ? "border-ambar bg-ambar text-white" : "border-slate-300"}`}>
                     {chosen && <Check size={13} />}
                   </button>
                   <button onClick={() => setOpenId(openId === s.id ? null : s.id)} className="min-w-0 flex-1 text-left">
                     <div className="truncate font-bold text-slate-900">{s.name}</div>
                     <div className="truncate text-xs text-slate-500">
-                      {[s.category, `${items.length} ${items.length === 1 ? "ítem" : "ítems"}`, s.variablePrice ? "Precio variable" : `Desde ${money(s.basePrice, s.currency)}`].join("  ·  ")}
+                      {[s.category && catLabel(s.category), `${items.length} ${items.length === 1 ? tx("ítem", "item") : tx("ítems", "items")}`, s.variablePrice ? tx("Precio variable", "Variable price") : tx(`Desde ${money(s.basePrice, s.currency)}`, `From ${money(s.basePrice, s.currency)}`)].filter(Boolean).join("  ·  ")}
                     </div>
                   </button>
-                  {chosen && !allChosen && items.length > 0 && <span className="shrink-0 rounded-full bg-ambar/15 px-2 py-0.5 text-[10px] font-bold text-ambar-dark">{chosen.size} de {items.length}</span>}
+                  {chosen && !allChosen && items.length > 0 && <span className="shrink-0 rounded-full bg-ambar/15 px-2 py-0.5 text-[10px] font-bold text-ambar-dark">{tx(`${chosen.size} de ${items.length}`, `${chosen.size} of ${items.length}`)}</span>}
                   {!!items.length && (
                     <button onClick={() => setOpenId(openId === s.id ? null : s.id)} className="shrink-0 rounded p-1 text-slate-400 hover:bg-slate-100">
                       <ChevronDown size={16} className={`transition ${openId === s.id ? "rotate-180" : ""}`} />
@@ -117,7 +119,7 @@ export default function CatalogPicker({ services, onAdd, onClose }) {
 
                 {openId === s.id && !!items.length && (
                   <div className="space-y-1 border-t border-slate-100 p-3">
-                    <div className="mb-1 text-[11px] font-bold text-slate-500">Elige qué ítems llevar</div>
+                    <div className="mb-1 text-[11px] font-bold text-slate-500">{tx("Elige qué ítems llevar", "Choose which items to add")}</div>
                     {items.map((it) => {
                       const on = chosen?.has(it.id);
                       return (
@@ -141,12 +143,12 @@ export default function CatalogPicker({ services, onAdd, onClose }) {
         <div className="border-t border-slate-200 p-4">
           <p className="mb-3 flex items-start gap-2 text-[11px] text-slate-500">
             <Info size={13} className="mt-0.5 shrink-0 text-slate-400" />
-            Se añade una copia: los cambios que hagas aquí no modifican el catálogo, y los del catálogo no modifican esta cotización.
+            {tx("Se añade una copia: los cambios que hagas aquí no modifican el catálogo, y los del catálogo no modifican esta cotización.", "A copy is added: changes you make here don't affect the catalog, and catalog changes don't affect this quote.")}
           </p>
           <div className="flex items-center justify-end gap-2">
-            <button onClick={onClose} className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">Cancelar</button>
+            <button onClick={onClose} className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">{tx("Cancelar", "Cancel")}</button>
             <button disabled={!totalBlocks} onClick={confirm} className="flex items-center gap-2 rounded-lg bg-ambar px-4 py-2.5 text-sm font-extrabold text-white hover:brightness-95 disabled:opacity-40">
-              <Package size={15} /> Añadir {totalBlocks ? `(${totalBlocks})` : ""}
+              <Package size={15} /> {tx("Añadir", "Add")} {totalBlocks ? `(${totalBlocks})` : ""}
             </button>
           </div>
         </div>

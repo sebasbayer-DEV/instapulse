@@ -9,6 +9,7 @@
 // ============================================================
 
 import OpenAI from "openai";
+import { withLang } from "./lang.js";
 
 const MODEL = "gpt-4o";
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
@@ -17,7 +18,8 @@ const round = (x) => Math.round(x);
 const FMT_TO_LABEL = { Reel: "Reels", Carrusel: "Carruseles", Foto: "Fotos", Post: "Posts" };
 
 // --- Estimacion deterministica sobre datos reales ---
-function heuristic(input, ctx) {
+function heuristic(input, ctx, lang = "es") {
+  const en = lang === "en";
   const overallReach = ctx.meanReach || 1;
   const baselineER = ctx.baselineER || 1;
 
@@ -55,11 +57,42 @@ function heuristic(input, ctx) {
   const reachScore = clamp(50 + (reachRatio - 1) * 60, 10, 100);
 
   const factores = [];
-  if (dayMult > 1.1) factores.push({ tipo: "pos", texto: `El ${input.dia} suele rendirte por encima del promedio (+${round((dayMult - 1) * 100)}% de alcance).` });
-  if (dayMult < 0.9 && input.dia) factores.push({ tipo: "neg", texto: `El ${input.dia} históricamente te rinde por debajo (${round((dayMult - 1) * 100)}% de alcance).` });
-  if (input.tieneCTA && ctaMult > 1.1) factores.push({ tipo: "pos", texto: `Tus posts con CTA rinden ${round((ctaMult - 1) * 100)}% más engagement.` });
-  if (!input.tieneCTA && ctx.cta?.con?.avgER > ctx.cta?.sin?.avgER) factores.push({ tipo: "neg", texto: "Sin CTA dejas engagement sobre la mesa (con CTA sueles rendir más)." });
-  if (fmtRow) factores.push({ tipo: fmtRow.avgER >= baselineER ? "pos" : "neg", texto: `Los ${fmtLabel} te rinden un ER promedio de ${fmtRow.avgER}%.` });
+  const FMT_EN = { Reels: "Reels", Carruseles: "Carousels", Fotos: "Photos", Posts: "Posts" };
+  if (dayMult > 1.1)
+    factores.push({
+      tipo: "pos",
+      texto: en
+        ? `${input.dia} usually performs above your average (+${round((dayMult - 1) * 100)}% reach).`
+        : `El ${input.dia} suele rendirte por encima del promedio (+${round((dayMult - 1) * 100)}% de alcance).`,
+    });
+  if (dayMult < 0.9 && input.dia)
+    factores.push({
+      tipo: "neg",
+      texto: en
+        ? `${input.dia} has historically performed below your average (${round((dayMult - 1) * 100)}% reach).`
+        : `El ${input.dia} históricamente te rinde por debajo (${round((dayMult - 1) * 100)}% de alcance).`,
+    });
+  if (input.tieneCTA && ctaMult > 1.1)
+    factores.push({
+      tipo: "pos",
+      texto: en
+        ? `Your posts with a CTA get ${round((ctaMult - 1) * 100)}% more engagement.`
+        : `Tus posts con CTA rinden ${round((ctaMult - 1) * 100)}% más engagement.`,
+    });
+  if (!input.tieneCTA && ctx.cta?.con?.avgER > ctx.cta?.sin?.avgER)
+    factores.push({
+      tipo: "neg",
+      texto: en
+        ? "Without a CTA you leave engagement on the table (you usually perform better with one)."
+        : "Sin CTA dejas engagement sobre la mesa (con CTA sueles rendir más).",
+    });
+  if (fmtRow)
+    factores.push({
+      tipo: fmtRow.avgER >= baselineER ? "pos" : "neg",
+      texto: en
+        ? `Your ${FMT_EN[fmtLabel] || fmtLabel} get an average ER of ${fmtRow.avgER}%.`
+        : `Los ${fmtLabel} te rinden un ER promedio de ${fmtRow.avgER}%.`,
+    });
 
   return {
     estimatedReach: { low: round(midReach * 0.7), mid: round(midReach), high: round(midReach * 1.35) },
@@ -85,7 +118,7 @@ const SCHEMA = {
   required: ["encaje", "categoriaDetectada", "hookSugerido", "factoresPositivos", "factoresRiesgo", "sugerencias", "ejemploGancho"],
 };
 
-async function callModel(input, ctx, apiKey) {
+async function callModel(input, ctx, apiKey, lang = "es") {
   const client = new OpenAI({ apiKey });
   const cats = (ctx.categorias || []).map((c) => `${c.nombre} (ER ${c.avgER}%, lift ${c.lift > 0 ? "+" : ""}${c.lift}%)`);
   const hooks = (ctx.hooks || []).map((h) => `${h.nombre} (${h.lift > 0 ? "+" : ""}${h.lift}%)`);
@@ -113,7 +146,7 @@ async function callModel(input, ctx, apiKey) {
   const res = await client.chat.completions.create({
     model: MODEL,
     messages: [
-      { role: "system", content: system },
+      { role: "system", content: withLang(system, lang) },
       { role: "user", content: prompt },
     ],
     response_format: { type: "json_schema", json_schema: { name: "prediccion", strict: true, schema: SCHEMA } },
@@ -123,16 +156,16 @@ async function callModel(input, ctx, apiKey) {
   return JSON.parse(content);
 }
 
-export async function predictPost(input, ctx, { apiKey } = {}) {
+export async function predictPost(input, ctx, { apiKey, lang = "es" } = {}) {
   if (!input?.descripcion || input.descripcion.trim().length < 5) {
     return { ok: false, error: "Describe la idea de contenido (al menos una frase)." };
   }
-  const h = heuristic(input, ctx);
+  const h = heuristic(input, ctx, lang);
 
   let ai = null;
   if (apiKey) {
     try {
-      ai = await callModel(input, ctx, apiKey);
+      ai = await callModel(input, ctx, apiKey, lang);
     } catch (err) {
       ai = { _error: err.message };
     }
@@ -145,10 +178,15 @@ export async function predictPost(input, ctx, { apiKey } = {}) {
     : round(0.6 * h.erScore + 0.4 * h.reachScore);
 
   const veredicto =
-    score >= 80 ? "Muy probable acierto — publícalo." :
-    score >= 60 ? "Buen potencial — con ajustes rinde más." :
-    score >= 40 ? "Dudoso — revísalo antes de publicar." :
-    "Bajo potencial — replantea la idea.";
+    lang === "en"
+      ? score >= 80 ? "Very likely a hit — post it." :
+        score >= 60 ? "Good potential — it performs better with tweaks." :
+        score >= 40 ? "Doubtful — review it before posting." :
+        "Low potential — rethink the idea."
+      : score >= 80 ? "Muy probable acierto — publícalo." :
+        score >= 60 ? "Buen potencial — con ajustes rinde más." :
+        score >= 40 ? "Dudoso — revísalo antes de publicar." :
+        "Bajo potencial — replantea la idea.";
 
   return {
     ok: true,

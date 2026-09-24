@@ -14,11 +14,13 @@ import {
 import { reviseIdea, ideaToPlanner } from "../../lib/viralApi.js";
 import HoraSugerida from "../HoraSugerida.jsx";
 import { bestHourFor } from "../../lib/bestTime.js";
+import { tx } from "../../lib/i18n.js";
+import { formatoLabel } from "../../lib/plannerHelpers.js";
 
 const CAMPOS = [
   { key: "hook", label: "Hook", rows: 2, tone: "accent" },
-  { key: "desarrollo", label: "Desarrollo", rows: 8, tone: "slate" },
-  { key: "cierre", label: "Cierre", rows: 3, tone: "slate" },
+  { key: "desarrollo", get label() { return tx("Desarrollo", "Body"); }, rows: 8, tone: "slate" },
+  { key: "cierre", get label() { return tx("Cierre", "Closing"); }, rows: 3, tone: "slate" },
   { key: "cta", label: "CTA", rows: 2, tone: "sana" },
 ];
 
@@ -34,8 +36,8 @@ function plainScript(g = {}) {
   return [
     g.titulo ? `${g.titulo}\n` : "",
     `HOOK\n${g.hook || ""}`,
-    `\nDESARROLLO\n${g.desarrollo || ""}`,
-    `\nCIERRE\n${g.cierre || ""}`,
+    `\n${tx("DESARROLLO", "BODY")}\n${g.desarrollo || ""}`,
+    `\n${tx("CIERRE", "CLOSING")}\n${g.cierre || ""}`,
     `\nCTA\n${g.cta || ""}`,
   ].join("\n");
 }
@@ -167,18 +169,18 @@ export default function ScriptEditor({ idea, onUpdated, onSentToPlanner, timing 
       {/* Encabezado + acciones */}
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <div className="text-xs font-bold uppercase tracking-wide text-slate-500">Tu guion</div>
+          <div className="text-xs font-bold uppercase tracking-wide text-slate-500">{tx("Tu guion", "Your script")}</div>
           {editando ? (
             <input
               value={borrador.titulo || ""}
               onChange={(e) => setBorrador({ ...borrador, titulo: e.target.value })}
-              placeholder="Título"
+              placeholder={tx("Título", "Title")}
               className="mt-0.5 w-full rounded-lg border border-slate-200 px-2 py-1 text-base font-extrabold text-slate-900 outline-none focus:border-accent-light"
             />
           ) : (
             g.titulo && <h4 className="mt-0.5 text-base font-extrabold text-slate-900">{g.titulo}</h4>
           )}
-          {g.duracionObjetivo && <div className="text-xs text-slate-500">Duración objetivo: {g.duracionObjetivo}</div>}
+          {g.duracionObjetivo && <div className="text-xs text-slate-500">{tx("Duración objetivo:", "Target length:")} {g.duracionObjetivo}</div>}
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-1.5">
@@ -189,13 +191,13 @@ export default function ScriptEditor({ idea, onUpdated, onSentToPlanner, timing 
                 disabled={guardando || !sucio}
                 className="flex items-center gap-1.5 rounded-lg bg-accent px-2.5 py-1.5 text-xs font-bold text-white transition hover:bg-accent-dark disabled:opacity-40"
               >
-                {guardando ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />} Guardar
+                {guardando ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />} {tx("Guardar", "Save")}
               </button>
               <button
                 onClick={cancelar}
                 className="flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
               >
-                <X size={13} /> Cancelar
+                <X size={13} /> {tx("Cancelar", "Cancel")}
               </button>
             </>
           ) : (
@@ -204,13 +206,13 @@ export default function ScriptEditor({ idea, onUpdated, onSentToPlanner, timing 
                 onClick={empezarEdicion}
                 className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
               >
-                <Pencil size={13} /> Editar
+                <Pencil size={13} /> {tx("Editar", "Edit")}
               </button>
               <button
                 onClick={copiar}
                 className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
               >
-                {copiado ? <Check size={13} className="text-sana" /> : <Copy size={13} />} {copiado ? "Copiado" : "Copiar"}
+                {copiado ? <Check size={13} className="text-sana" /> : <Copy size={13} />} {copiado ? tx("Copiado", "Copied") : tx("Copiar", "Copy")}
               </button>
             </>
           )}
@@ -242,16 +244,16 @@ export default function ScriptEditor({ idea, onUpdated, onSentToPlanner, timing 
       <div className="mt-3 rounded-xl border border-ambar/30 bg-ambar/5 p-3">
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <span className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-widest text-ambar-dark">
-            <MessageSquare size={12} /> Copy del post
+            <MessageSquare size={12} /> {tx("Copy del post", "Post caption")}
           </span>
-          <span className="text-[11px] text-slate-500">Adaptado a tu voz desde el caption del original.</span>
+          <span className="text-[11px] text-slate-500">{tx("Adaptado a tu voz desde el caption del original.", "Adapted to your voice from the original caption.")}</span>
           {!editando && (g.copy || g.hashtags) && (
             <button
               onClick={copiarPost}
               className="ml-auto flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-50"
             >
               {copiadoPost ? <Check size={12} className="text-sana" /> : <Copy size={12} />}
-              {copiadoPost ? "Copiado" : "Copiar copy + hashtags"}
+              {copiadoPost ? tx("Copiado", "Copied") : tx("Copiar copy + hashtags", "Copy caption + hashtags")}
             </button>
           )}
         </div>
@@ -261,12 +263,16 @@ export default function ScriptEditor({ idea, onUpdated, onSentToPlanner, timing 
             value={borrador.copy || ""}
             onChange={(e) => setBorrador({ ...borrador, copy: e.target.value })}
             rows={3}
-            placeholder="El texto que va debajo del video al publicarlo."
+            placeholder={tx("El texto que va debajo del video al publicarlo.", "The text that goes under the video when you post it.")}
             className="w-full resize-y rounded-lg border border-slate-200 bg-white p-2 text-sm leading-relaxed text-slate-800 outline-none focus:border-accent-light"
           />
         ) : (
           <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-800">
-            {g.copy || "— (este guion se generó antes de que existiera el copy: pedile una pasada a la IA abajo)"}
+            {g.copy ||
+              tx(
+                "— (este guion se generó antes de que existiera el copy: pedile una pasada a la IA abajo)",
+                "— (this script was generated before captions existed: ask the AI for another pass below)"
+              )}
           </p>
         )}
 
@@ -278,7 +284,7 @@ export default function ScriptEditor({ idea, onUpdated, onSentToPlanner, timing 
             value={borrador.hashtags || ""}
             onChange={(e) => setBorrador({ ...borrador, hashtags: e.target.value })}
             rows={2}
-            placeholder="#uno #dos #tres"
+            placeholder={tx("#uno #dos #tres", "#one #two #three")}
             className="mt-1 w-full resize-y rounded-lg border border-slate-200 bg-white p-2 text-sm text-slate-800 outline-none focus:border-accent-light"
           />
         ) : (
@@ -297,7 +303,10 @@ export default function ScriptEditor({ idea, onUpdated, onSentToPlanner, timing 
         {/* La mezcla no es decorativa: los del tema del original ya
             probaron alcance, los propios son la audiencia que ya lo sigue. */}
         <p className="mt-1.5 text-[11px] leading-snug text-slate-500">
-          Mezcla los hashtags de tema del video original con los que mejor te rinden a vos.
+          {tx(
+            "Mezcla los hashtags de tema del video original con los que mejor te rinden a vos.",
+            "Mixes the original video's topic hashtags with the ones that perform best for you."
+          )}
         </p>
       </div>
 
@@ -309,7 +318,7 @@ export default function ScriptEditor({ idea, onUpdated, onSentToPlanner, timing 
       {ultimaRevision && (
         <div className="mt-3 rounded-xl border border-accent/30 bg-accent/5 p-3">
           <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold text-accent">
-            <RotateCcw size={13} /> Qué cambió la IA
+            <RotateCcw size={13} /> {tx("Qué cambió la IA", "What the AI changed")}
             {/* Los campos tocados son la garantía visible: lo que no está
                 acá quedó byte por byte como estaba. */}
             {ultimaRevision.campos.length > 0 ? (
@@ -320,21 +329,25 @@ export default function ScriptEditor({ idea, onUpdated, onSentToPlanner, timing 
               ))
             ) : (
               <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
-                nada
+                {tx("nada", "nothing")}
               </span>
             )}
           </div>
           <p className="mt-0.5 text-sm text-slate-700">{ultimaRevision.queCambie}</p>
           {ultimaRevision.campos.length > 0 && (
             <p className="mt-0.5 text-[11px] text-slate-500">
-              El resto del guion quedó intacto, palabra por palabra.
+              {tx("El resto del guion quedó intacto, palabra por palabra.", "The rest of the script stayed intact, word for word.")}
             </p>
           )}
           {ultimaRevision.faltantes.length > 0 && (
             <div className="mt-2 flex items-start gap-1.5 rounded-lg bg-alerta/10 p-2 text-xs text-amber-800">
               <AlertTriangle size={12} className="mt-0.5 shrink-0" />
               <span>
-                <b>Ojo:</b> el guion ya no cubre {ultimaRevision.faltantes.length} eslabón(es) del original:{" "}
+                <b>{tx("Ojo:", "Heads up:")}</b>{" "}
+                {tx(
+                  `el guion ya no cubre ${ultimaRevision.faltantes.length} eslabón(es) del original:`,
+                  `the script no longer covers ${ultimaRevision.faltantes.length} beat(s) of the original:`
+                )}{" "}
                 {ultimaRevision.faltantes.join(" · ")}
               </span>
             </div>
@@ -345,13 +358,16 @@ export default function ScriptEditor({ idea, onUpdated, onSentToPlanner, timing 
       {/* Pedir revisión */}
       <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
         <div className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-slate-600">
-          <Sparkles size={13} className="text-accent" /> Pedirle otra pasada a la IA
+          <Sparkles size={13} className="text-accent" /> {tx("Pedirle otra pasada a la IA", "Ask the AI for another pass")}
         </div>
         <textarea
           value={instrucciones}
           onChange={(e) => setInstrucciones(e.target.value)}
           rows={2}
-          placeholder="Ej: el cierre me quedó largo, cortalo a una frase. Y en el desarrollo usá un ejemplo de Bogotá."
+          placeholder={tx(
+            "Ej: el cierre me quedó largo, cortalo a una frase. Y en el desarrollo usá un ejemplo de Bogotá.",
+            "E.g.: the closing is too long, cut it to one sentence. And use a local example in the body."
+          )}
           className="w-full resize-y rounded-lg border border-slate-200 bg-white p-2 text-sm text-slate-800 outline-none focus:border-accent-light"
         />
         <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -361,10 +377,10 @@ export default function ScriptEditor({ idea, onUpdated, onSentToPlanner, timing 
             className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-bold text-white transition hover:bg-accent-dark disabled:opacity-40"
           >
             {revisando ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
-            {revisando ? "Revisando…" : "Revisar guion"}
+            {revisando ? tx("Revisando…", "Reviewing…") : tx("Revisar guion", "Review script")}
           </button>
           <span className="text-[11px] text-slate-400">
-            Sólo toca lo que le pidas. Lo que editaste a mano se respeta.
+            {tx("Sólo toca lo que le pidas. Lo que editaste a mano se respeta.", "It only touches what you ask. Your manual edits are kept.")}
           </span>
         </div>
       </div>
@@ -373,14 +389,18 @@ export default function ScriptEditor({ idea, onUpdated, onSentToPlanner, timing 
       <div className="mt-3 border-t border-slate-100 pt-3">
         {planListo ? (
           <div className="flex items-center gap-2 rounded-lg border border-sana/40 bg-sana/10 px-3 py-2 text-sm text-emerald-800">
-            <Check size={15} /> Agregado al planificador. La idea pasó a <b>En producción</b>.
+            <Check size={15} />{" "}
+            {tx(
+              <>Agregado al planificador. La idea pasó a <b>En producción</b>.</>,
+              <>Added to the planner. The idea moved to <b>In production</b>.</>
+            )}
           </div>
         ) : mostrarPlan ? (
           <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
-            <div className="text-xs font-bold text-slate-600">¿Cuándo lo grabás?</div>
+            <div className="text-xs font-bold text-slate-600">{tx("¿Cuándo lo grabás?", "When are you shooting it?")}</div>
             <div className="flex flex-wrap items-end gap-2">
               <label className="text-[11px] font-semibold text-slate-500">
-                Fecha
+                {tx("Fecha", "Date")}
                 <input
                   type="date"
                   value={planData.fecha}
@@ -389,7 +409,7 @@ export default function ScriptEditor({ idea, onUpdated, onSentToPlanner, timing 
                 />
               </label>
               <label className="text-[11px] font-semibold text-slate-500">
-                Hora
+                {tx("Hora", "Time")}
                 <input
                   type="time"
                   value={planData.hora}
@@ -398,14 +418,14 @@ export default function ScriptEditor({ idea, onUpdated, onSentToPlanner, timing 
                 />
               </label>
               <label className="text-[11px] font-semibold text-slate-500">
-                Formato
+                {tx("Formato", "Format")}
                 <select
                   value={planData.formato}
                   onChange={(e) => setPlanData({ ...planData, formato: e.target.value })}
                   className="mt-0.5 block rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm text-slate-800 outline-none"
                 >
                   {FORMATOS.map((f) => (
-                    <option key={f}>{f}</option>
+                    <option key={f} value={f}>{formatoLabel(f)}</option>
                   ))}
                 </select>
               </label>
@@ -414,13 +434,13 @@ export default function ScriptEditor({ idea, onUpdated, onSentToPlanner, timing 
                 disabled={planificando}
                 className="flex items-center gap-1.5 rounded-lg bg-sana px-3 py-2 text-xs font-bold text-white transition hover:brightness-95 disabled:opacity-40"
               >
-                {planificando ? <Loader2 size={13} className="animate-spin" /> : <CalendarPlus size={13} />} Agregar
+                {planificando ? <Loader2 size={13} className="animate-spin" /> : <CalendarPlus size={13} />} {tx("Agregar", "Add")}
               </button>
               <button
                 onClick={() => setMostrarPlan(false)}
                 className="rounded-lg px-2 py-2 text-xs font-semibold text-slate-500 transition hover:bg-slate-100"
               >
-                Cancelar
+                {tx("Cancelar", "Cancel")}
               </button>
             </div>
             {planData.fecha && (
@@ -432,17 +452,17 @@ export default function ScriptEditor({ idea, onUpdated, onSentToPlanner, timing 
               />
             )}
             <p className="text-[11px] text-slate-400">
-              Sin fecha también se puede: queda en el planificador sin agendar.
+              {tx("Sin fecha también se puede: queda en el planificador sin agendar.", "No date works too: it stays in the planner unscheduled.")}
             </p>
           </div>
         ) : (
           <button
             onClick={() => setMostrarPlan(true)}
             disabled={editando}
-            title={editando ? "Guardá o cancelá los cambios primero" : ""}
+            title={editando ? tx("Guardá o cancelá los cambios primero", "Save or cancel your changes first") : ""}
             className="flex items-center gap-1.5 rounded-lg border border-sana/50 bg-sana/10 px-3 py-2 text-sm font-bold text-emerald-700 transition hover:bg-sana/20 disabled:opacity-40"
           >
-            <CalendarPlus size={15} /> Está listo — mandar al planificador
+            <CalendarPlus size={15} /> {tx("Está listo — mandar al planificador", "It's ready — send to planner")}
           </button>
         )}
       </div>

@@ -12,6 +12,13 @@ import fs from "fs";
 import crypto from "crypto";
 import OpenAI from "openai";
 import { accountCacheFile } from "./accountStore.js";
+import { withLang, tx } from "./lang.js";
+
+// En ingles, ademas de la regla general, se aclara que los campos que la app
+// usa como llaves (dia de la semana, formato) siguen en espanol.
+const EN_KEYS_NOTE =
+  " Day-of-week fields (dia/dayOfWeek) must stay as the Spanish lowercase names from the schema (lunes..domingo) and 'formato' must stay 'Reel', 'Carrusel' or 'Foto' when that field exists.";
+const langPrompt = (prompt, lang) => (lang === "en" ? withLang(prompt, lang) + EN_KEYS_NOTE : prompt);
 
 // Modelo del chat. gpt-5 razona mejor sobre los datos; se puede bajar a
 // gpt-5-mini o gpt-4o con AI_CHAT_MODEL si hace falta abaratar.
@@ -323,7 +330,7 @@ const PLAN_SCHEMA = {
 
 // Convierte el desarrollo de una idea (respuesta del estratega) en un item
 // listo para el planificador. Una sola llamada con salida estructurada.
-export async function extractPlanItem(content, { apiKey } = {}) {
+export async function extractPlanItem(content, { apiKey, lang = "es" } = {}) {
   if (!apiKey) throw new Error("No hay OPENAI_API_KEY configurada.");
   const client = new OpenAI({ apiKey });
   const res = await client.chat.completions.create({
@@ -331,8 +338,10 @@ export async function extractPlanItem(content, { apiKey } = {}) {
     messages: [
       {
         role: "system",
-        content:
+        content: langPrompt(
           "Extraes de una respuesta de un estratega de Instagram los datos para agendar la pieza en un planificador. El guion y el copy se copian COMPLETOS y textuales (limpiando el formato markdown: sin asteriscos ni numerales), NUNCA resumidos: el usuario los usará tal cual para grabar y publicar. Responde SOLO el JSON pedido, en español. Si un dato no aparece, usa cadena vacía.",
+          lang
+        ),
       },
       { role: "user", content: `Respuesta del estratega:\n\n${content.slice(0, 6000)}` },
     ],
@@ -371,7 +380,7 @@ const completeSchema = (missing) => ({
 
 // Genera SOLO los campos vacios de un item del planificador, coherentes con
 // lo que la pieza ya tiene (guion, copy, titulo...) y con los datos de la cuenta.
-export async function completePlanFields(item, ctx, { apiKey } = {}) {
+export async function completePlanFields(item, ctx, { apiKey, lang = "es" } = {}) {
   if (!apiKey) throw new Error("No hay OPENAI_API_KEY configurada.");
   const missing = COMPLETE_FIELDS.filter((k) => !String(item[k] || "").trim());
   if (!missing.length) return { missing: [], values: {} };
@@ -402,7 +411,7 @@ export async function completePlanFields(item, ctx, { apiKey } = {}) {
   const res = await client.chat.completions.create({
     model: MODEL,
     messages: [
-      { role: "system", content: buildSystemPrompt(ctx) },
+      { role: "system", content: langPrompt(buildSystemPrompt(ctx), lang) },
       { role: "user", content: task },
     ],
     response_format: { type: "json_schema", json_schema: { name: "completar_pieza", strict: true, schema: completeSchema(missing) } },
@@ -524,7 +533,7 @@ const COPILOT_SCHEMA = obj({
 });
 
 // Texto plano de una respuesta estructurada (para la lista, copiar y el historial).
-export function structuredToText(st) {
+export function structuredToText(st, lang = "es") {
   if (!st) return "";
   if (st.mode === "message") {
     const ex = st.explainer;
@@ -532,8 +541,8 @@ export function structuredToText(st) {
       st.intro,
       st.answer,
       ex?.summary,
-      ...(ex?.blocks || []).map((b) => [`**${b.title}**`, b.what, `Por qué: ${b.why}`, b.how ? `Cómo: ${b.how}` : ""].filter(Boolean).join("\n")),
-      ex?.nextStep ? `Siguiente paso: ${ex.nextStep}` : "",
+      ...(ex?.blocks || []).map((b) => [`**${b.title}**`, b.what, `${tx(lang, "Por qué", "Why")}: ${b.why}`, b.how ? `${tx(lang, "Cómo", "How")}: ${b.how}` : ""].filter(Boolean).join("\n")),
+      ex?.nextStep ? `${tx(lang, "Siguiente paso", "Next step")}: ${ex.nextStep}` : "",
     ].filter(Boolean).join("\n\n");
   }
   if (st.mode === "guided_setup") return [st.intro, st.guidedSetup?.message].filter(Boolean).join("\n\n");
@@ -547,23 +556,31 @@ export function structuredToText(st) {
 }
 
 // Escaleta: tiempos + lo que se dice + lo que se muestra + texto en pantalla.
-function escaleta(st) {
+function escaleta(st, lang = "es") {
   return (st?.script?.sections || [])
-    .map((x) => [`${x.startSecond}–${x.endSecond} s · ${x.label}`, `Dices: ${x.spokenText}`, `Muestras: ${x.visualDirection}`, x.onScreenText ? `En pantalla: ${x.onScreenText}` : ""].filter(Boolean).join("\n"))
+    .map((x) =>
+      [
+        `${x.startSecond}–${x.endSecond} s · ${x.label}`,
+        `${tx(lang, "Dices", "You say")}: ${x.spokenText}`,
+        `${tx(lang, "Muestras", "You show")}: ${x.visualDirection}`,
+        x.onScreenText ? `${tx(lang, "En pantalla", "On screen")}: ${x.onScreenText}` : "",
+      ].filter(Boolean).join("\n")
+    )
     .join("\n\n");
 }
 
 // De una respuesta estructurada a una pieza del Planificador, sin IA.
-export function structuredToPlanItem(st) {
+export function structuredToPlanItem(st, lang = "es") {
   const fmt = (st.publishing?.format || st.plan?.format || "Reel").toLowerCase();
   return {
-    titulo: st.script?.title || st.plan?.centralIdea || "Pieza del copiloto",
-    formato: fmt.includes("carrusel") ? "Carrusel" : fmt.includes("foto") ? "Foto" : "Reel",
+    titulo: st.script?.title || st.plan?.centralIdea || tx(lang, "Pieza del copiloto", "Copilot piece"),
+    // Con respuestas en ingles el formato puede venir como "carousel"/"photo".
+    formato: fmt.includes("carrusel") || fmt.includes("carousel") ? "Carrusel" : fmt.includes("foto") || fmt.includes("photo") ? "Foto" : "Reel",
     dia: st.publishing?.dayOfWeek || "",
     hora: /^\d{1,2}:\d{2}$/.test(st.publishing?.time || "") ? st.publishing.time : "",
     concepto: st.plan?.centralIdea || "",
     hook: st.script?.sections?.[0]?.spokenText?.slice(0, 60) || "",
-    guion: escaleta(st),
+    guion: escaleta(st, lang),
     copy: st.caption?.text || "",
     hashtags: (st.caption?.hashtags || []).join(" "),
     notas: (st.plan?.rationale || []).join(" "),
@@ -577,7 +594,7 @@ export function updateAssistantStructured(igUserId, messageId, structured) {
     const m = c.messages.find((x) => x.id === messageId && x.role === "assistant");
     if (m) {
       m.structured = { ...m.structured, ...structured };
-      m.content = structuredToText(m.structured);
+      m.content = structuredToText(m.structured, m.lang || "es");
       m.editedAt = new Date().toISOString();
       c.updatedAt = m.editedAt;
       write(igUserId, data);
@@ -610,7 +627,7 @@ function citationsOf(response) {
 // fragmento de texto); en ambos casos se persiste el turno completo al final.
 // Si el stream se corta a mitad, lo que alcanzó a llegar se guarda igual con
 // truncated:true para que el usuario pueda pedir que continúe.
-export async function sendChatMessage(igUserId, text, ctx, { apiKey, onDelta, onStatus, onPreview, conversationId, webSearch = true, structured = true, signal } = {}) {
+export async function sendChatMessage(igUserId, text, ctx, { apiKey, onDelta, onStatus, onPreview, conversationId, webSearch = true, structured = true, signal, lang = "es" } = {}) {
   const content = String(text || "").trim();
   if (!content) return { ok: false, error: "Escribe un mensaje." };
   if (!apiKey) return { ok: false, error: "No hay OPENAI_API_KEY configurada en server/.env." };
@@ -628,7 +645,7 @@ export async function sendChatMessage(igUserId, text, ctx, { apiKey, onDelta, on
   const history = [...messages, userMsg].slice(-HISTORY_WINDOW).map((m) => ({ role: m.role, content: m.structured ? JSON.stringify(m.structured) : m.content }));
   const request = {
     model: MODEL,
-    instructions: structured ? buildCopilotInstructions(ctx, { webSearch }) : buildSystemPrompt(ctx),
+    instructions: langPrompt(structured ? buildCopilotInstructions(ctx, { webSearch }) : buildSystemPrompt(ctx), lang),
     input: history,
     ...(webSearch ? { tools: [{ type: "web_search" }] } : {}),
     // Incluye el razonamiento del modelo: con menos, el JSON puede quedar a medias.
@@ -640,7 +657,7 @@ export async function sendChatMessage(igUserId, text, ctx, { apiKey, onDelta, on
   // El usuario detuvo la generación: se guarda su mensaje y una nota.
   const saveStopped = () => {
     const now = new Date().toISOString();
-    conv.messages = [...messages, userMsg, { id: crypto.randomUUID(), role: "assistant", content: "Generación detenida.", stopped: true, at: now }];
+    conv.messages = [...messages, userMsg, { id: crypto.randomUUID(), role: "assistant", content: tx(lang, "Generación detenida.", "Generation stopped."), stopped: true, at: now }];
     if (messages.length === 0 || conv.title === "Nueva conversación") conv.title = titleFrom(conv.messages);
     conv.updatedAt = now;
     write(igUserId, data);
@@ -661,10 +678,10 @@ export async function sendChatMessage(igUserId, text, ctx, { apiKey, onDelta, on
             // El JSON no se muestra a medias: solo la intro, en cuanto llega.
             const m = reply.match(/"intro"\s*:\s*"((?:[^"\\]|\\.)*)/);
             if (m) onPreview?.(m[1].replace(/\\n/g, " ").replace(/\\"/g, '"'));
-            else onStatus?.("Escribiendo…");
+            else onStatus?.(tx(lang, "Escribiendo…", "Writing…"));
           } else onDelta(event.delta);
         } else if (event.type === "response.web_search_call.in_progress" || event.type === "response.web_search_call.searching") {
-          onStatus?.("Buscando en internet…");
+          onStatus?.(tx(lang, "Buscando en internet…", "Searching the web…"));
         } else if (event.type === "response.completed") {
           completed = true;
           sources = citationsOf(event.response);
@@ -705,12 +722,17 @@ export async function sendChatMessage(igUserId, text, ctx, { apiKey, onDelta, on
     // Las citas de la búsqueda se suman a las fuentes que declaró el modelo.
     if (parsed && sources.length) {
       const have = new Set((parsed.sources || []).map((x) => x.url).filter(Boolean));
-      for (const src of sources) if (!have.has(src.url)) (parsed.sources ||= []).push({ type: "web", label: src.title, detail: "Fuente consultada en internet", url: src.url });
+      for (const src of sources) if (!have.has(src.url)) (parsed.sources ||= []).push({ type: "web", label: src.title, detail: tx(lang, "Fuente consultada en internet", "Source consulted on the web"), url: src.url });
     }
   }
-  const replyText = structured ? (parsed ? structuredToText(parsed) : "La respuesta se cortó antes de terminar.") : reply;
+  const replyText = structured
+    ? parsed
+      ? structuredToText(parsed, lang)
+      : tx(lang, "La respuesta se cortó antes de terminar.", "The response was cut off before it finished.")
+    : reply;
   const assistantMsg = {
     id: crypto.randomUUID(), role: "assistant", content: replyText, at: new Date().toISOString(),
+    ...(lang === "en" ? { lang } : {}),
     ...(parsed ? { structured: parsed } : {}),
     ...(!structured && sources.length ? { sources } : {}),
     ...(truncated ? { truncated: true } : {}),

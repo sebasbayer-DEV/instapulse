@@ -4,9 +4,10 @@ import { useEffect, useState } from "react";
 import { Trash2, ChevronRight, ExternalLink, Loader2, Inbox, CalendarCheck } from "lucide-react";
 import { getIdeas, updateIdea, deleteIdea, thumbUrl, fmtViews, ESTADO_LABEL, ESTADO_CHIP, LANG_FLAG } from "../../lib/viralApi.js";
 import ScriptView from "./ScriptView.jsx";
+import { tx, locale } from "../../lib/i18n.js";
 
 const FILTROS = ["todos", "nuevo", "produccion", "publicado", "descartado"];
-const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString("es-CO", { day: "2-digit", month: "short" }) : "");
+const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString(locale(), { day: "2-digit", month: "short" }) : "");
 
 export default function IdeasLibrary({ refreshToken, onCountsChange, timing }) {
   const [ideas, setIdeas] = useState(null);
@@ -69,7 +70,7 @@ export default function IdeasLibrary({ refreshToken, onCountsChange, timing }) {
   if (!ideas) {
     return (
       <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white p-10 text-sm text-slate-500">
-        <Loader2 size={16} className="animate-spin" /> Cargando ideas…
+        <Loader2 size={16} className="animate-spin" /> {tx("Cargando ideas…", "Loading ideas…")}
       </div>
     );
   }
@@ -86,7 +87,7 @@ export default function IdeasLibrary({ refreshToken, onCountsChange, timing }) {
               filtro === f ? "bg-accent text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
             }`}
           >
-            {f === "todos" ? "Todas" : ESTADO_LABEL[f]}
+            {f === "todos" ? tx("Todas", "All") : ESTADO_LABEL[f]}
             {counts && <span className="ml-1.5 opacity-70">{f === "todos" ? counts.total : counts[f]}</span>}
           </button>
         ))}
@@ -97,8 +98,11 @@ export default function IdeasLibrary({ refreshToken, onCountsChange, timing }) {
           <Inbox size={28} className="text-slate-300" />
           <p className="text-sm text-slate-500">
             {filtro === "todos"
-              ? "Todavía no adaptaste ningún video. Buscá en el radar y apretá “Adaptar” — lo que adaptes queda acá para siempre, también después de mandarlo al planificador."
-              : `No hay ideas en estado “${ESTADO_LABEL[filtro]}”.`}
+              ? tx(
+                  "Todavía no adaptaste ningún video. Buscá en el radar y apretá “Adaptar” — lo que adaptes queda acá para siempre, también después de mandarlo al planificador.",
+                  "You haven't adapted any videos yet. Search the radar and hit “Adapt” — whatever you adapt stays here for good, even after you send it to the planner."
+                )
+              : tx(`No hay ideas en estado “${ESTADO_LABEL[filtro]}”.`, `No ideas with status “${ESTADO_LABEL[filtro]}”.`)}
           </p>
         </div>
       )}
@@ -118,14 +122,14 @@ export default function IdeasLibrary({ refreshToken, onCountsChange, timing }) {
                     <img src={thumb} alt="" loading="lazy" className="h-full w-full object-cover" />
                   ) : (
                     <div className="flex h-full w-full items-center justify-center text-[10px] text-slate-400">
-                      sin portada
+                      {tx("sin portada", "no cover")}
                     </div>
                   )}
                 </button>
 
                 <div className="min-w-0 flex-1">
                   <button onClick={() => setOpenId(open ? null : idea.id)} className="block w-full text-left">
-                    <h3 className="truncate text-sm font-extrabold text-slate-900">{idea.guion?.titulo || "Sin título"}</h3>
+                    <h3 className="truncate text-sm font-extrabold text-slate-900">{idea.guion?.titulo || tx("Sin título", "Untitled")}</h3>
                     <p className="mt-0.5 line-clamp-2 text-xs leading-snug text-slate-500">{idea.guion?.hook}</p>
                   </button>
 
@@ -136,7 +140,7 @@ export default function IdeasLibrary({ refreshToken, onCountsChange, timing }) {
                     <span>{fmtDate(idea.createdAt)}</span>
                     {idea.source?.views > 0 && (
                       <span>
-                        {LANG_FLAG[idea.source.queryLang] || "🌐"} original: {fmtViews(idea.source.views)} vistas
+                        {LANG_FLAG[idea.source.queryLang] || "🌐"} {tx(`original: ${fmtViews(idea.source.views)} vistas`, `original: ${fmtViews(idea.source.views)} views`)}
                       </span>
                     )}
                     {idea.source?.fitScore != null && <span>fit {idea.source.fitScore}</span>}
@@ -145,8 +149,8 @@ export default function IdeasLibrary({ refreshToken, onCountsChange, timing }) {
                     {idea.planItemId && (
                       <span className="flex items-center gap-1 rounded-full bg-sana/15 px-2 py-0.5 font-bold text-emerald-700">
                         <CalendarCheck size={11} />
-                        En el planificador
-                        {idea.planFecha && ` · ${new Date(`${idea.planFecha}T12:00:00`).toLocaleDateString("es-CO", { day: "2-digit", month: "short" })}`}
+                        {tx("En el planificador", "In the planner")}
+                        {idea.planFecha && ` · ${new Date(`${idea.planFecha}T12:00:00`).toLocaleDateString(locale(), { day: "2-digit", month: "short" })}`}
                       </span>
                     )}
                   </div>
@@ -161,10 +165,10 @@ export default function IdeasLibrary({ refreshToken, onCountsChange, timing }) {
                       href={idea.source.url}
                       target="_blank"
                       rel="noreferrer"
-                      title="Abrir el video original en el que se basa esta idea"
+                      title={tx("Abrir el video original en el que se basa esta idea", "Open the original video this idea is based on")}
                       className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 transition hover:border-accent hover:text-accent"
                     >
-                      <ExternalLink size={13} /> Ver original
+                      <ExternalLink size={13} /> {tx("Ver original", "View original")}
                     </a>
                   )}
                   <select
@@ -182,7 +186,7 @@ export default function IdeasLibrary({ refreshToken, onCountsChange, timing }) {
                   <button
                     onClick={() => remove(idea.id)}
                     disabled={busy === idea.id}
-                    title="Eliminar idea"
+                    title={tx("Eliminar idea", "Delete idea")}
                     className="rounded-lg p-2 text-slate-400 transition hover:bg-quemada/10 hover:text-quemada"
                   >
                     <Trash2 size={14} />
@@ -218,7 +222,7 @@ export default function IdeasLibrary({ refreshToken, onCountsChange, timing }) {
                   {idea.transcript && (
                     <details className="mt-3 rounded-xl border border-slate-200 bg-white p-3">
                       <summary className="cursor-pointer text-xs font-bold uppercase tracking-wide text-slate-500">
-                        Transcripción del original ({idea.transcriptSource})
+                        {tx("Transcripción del original", "Original transcript")} ({idea.transcriptSource})
                       </summary>
                       <p className="mt-2 max-h-56 overflow-y-auto whitespace-pre-wrap text-sm leading-relaxed text-slate-600">
                         {idea.transcript}

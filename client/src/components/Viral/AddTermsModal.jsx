@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Search, X, Plus, ChevronRight } from "lucide-react";
+import { tx } from "../../lib/i18n.js";
 
 export default function AddTermsModal({ suggestions = [], catalog = {}, selectedTerms = [], maxTerms = 5, onToggleTerm, onClose }) {
   const [search, setSearch] = useState("");
@@ -18,8 +19,8 @@ export default function AddTermsModal({ suggestions = [], catalog = {}, selected
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/50 px-6 py-4">
           <div>
-            <h2 className="text-lg font-bold text-slate-900">Añadir términos</h2>
-            <p className="text-sm text-slate-500">Elegí hashtags, categorías o términos para buscar</p>
+            <h2 className="text-lg font-bold text-slate-900">{tx("Añadir términos", "Add terms")}</h2>
+            <p className="text-sm text-slate-500">{tx("Elegí hashtags, categorías o términos para buscar", "Pick hashtags, categories or terms to search")}</p>
           </div>
           <button onClick={onClose} className="rounded-lg p-1.5 hover:bg-slate-100">
             <X size={20} className="text-slate-500" />
@@ -34,7 +35,7 @@ export default function AddTermsModal({ suggestions = [], catalog = {}, selected
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar etiqueta o tema..."
+              placeholder={tx("Buscar etiqueta o tema...", "Search tag or topic...")}
               className="w-full rounded-lg border border-slate-300 bg-white pl-10 pr-4 py-2 text-sm text-slate-900 placeholder:text-slate-500 focus:border-accent focus:outline-none"
             />
           </div>
@@ -53,7 +54,7 @@ export default function AddTermsModal({ suggestions = [], catalog = {}, selected
                   : "border-l-transparent text-slate-600 hover:bg-white"
               }`}
             >
-              Para ti
+              {tx("Para ti", "For you")}
             </div>
 
             {/* Categorías de hashtags */}
@@ -77,7 +78,7 @@ export default function AddTermsModal({ suggestions = [], catalog = {}, selected
             {/* Para ti */}
             {activeCategory === "recommended" && (
               <div>
-                <h3 className="mb-4 text-sm font-bold uppercase tracking-wide text-slate-500">Recomendados para tu cuenta</h3>
+                <h3 className="mb-4 text-sm font-bold uppercase tracking-wide text-slate-500">{tx("Recomendados para tu cuenta", "Recommended for your account")}</h3>
                 <div className="space-y-2">
                   {recentSuggestions.map((term) => {
                     const selected = selectedTerms.some((t) => t.toLowerCase() === term.toLowerCase());
@@ -142,10 +143,10 @@ export default function AddTermsModal({ suggestions = [], catalog = {}, selected
         {/* Footer con contador */}
         <div className="border-t border-slate-200 bg-slate-50 px-6 py-3 flex items-center justify-between">
           <span className="text-sm text-slate-600">
-            {selectedTerms.length} de {maxTerms} términos elegidos
+            {tx(`${selectedTerms.length} de ${maxTerms} términos elegidos`, `${selectedTerms.length} of ${maxTerms} terms selected`)}
           </span>
           <button onClick={onClose} className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white hover:bg-accent-dark">
-            Listo
+            {tx("Listo", "Done")}
           </button>
         </div>
       </div>

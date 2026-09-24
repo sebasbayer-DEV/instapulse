@@ -1,3 +1,5 @@
+import { tx } from "../../../lib/i18n.js";
+
 function Row({ label, value }) {
   if (!value) return null;
   return (
@@ -26,7 +28,7 @@ export default function Step4Preview({ data, companyName, companyNit }) {
   return (
     <div className="space-y-4">
       <p className="text-sm text-slate-600">
-        Esta es una vista previa de cómo se verá tu cuenta de cobro cuando la envíes. Puedes volver atrás si necesitas hacer cambios.
+        {tx("Esta es una vista previa de cómo se verá tu cuenta de cobro cuando la envíes. Puedes volver atrás si necesitas hacer cambios.", "This is a preview of how your invoice will look when you send it. You can go back if you need to make changes.")}
       </p>
 
       {/* Simulación de cuenta de cobro real */}
@@ -117,7 +119,7 @@ export default function Step4Preview({ data, companyName, companyNit }) {
       </div>
 
       <p className="text-xs text-slate-500 text-center">
-        En el siguiente paso crearás tu cuenta. Luego podrás definir el monto y enviar esta cuenta de cobro.
+        {tx("En el siguiente paso crearás tu cuenta. Luego podrás definir el monto y enviar esta cuenta de cobro.", "In the next step you will create your account. Then you can set the amount and send this invoice.")}
       </p>
     </div>
   );

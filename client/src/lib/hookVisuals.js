@@ -3,14 +3,14 @@
 import { Heart, HelpCircle, Zap, Sparkles, Eye, MousePointerClick, Quote, AlertTriangle, Anchor } from "lucide-react";
 
 const KEYWORD_ICONS = [
-  { test: /historia|personal|an[eé]cdota/i, icon: Heart },
-  { test: /pregunta/i, icon: HelpCircle },
-  { test: /afirmaci[oó]n|polémic|intrigante/i, icon: Zap },
-  { test: /sorprend|dato|hecho/i, icon: Sparkles },
-  { test: /negaci[oó]n|intriga|nadie|nunca/i, icon: Eye },
-  { test: /acci[oó]n|cta|llamado/i, icon: MousePointerClick },
-  { test: /cita|frase/i, icon: Quote },
-  { test: /polémic|controver|alerta/i, icon: AlertTriangle },
+  { test: /historia|personal|an[eé]cdota|story|anecdote/i, icon: Heart },
+  { test: /pregunta|question/i, icon: HelpCircle },
+  { test: /afirmaci[oó]n|polémic|intrigante|bold|statement|claim/i, icon: Zap },
+  { test: /sorprend|dato|hecho|surpris|fact|stat/i, icon: Sparkles },
+  { test: /negaci[oó]n|intriga|nadie|nunca|negation|intrigu|nobody|never/i, icon: Eye },
+  { test: /acci[oó]n|cta|llamado|call to action|action/i, icon: MousePointerClick },
+  { test: /cita|frase|quote/i, icon: Quote },
+  { test: /polémic|controver|alerta|warning/i, icon: AlertTriangle },
 ];
 
 const PALETTE = [

@@ -3,6 +3,7 @@
 // vuelve a abrir el modal con el detalle.
 import { Loader2, ChevronRight } from "lucide-react";
 import { useElapsed, mmss, currentStep, jobInfo } from "./AiRunModal.jsx";
+import { tx } from "../../lib/i18n.js";
 
 export default function AiRunningBanner({ job, onOpen }) {
   const secs = useElapsed(true, job.startedAt);
@@ -21,7 +22,7 @@ export default function AiRunningBanner({ job, onOpen }) {
       </span>
       <span className="shrink-0 text-xs font-semibold tabular-nums text-white/60">{mmss(secs)}</span>
       <span className="flex shrink-0 items-center text-xs font-bold text-ambar">
-        <span className="hidden sm:inline">Ver progreso</span>
+        <span className="hidden sm:inline">{tx("Ver progreso", "View progress")}</span>
         <ChevronRight size={14} />
       </span>
       {/* Barra que se desliza: indica que sigue trabajando */}

@@ -15,27 +15,28 @@
 import { useEffect, useState } from "react";
 import { Hash, Check, ChevronDown, Lightbulb, Loader2, Activity, ExternalLink, HelpCircle } from "lucide-react";
 import { getCatalog, measureCatalog, thumbUrl, fmtViews } from "../../lib/viralApi.js";
+import { tx } from "../../lib/i18n.js";
 
 // Semáforo del rendimiento medido: qué porcentaje de lo que trae el
 // hashtag termina siendo usable para este creador.
 function tonoDe(pct) {
-  if (pct >= 10) return { punto: "bg-sana", chip: "bg-sana/15 text-emerald-700", label: "sirve" };
-  if (pct >= 5) return { punto: "bg-alerta", chip: "bg-alerta/15 text-amber-700", label: "regular" };
-  return { punto: "bg-quemada", chip: "bg-quemada/10 text-quemada", label: "no sirve" };
+  if (pct >= 10) return { punto: "bg-sana", chip: "bg-sana/15 text-emerald-700", label: tx("sirve", "works") };
+  if (pct >= 5) return { punto: "bg-alerta", chip: "bg-alerta/15 text-amber-700", label: tx("regular", "so-so") };
+  return { punto: "bg-quemada", chip: "bg-quemada/10 text-quemada", label: tx("no sirve", "doesn't work") };
 }
 
 // En reposo la medición es un punto de color: se lee de un vistazo y no
 // suma texto. El número entero vive en el detalle.
 function Punto({ m }) {
-  if (!m) return <span className="h-1.5 w-1.5 shrink-0 rounded-full border border-slate-300" title="Sin medir" />;
+  if (!m) return <span className="h-1.5 w-1.5 shrink-0 rounded-full border border-slate-300" title={tx("Sin medir", "Not measured")} />;
   const t = tonoDe(m.pctUtil);
-  return <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${t.punto}`} title={`${m.pctUtil}% útil — ${t.label}`} />;
+  return <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${t.punto}`} title={tx(`${m.pctUtil}% útil — ${t.label}`, `${m.pctUtil}% useful — ${t.label}`)} />;
 }
 
 function Medicion({ m }) {
-  if (!m) return <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold text-slate-400">sin medir</span>;
+  if (!m) return <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold text-slate-400">{tx("sin medir", "not measured")}</span>;
   const t = tonoDe(m.pctUtil);
-  return <span className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold ${t.chip}`}>{m.pctUtil}% útil</span>;
+  return <span className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold ${t.chip}`}>{tx(`${m.pctUtil}% útil`, `${m.pctUtil}% useful`)}</span>;
 }
 
 // Los ejemplos son la prueba: sin esto el porcentaje es sólo un número.
@@ -78,14 +79,20 @@ function Detalle({ t }) {
         <Medicion m={t.medicion} />
         {t.medicion && (
           <span className="text-[10px] text-slate-500">
-            {t.medicion.adaptables} adaptables de {t.medicion.traidos} traídos · {t.medicion.sobreMinimo} sobre 1M
+            {tx(
+              `${t.medicion.adaptables} adaptables de ${t.medicion.traidos} traídos · ${t.medicion.sobreMinimo} sobre 1M`,
+              `${t.medicion.adaptables} adaptable out of ${t.medicion.traidos} fetched · ${t.medicion.sobreMinimo} over 1M`
+            )}
           </span>
         )}
       </div>
       {t.nota && <p className="mt-1 text-[11px] leading-snug text-slate-500">{t.nota}</p>}
       {!t.medicion && (
         <p className="mt-1 text-[11px] leading-snug text-slate-400">
-          Sin medir todavía: no sé cuánto de lo que trae te sirve. Medí la categoría para saberlo.
+          {tx(
+            "Sin medir todavía: no sé cuánto de lo que trae te sirve. Medí la categoría para saberlo.",
+            "Not measured yet: I don't know how much of what it brings is useful to you. Measure the category to find out."
+          )}
         </p>
       )}
       <Ejemplos m={t.medicion} />
@@ -105,7 +112,7 @@ function TagChip({ t, on, bloqueado, abierto, onToggle, onDetalle, categoria }) 
       <button
         type="button"
         onClick={onToggle}
-        title={categoria ? `${categoria} · seleccionar` : undefined}
+        title={categoria ? tx(`${categoria} · seleccionar`, `${categoria} · select`) : undefined}
         className={`flex items-center gap-1.5 py-1 pl-2.5 text-xs font-semibold transition ${
           hayDetalle ? "pr-2" : "pr-2.5"
         } ${on ? "text-white" : "text-slate-700 hover:bg-accent/5"}`}
@@ -117,7 +124,7 @@ function TagChip({ t, on, bloqueado, abierto, onToggle, onDetalle, categoria }) 
         <button
           type="button"
           onClick={onDetalle}
-          title="Ver la medición y los ejemplos"
+          title={tx("Ver la medición y los ejemplos", "See the measurement and examples")}
           className={`flex items-center border-l px-1.5 transition ${
             on ? "border-white/30 text-white/80 hover:bg-white/10" : "border-slate-200 text-slate-400 hover:bg-slate-50"
           }`}
@@ -165,7 +172,7 @@ export default function HashtagCatalog({ terms, onToggleTerm, maxTerms, onUsageC
   if (!data) {
     return (
       <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs text-slate-500">
-        <Loader2 size={13} className="animate-spin" /> Cargando catálogo…
+        <Loader2 size={13} className="animate-spin" /> {tx("Cargando catálogo…", "Loading catalog…")}
       </div>
     );
   }
@@ -182,15 +189,15 @@ export default function HashtagCatalog({ terms, onToggleTerm, maxTerms, onUsageC
     <div className="rounded-xl border border-slate-200 bg-white p-3">
       <div className="flex flex-wrap items-center gap-2">
         <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">
-          <Hash size={13} className="text-slate-400" /> Hashtags por categoría
+          <Hash size={13} className="text-slate-400" /> {tx("Hashtags por categoría", "Hashtags by category")}
         </span>
         <span className="text-[10px] text-slate-400">
-          {data.medidos}/{data.total} medidos
+          {tx(`${data.medidos}/${data.total} medidos`, `${data.medidos}/${data.total} measured`)}
         </span>
         <button
           type="button"
           onClick={() => setAyuda((a) => !a)}
-          title="Qué significa todo esto"
+          title={tx("Qué significa todo esto", "What all this means")}
           className={`rounded-lg p-1 transition hover:bg-slate-100 ${ayuda ? "text-accent" : "text-slate-300"}`}
         >
           <HelpCircle size={13} />
@@ -203,27 +210,36 @@ export default function HashtagCatalog({ terms, onToggleTerm, maxTerms, onUsageC
             className="ml-auto flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[10px] font-bold text-slate-600 transition hover:bg-slate-50 disabled:opacity-40"
           >
             {midiendo ? <Loader2 size={10} className="animate-spin" /> : <Activity size={10} />}
-            Medir lo que falta
+            {tx("Medir lo que falta", "Measure the rest")}
           </button>
         )}
       </div>
 
       {ayuda && (
         <p className="mt-2 rounded-lg bg-slate-50 p-2 text-[11px] leading-snug text-slate-500">
-          Un hashtag de <b>tema</b> (#ai) trae cualquier formato: gatos, comida, efectos. Uno de <b>formato</b>{" "}
-          (#explained) trae gente explicando algo — que ya es tu formato. El <b>% útil</b> es medido: adaptables sobre
-          videos traídos. El puntito de cada chip es ese porcentaje:{" "}
-          <span className="inline-block h-1.5 w-1.5 rounded-full bg-sana align-middle" /> sirve ·{" "}
-          <span className="inline-block h-1.5 w-1.5 rounded-full bg-alerta align-middle" /> regular ·{" "}
-          <span className="inline-block h-1.5 w-1.5 rounded-full bg-quemada align-middle" /> no sirve ·{" "}
-          <span className="inline-block h-1.5 w-1.5 rounded-full border border-slate-300 align-middle" /> sin medir.
+          {tx(
+            <>
+              Un hashtag de <b>tema</b> (#ai) trae cualquier formato: gatos, comida, efectos. Uno de <b>formato</b>{" "}
+              (#explained) trae gente explicando algo — que ya es tu formato. El <b>% útil</b> es medido: adaptables sobre
+              videos traídos. El puntito de cada chip es ese porcentaje:{" "}
+            </>,
+            <>
+              A <b>topic</b> hashtag (#ai) brings any format: cats, food, effects. A <b>format</b> one{" "}
+              (#explained) brings people explaining something — which is already your format. The <b>% useful</b> is measured:
+              adaptable videos over fetched videos. Each chip's dot is that percentage:{" "}
+            </>
+          )}
+          <span className="inline-block h-1.5 w-1.5 rounded-full bg-sana align-middle" /> {tx("sirve", "works")} ·{" "}
+          <span className="inline-block h-1.5 w-1.5 rounded-full bg-alerta align-middle" /> {tx("regular", "so-so")} ·{" "}
+          <span className="inline-block h-1.5 w-1.5 rounded-full bg-quemada align-middle" /> {tx("no sirve", "doesn't work")} ·{" "}
+          <span className="inline-block h-1.5 w-1.5 rounded-full border border-slate-300 align-middle" /> {tx("sin medir.", "not measured.")}
         </p>
       )}
 
       {/* Respuesta corta: los que mejor midieron, de todo el catálogo */}
       {top.length > 0 && (
         <div className="mt-2 rounded-lg border border-sana/30 bg-sana/5 p-2">
-          <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700">Los que mejor miden</div>
+          <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700">{tx("Los que mejor miden", "Best measured")}</div>
           <div className="flex flex-wrap gap-1.5">
             {top.map((t) => (
               <TagChip
@@ -261,7 +277,7 @@ export default function HashtagCatalog({ terms, onToggleTerm, maxTerms, onUsageC
                 <span className="text-xs font-bold text-slate-700">{cat.categoria}</span>
                 {cat.destacada && (
                   <span className="flex items-center gap-1 rounded-full bg-accent/15 px-1.5 py-0.5 text-[9px] font-bold text-accent">
-                    <Lightbulb size={9} /> EMPEZÁ ACÁ
+                    <Lightbulb size={9} /> {tx("EMPEZÁ ACÁ", "START HERE")}
                   </span>
                 )}
                 {usados > 0 && <span className="rounded-full bg-accent px-1.5 py-0.5 text-[9px] font-bold text-white">{usados}</span>}
@@ -296,7 +312,7 @@ export default function HashtagCatalog({ terms, onToggleTerm, maxTerms, onUsageC
                       className="flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[10px] font-bold text-slate-600 transition hover:bg-slate-50 disabled:opacity-40"
                     >
                       {midiendo === cat.id ? <Loader2 size={10} className="animate-spin" /> : <Activity size={10} />}
-                      Medir esta categoría ({cat.tags.length} hashtags · ~USD{" "}
+                      {tx("Medir esta categoría", "Measure this category")} ({cat.tags.length} hashtags · ~USD{" "}
                       {((cat.tags.length * data.porHashtag) / 1000 * 1.5).toFixed(2)})
                     </button>
                   )}

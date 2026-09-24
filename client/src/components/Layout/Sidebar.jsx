@@ -3,25 +3,35 @@ import { Home, Sparkles, ListChecks, FolderOpen, Magnet, FlaskConical, Compass, 
 import { appUrl } from "../../lib/basePath.js";
 import monogramaBlanco from "../../assets/monograma-blanco.png";
 import { BrandMark, PoweredBy } from "../Settings/CustomizePage.jsx";
+import { tx } from "../../lib/i18n.js";
 
+// label/section son getters: se leen en el idioma actual en cada render.
+const item = (id, es, en, icon, section) => ({
+  id,
+  icon,
+  get label() { return tx(es, en); },
+  get section() { return section ? tx(section[0], section[1]) : undefined; },
+});
+const SUITE = ["Suite", "Suite"];
+const CUENTA = ["Cuenta", "Account"];
 export const NAV_ITEMS = [
-  { id: "diagnostico", label: "Resumen", icon: Home },
-  { id: "diagnostico_ia", label: "Diagnóstico IA", icon: Sparkles },
-  { id: "plan", label: "Plan de acción", icon: ListChecks },
-  { id: "categorias", label: "Categorías", icon: FolderOpen },
-  { id: "hooks", label: "Hooks", icon: Magnet },
-  { id: "formula", label: "Fórmula y formatos", icon: FlaskConical },
-  { id: "estrategia", label: "Estrategia", icon: Compass },
-  { id: "planificador", label: "Planificador", icon: CalendarCheck },
-  { id: "audiencia", label: "Audiencia", icon: Users },
-  { id: "publicaciones", label: "Publicaciones", icon: LayoutGrid },
-  { id: "viral", label: "Viral Radar", icon: Radar },
+  item("diagnostico", "Resumen", "Overview", Home),
+  item("diagnostico_ia", "Diagnóstico IA", "AI Diagnosis", Sparkles),
+  item("plan", "Plan de acción", "Action plan", ListChecks),
+  item("categorias", "Categorías", "Categories", FolderOpen),
+  item("hooks", "Hooks", "Hooks", Magnet),
+  item("formula", "Fórmula y formatos", "Formula & formats", FlaskConical),
+  item("estrategia", "Estrategia", "Strategy", Compass),
+  item("planificador", "Planificador", "Planner", CalendarCheck),
+  item("audiencia", "Audiencia", "Audience", Users),
+  item("publicaciones", "Publicaciones", "Posts", LayoutGrid),
+  item("viral", "Viral Radar", "Viral Radar", Radar),
   // Suite creador/agencia
-  { id: "reportes", label: "Reportes", icon: FileText, section: "Suite" },
-  { id: "propuestas", label: "Propuestas", icon: FileSignature, section: "Suite" },
-  { id: "cobros", label: "Cobros", icon: Receipt, section: "Suite" },
-  { id: "tarifas", label: "Tarifas", icon: Calculator, section: "Suite" },
-  { id: "personalizar", label: "Personalizar", icon: Palette, section: "Cuenta" },
+  item("reportes", "Reportes", "Reports", FileText, SUITE),
+  item("propuestas", "Propuestas", "Proposals", FileSignature, SUITE),
+  item("cobros", "Cobros", "Invoices", Receipt, SUITE),
+  item("tarifas", "Tarifas", "Rates", Calculator, SUITE),
+  item("personalizar", "Personalizar", "Customize", Palette, CUENTA),
 ];
 
 // Navegacion movil (< lg, donde la sidebar esta oculta): barra horizontal
@@ -61,8 +71,8 @@ export default function Sidebar({ activeTab, onTabChange, username, onLogout, br
       {onToggle && (
         <button
           onClick={onToggle}
-          title={collapsed ? "Abrir menú" : "Recoger menú"}
-          aria-label={collapsed ? "Abrir menú" : "Recoger menú"}
+          title={collapsed ? tx("Abrir menú", "Expand menu") : tx("Recoger menú", "Collapse menu")}
+          aria-label={collapsed ? tx("Abrir menú", "Expand menu") : tx("Recoger menú", "Collapse menu")}
           className="absolute -right-3.5 top-[76px] z-30 flex h-7 w-7 items-center justify-center rounded-full bg-ambar text-carbon shadow-md ring-4 ring-slate-50 transition hover:scale-110"
         >
           {collapsed ? <ChevronsRight size={15} strokeWidth={2.5} /> : <ChevronsLeft size={15} strokeWidth={2.5} />}
@@ -125,7 +135,7 @@ export default function Sidebar({ activeTab, onTabChange, username, onLogout, br
               <div className="min-w-0">
                 <div className="truncate text-sm font-semibold text-marfil">@{username}</div>
                 <div className="flex items-center gap-1 text-[11px] text-sana">
-                  <span className="h-1.5 w-1.5 rounded-full bg-sana" /> Cuenta activa
+                  <span className="h-1.5 w-1.5 rounded-full bg-sana" /> {tx("Cuenta activa", "Active account")}
                 </div>
               </div>
             )}
@@ -134,10 +144,10 @@ export default function Sidebar({ activeTab, onTabChange, username, onLogout, br
         {onLogout && (
           <button
             onClick={onLogout}
-            title={collapsed ? "Cerrar sesión / cambiar de cuenta" : undefined}
+            title={collapsed ? tx("Cerrar sesión / cambiar de cuenta", "Log out / switch account") : undefined}
             className={`flex w-full items-center gap-2 rounded-lg py-2 text-xs font-semibold text-marfil/45 transition hover:bg-white/5 hover:text-marfil ${collapsed ? "justify-center px-0" : "px-2"}`}
           >
-            <LogOut size={14} /> {!collapsed && "Cerrar sesión / cambiar de cuenta"}
+            <LogOut size={14} /> {!collapsed && tx("Cerrar sesión / cambiar de cuenta", "Log out / switch account")}
           </button>
         )}
         {/* Paginas legales (Meta las revisa; el usuario tiene que poder llegar
@@ -145,16 +155,16 @@ export default function Sidebar({ activeTab, onTabChange, username, onLogout, br
         {collapsed ? (
           <a
             href={appUrl("/privacidad")}
-            title="Privacidad, términos y eliminar mis datos"
+            title={tx("Privacidad, términos y eliminar mis datos", "Privacy, terms and delete my data")}
             className="mt-1 flex w-full justify-center rounded-lg py-2 text-marfil/35 transition hover:bg-white/5 hover:text-marfil"
           >
             <ShieldCheck size={14} />
           </a>
         ) : (
           <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 px-2 text-[10px] text-marfil/35">
-            <a href={appUrl("/privacidad")} className="hover:text-marfil">Privacidad</a>
-            <a href={appUrl("/terminos")} className="hover:text-marfil">Términos</a>
-            <a href={appUrl("/eliminar-datos")} className="hover:text-marfil">Eliminar mis datos</a>
+            <a href={appUrl("/privacidad")} className="hover:text-marfil">{tx("Privacidad", "Privacy")}</a>
+            <a href={appUrl("/terminos")} className="hover:text-marfil">{tx("Términos", "Terms")}</a>
+            <a href={appUrl("/eliminar-datos")} className="hover:text-marfil">{tx("Eliminar mis datos", "Delete my data")}</a>
           </div>
         )}
       </div>

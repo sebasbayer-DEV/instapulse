@@ -10,6 +10,7 @@
 // ============================================================
 
 import { TIMEZONE } from "../config/locale.js";
+import { tx } from "../src/lib/lang.js";
 
 const num = (x) => (typeof x === "number" && !isNaN(x) ? x : 0);
 const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
@@ -35,10 +36,11 @@ const EMOJI_RE = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2190}-\u{21FF}\u{2B00}
 const countEmojis = (s = "") => (s.match(new RegExp(EMOJI_RE, "gu")) || []).length;
 const extractHashtags = (c = "") => (c.match(/#[\p{L}\p{N}_]+/gu) || []).map((h) => h.toLowerCase());
 const FMT_LABEL = { REELS: "Reel", FEED: "Post/Carrusel", CAROUSEL_ALBUM: "Carrusel" };
+const FMT_LABEL_EN = { REELS: "Reel", FEED: "Post/Carousel", CAROUSEL_ALBUM: "Carousel" };
 
-function localDayHour(iso) {
+function localDayHour(iso, lang = "es") {
   const d = new Date(iso);
-  const day = new Intl.DateTimeFormat("es", { timeZone: TIMEZONE, weekday: "long" }).format(d);
+  const day = new Intl.DateTimeFormat(lang === "en" ? "en" : "es", { timeZone: TIMEZONE, weekday: "long" }).format(d);
   let hour = parseInt(new Intl.DateTimeFormat("es", { timeZone: TIMEZONE, hour: "2-digit", hour12: false }).format(d), 10);
   if (hour === 24) hour = 0;
   return { day, hour };
@@ -46,18 +48,18 @@ function localDayHour(iso) {
 const cap = (s = "") => s.charAt(0).toUpperCase() + s.slice(1);
 
 // Enriquecen cada post usable con las features que necesitamos.
-function features(posts) {
+function features(posts, lang = "es") {
   return posts
     .filter((p) => p.insights && typeof p.insights.reach === "number" && !p.insightsError)
     .map((p) => {
       const er = computeER(p.insights, p.likeCount, p.commentsCount);
       const caption = p.caption || "";
-      const { day, hour } = p.timestamp ? localDayHour(p.timestamp) : { day: null, hour: null };
+      const { day, hour } = p.timestamp ? localDayHour(p.timestamp, lang) : { day: null, hour: null };
       return {
         id: p.id,
         er,
         reach: num(p.insights.reach),
-        fmt: FMT_LABEL[p.mediaProductType] || p.mediaProductType || "Otro",
+        fmt: (lang === "en" ? FMT_LABEL_EN : FMT_LABEL)[p.mediaProductType] || p.mediaProductType || tx(lang, "Otro", "Other"),
         chars: caption.length,
         emojis: countEmojis(caption),
         emojiAlInicio: EMOJI_RE.test(caption.slice(0, 15)),
@@ -77,15 +79,19 @@ function mode(arr) {
   return Object.entries(c).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 }
 
-function lengthBucket(chars) {
-  if (chars < 80) return "corto (<80 caracteres)";
-  if (chars < 200) return "medio (80-200 caracteres)";
-  return "largo (200+ caracteres)";
+function lengthBucket(chars, lang = "es") {
+  if (chars < 80) return tx(lang, "corto (<80 caracteres)", "short (<80 characters)");
+  if (chars < 200) return tx(lang, "medio (80-200 caracteres)", "medium (80-200 characters)");
+  return tx(lang, "largo (200+ caracteres)", "long (200+ characters)");
 }
 
-export function winningFormula(posts) {
-  const feats = features(posts);
-  if (feats.length < 5) return { ok: false, reason: "Se necesitan al menos 5 publicaciones con datos para hallar el patrón." };
+export function winningFormula(posts, lang = "es") {
+  const feats = features(posts, lang);
+  if (feats.length < 5)
+    return {
+      ok: false,
+      reason: tx(lang, "Se necesitan al menos 5 publicaciones con datos para hallar el patrón.", "At least 5 posts with data are needed to find the pattern."),
+    };
 
   const baselineER = mean(feats.map((f) => f.er));
   // Top ~25% (minimo 3) por engagement.
@@ -102,14 +108,26 @@ export function winningFormula(posts) {
   const bestDay = mode(top.map((f) => f.day));
   const bestHour = mode(top.map((f) => f.hour).filter((h) => h != null));
 
-  const template = [
-    `Formato: ${fmt}.`,
-    `Caption ${lengthBucket(medianChars)}.`,
-    `${avgEmojis} emoji${avgEmojis === 1 ? "" : "s"} aprox.`,
-    pctCTA >= 50 ? "Incluye un llamado a la acción (CTA)." : "Sin CTA forzado.",
-    `~${medHashtags} hashtags.`,
-    bestDay ? `Publica en ${cap(bestDay)}${bestHour != null ? ` alrededor de las ${String(bestHour).padStart(2, "0")}:00` : ""}.` : "",
-  ].filter(Boolean);
+  const hourStr = bestHour != null ? `${String(bestHour).padStart(2, "0")}:00` : null;
+  const template = (
+    lang === "en"
+      ? [
+          `Format: ${fmt}.`,
+          `${cap(lengthBucket(medianChars, lang))} caption.`,
+          `About ${avgEmojis} emoji${avgEmojis === 1 ? "" : "s"}.`,
+          pctCTA >= 50 ? "Include a call to action (CTA)." : "No forced CTA.",
+          `~${medHashtags} hashtags.`,
+          bestDay ? `Post on ${cap(bestDay)}${hourStr ? ` around ${hourStr}` : ""}.` : "",
+        ]
+      : [
+          `Formato: ${fmt}.`,
+          `Caption ${lengthBucket(medianChars)}.`,
+          `${avgEmojis} emoji${avgEmojis === 1 ? "" : "s"} aprox.`,
+          pctCTA >= 50 ? "Incluye un llamado a la acción (CTA)." : "Sin CTA forzado.",
+          `~${medHashtags} hashtags.`,
+          bestDay ? `Publica en ${cap(bestDay)}${bestHour != null ? ` alrededor de las ${String(bestHour).padStart(2, "0")}:00` : ""}.` : "",
+        ]
+  ).filter(Boolean);
 
   const lift = baselineER > 0 ? Math.round((topER / baselineER - 1) * 100) : 0;
 
@@ -121,7 +139,7 @@ export function winningFormula(posts) {
     topCount: top.length,
     receta: {
       formato: fmt,
-      largoCaption: lengthBucket(medianChars),
+      largoCaption: lengthBucket(medianChars, lang),
       emojis: avgEmojis,
       cta: pctCTA >= 50,
       hashtags: medHashtags,
@@ -129,7 +147,11 @@ export function winningFormula(posts) {
       hora: bestHour != null ? `${String(bestHour).padStart(2, "0")}:00` : null,
     },
     template,
-    resumen: `Tus mejores publicaciones rinden ${lift > 0 ? `${lift}% por encima` : "en línea"} de tu promedio. Replica esta receta.`,
+    resumen: tx(
+      lang,
+      `Tus mejores publicaciones rinden ${lift > 0 ? `${lift}% por encima` : "en línea"} de tu promedio. Replica esta receta.`,
+      `Your best posts perform ${lift > 0 ? `${lift}% above` : "in line with"} your average. Replicate this recipe.`
+    ),
   };
 }
 
@@ -152,49 +174,55 @@ function compare({ test, labelA, labelB, groupA, groupB, buildRec }) {
   };
 }
 
-export function abTests(posts) {
-  const feats = features(posts);
-  if (feats.length < 6) return { ok: false, tests: [], reason: "Aún no hay suficientes publicaciones para experimentos fiables." };
+export function abTests(posts, lang = "es") {
+  const feats = features(posts, lang);
+  if (feats.length < 6)
+    return {
+      ok: false,
+      tests: [],
+      reason: tx(lang, "Aún no hay suficientes publicaciones para experimentos fiables.", "There aren't enough posts yet for reliable experiments."),
+    };
+  const en = lang === "en";
 
   const tests = [];
 
   const t1 = compare({
-    test: "Longitud del caption",
-    labelA: "Captions cortos",
-    labelB: "Captions largos",
+    test: en ? "Caption length" : "Longitud del caption",
+    labelA: en ? "Short captions" : "Captions cortos",
+    labelB: en ? "Long captions" : "Captions largos",
     groupA: feats.filter((f) => f.chars < 120),
     groupB: feats.filter((f) => f.chars >= 200),
-    buildRec: (win, lift) => `${win} rinden ${lift}% más. Escribe más así.`,
+    buildRec: (win, lift) => (en ? `${win} perform ${lift}% better. Write more like that.` : `${win} rinden ${lift}% más. Escribe más así.`),
   });
   if (t1) tests.push(t1);
 
   const t2 = compare({
-    test: "Llamado a la acción (CTA)",
-    labelA: "Con CTA",
-    labelB: "Sin CTA",
+    test: en ? "Call to action (CTA)" : "Llamado a la acción (CTA)",
+    labelA: en ? "With CTA" : "Con CTA",
+    labelB: en ? "Without CTA" : "Sin CTA",
     groupA: feats.filter((f) => f.hasCTA),
     groupB: feats.filter((f) => !f.hasCTA),
-    buildRec: (win, lift) => `${win} generan ${lift}% más engagement.`,
+    buildRec: (win, lift) => (en ? `${win} get ${lift}% more engagement.` : `${win} generan ${lift}% más engagement.`),
   });
   if (t2) tests.push(t2);
 
   const t3 = compare({
-    test: "Cantidad de hashtags",
-    labelA: "Pocos hashtags (≤3)",
-    labelB: "Muchos hashtags (≥8)",
+    test: en ? "Number of hashtags" : "Cantidad de hashtags",
+    labelA: en ? "Few hashtags (≤3)" : "Pocos hashtags (≤3)",
+    labelB: en ? "Many hashtags (≥8)" : "Muchos hashtags (≥8)",
     groupA: feats.filter((f) => f.hashtags <= 3 && f.hashtags >= 0),
     groupB: feats.filter((f) => f.hashtags >= 8),
-    buildRec: (win, lift) => `${win} rinden ${lift}% más. Ajusta tu cantidad de hashtags.`,
+    buildRec: (win, lift) => (en ? `${win} perform ${lift}% better. Adjust how many hashtags you use.` : `${win} rinden ${lift}% más. Ajusta tu cantidad de hashtags.`),
   });
   if (t3) tests.push(t3);
 
   const t4 = compare({
-    test: "Emoji al inicio del caption",
-    labelA: "Con emoji al inicio",
-    labelB: "Sin emoji al inicio",
+    test: en ? "Emoji at the start of the caption" : "Emoji al inicio del caption",
+    labelA: en ? "With emoji at the start" : "Con emoji al inicio",
+    labelB: en ? "Without emoji at the start" : "Sin emoji al inicio",
     groupA: feats.filter((f) => f.emojiAlInicio),
     groupB: feats.filter((f) => !f.emojiAlInicio),
-    buildRec: (win, lift) => `${win} rinden ${lift}% más. Prueba ese arranque.`,
+    buildRec: (win, lift) => (en ? `${win} perform ${lift}% better. Try that opening.` : `${win} rinden ${lift}% más. Prueba ese arranque.`),
   });
   if (t4) tests.push(t4);
 

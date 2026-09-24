@@ -3,6 +3,7 @@
 // nada solo: el análisis del mes se dispara la primera vez que se abre la
 // app en un mes que todavía no tiene análisis.
 import { timeAgo } from "./timeAgo.js";
+import { locale } from "./i18n.js";
 
 const monthKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 const todayKey = () => new Date().toISOString().slice(0, 10);
@@ -10,19 +11,19 @@ const snoozeKey = (igUserId) => `instapulse:monthly-snooze:${igUserId || "anon"}
 
 export function formatLastRun(iso) {
   if (!iso) return null;
-  const date = new Date(iso).toLocaleDateString("es", { day: "numeric", month: "short", year: "numeric" });
-  const hour = new Date(iso).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" });
+  const date = new Date(iso).toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" });
+  const hour = new Date(iso).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
   return { relative: timeAgo(iso), absolute: `${date} · ${hour}` };
 }
 
 export function monthName(d = new Date()) {
-  const m = d.toLocaleDateString("es", { month: "long", year: "numeric" });
+  const m = d.toLocaleDateString(locale(), { month: "long", year: "numeric" });
   return m.charAt(0).toUpperCase() + m.slice(1);
 }
 
 // Fecha de la próxima corrida mensual (día 1 del mes siguiente).
 export function nextMonthlyRun(d = new Date()) {
-  return new Date(d.getFullYear(), d.getMonth() + 1, 1).toLocaleDateString("es", { day: "numeric", month: "long" });
+  return new Date(d.getFullYear(), d.getMonth() + 1, 1).toLocaleDateString(locale(), { day: "numeric", month: "long" });
 }
 
 // ¿Toca el análisis mensual? Sí, si este mes aún no tiene análisis y el

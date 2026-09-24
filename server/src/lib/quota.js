@@ -12,15 +12,16 @@
 // ============================================================
 
 import { loadJson, saveJson } from "./jsonStore.js";
+import { langOf, tx } from "./lang.js";
 
 export const BUCKETS = {
-  analisis: { limit: 30, label: "análisis con IA" },
-  transcripcion: { limit: 20, label: "transcripciones" },
-  chat: { limit: 60, label: "mensajes al copiloto" },
-  viral: { limit: 15, label: "búsquedas de Viral Radar" },
-  guiones: { limit: 30, label: "guiones y adaptaciones" },
-  propuestas: { limit: 40, label: "textos de propuestas con IA" },
-  imagenes: { limit: 10, label: "fondos generados con IA" },
+  analisis: { limit: 30, label: "análisis con IA", labelEn: "AI analyses" },
+  transcripcion: { limit: 20, label: "transcripciones", labelEn: "transcriptions" },
+  chat: { limit: 60, label: "mensajes al copiloto", labelEn: "copilot messages" },
+  viral: { limit: 15, label: "búsquedas de Viral Radar", labelEn: "Viral Radar searches" },
+  guiones: { limit: 30, label: "guiones y adaptaciones", labelEn: "scripts and adaptations" },
+  propuestas: { limit: 40, label: "textos de propuestas con IA", labelEn: "AI proposal texts" },
+  imagenes: { limit: 10, label: "fondos generados con IA", labelEn: "AI-generated backgrounds" },
 };
 
 const limitOf = (bucket) => {
@@ -67,13 +68,18 @@ export function quota(bucket, { when } = {}) {
 
     const used = readUsage(igUserId).counts[bucket] || 0;
     if (used >= limit) {
+      const lang = langOf(req);
       return res.status(429).json({
         ok: false,
         error: {
           status: 429,
           type: "tope_diario",
-          message: `Llegaste al tope de ${limit} ${BUCKETS[bucket].label} por hoy.`,
-          hint: "Se reinicia a medianoche (hora Colombia).",
+          message: tx(
+            lang,
+            `Llegaste al tope de ${limit} ${BUCKETS[bucket].label} por hoy.`,
+            `You've reached today's limit of ${limit} ${BUCKETS[bucket].labelEn}.`
+          ),
+          hint: tx(lang, "Se reinicia a medianoche (hora Colombia).", "It resets at midnight (Colombia time)."),
         },
       });
     }

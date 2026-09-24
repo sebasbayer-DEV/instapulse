@@ -12,7 +12,11 @@ import {
   weekLabel,
   todayStr,
   isBorrador,
+  formatoLabel,
+  estadoLabel,
+  ESTADOS_PLAN,
 } from "../../lib/plannerHelpers.js";
+import { tx, locale } from "../../lib/i18n.js";
 
 const FORMAT_ICON = { Reel: "🎬", Carrusel: "🖼️", Foto: "📷" };
 
@@ -26,17 +30,9 @@ function EstadoPill({ item }) {
     descartado: "bg-slate-100 text-slate-500 line-through",
   };
 
-  const etiquetas = {
-    publicado: "✅ Publicado",
-    grabado: "🎥 Grabado",
-    editado: "✏️ Editado",
-    planeado: "📋 Planeado",
-    descartado: "🚫 Descartado",
-  };
-
   const borrador = isBorrador(item);
   const clase = estilos[item.estado] || "bg-accent/15 text-accent-light";
-  const label = borrador ? "Borrador" : etiquetas[item.estado] || etiquetas.planeado;
+  const label = borrador ? tx("Borrador", "Draft") : ESTADOS_PLAN.includes(item.estado) ? estadoLabel(item.estado) : estadoLabel("planeado");
 
   return <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${clase}`}>{label}</span>;
 }
@@ -44,26 +40,26 @@ function EstadoPill({ item }) {
 function Metrics({ item, posts }) {
   if (item.estado === "publicado") {
     const linked = item.publishedMediaId ? (posts || []).find((p) => p.id === item.publishedMediaId) : null;
-    if (!linked) return <span className="text-xs text-slate-500">Sin vincular a un post</span>;
+    if (!linked) return <span className="text-xs text-slate-500">{tx("Sin vincular a un post", "Not linked to a post")}</span>;
     return (
       <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs">
-        <span><span className="text-slate-500">Alcance </span><b className="text-slate-900">{linked.insights?.reach?.toLocaleString("es") ?? "—"}</b></span>
+        <span><span className="text-slate-500">{tx("Alcance ", "Reach ")}</span><b className="text-slate-900">{linked.insights?.reach?.toLocaleString(locale()) ?? "—"}</b></span>
         <span><span className="text-slate-500">ER </span><b className="text-slate-900">{linked.engagementRate != null ? `${linked.engagementRate}%` : "—"}</b></span>
-        <span><span className="text-slate-500">Likes </span><b className="text-slate-900">{linked.likeCount?.toLocaleString("es") ?? "—"}</b></span>
-        <span><span className="text-slate-500">Comentarios </span><b className="text-slate-900">{linked.commentsCount?.toLocaleString("es") ?? "—"}</b></span>
+        <span><span className="text-slate-500">Likes </span><b className="text-slate-900">{linked.likeCount?.toLocaleString(locale()) ?? "—"}</b></span>
+        <span><span className="text-slate-500">{tx("Comentarios ", "Comments ")}</span><b className="text-slate-900">{linked.commentsCount?.toLocaleString(locale()) ?? "—"}</b></span>
       </div>
     );
   }
   if (item.prediccion) {
     return (
       <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs">
-        <span><span className="text-slate-500">Alcance est. </span><b className="text-slate-900">{item.prediccion.reach?.mid?.toLocaleString("es") ?? "—"}</b></span>
-        <span><span className="text-slate-500">ER est. </span><b className="text-slate-900">{item.prediccion.er != null ? `${item.prediccion.er}%` : "—"}</b></span>
+        <span><span className="text-slate-500">{tx("Alcance est. ", "Est. reach ")}</span><b className="text-slate-900">{item.prediccion.reach?.mid?.toLocaleString(locale()) ?? "—"}</b></span>
+        <span><span className="text-slate-500">{tx("ER est. ", "Est. ER ")}</span><b className="text-slate-900">{item.prediccion.er != null ? `${item.prediccion.er}%` : "—"}</b></span>
         <span><span className="text-slate-500">Score </span><b className="text-slate-900">{item.prediccion.score}/100</b></span>
       </div>
     );
   }
-  return <span className="text-xs text-slate-500">Sin estimación todavía</span>;
+  return <span className="text-xs text-slate-500">{tx("Sin estimación todavía", "No estimate yet")}</span>;
 }
 
 export default function PlannerList({ plan, posts, onAdd, onImportIdeas, onCycle, onDelete, onSelect, msg, timing }) {
@@ -76,7 +72,7 @@ export default function PlannerList({ plan, posts, onAdd, onImportIdeas, onCycle
 
   const groups = [];
   for (const item of filtered) {
-    const label = item.fecha ? weekLabel(item.fecha) : "Sin fecha";
+    const label = item.fecha ? weekLabel(item.fecha) : tx("Sin fecha", "No date");
     const g = groups.find((x) => x.label === label);
     if (g) g.items.push(item);
     else groups.push({ label, items: [item] });
@@ -108,17 +104,17 @@ export default function PlannerList({ plan, posts, onAdd, onImportIdeas, onCycle
             onClick={() => setTab("planeados")}
             className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition ${tab === "planeados" ? "bg-accent text-white" : "text-slate-600 hover:text-slate-700"}`}
           >
-            Planeados <span className="ml-1 opacity-70">{planeadosCount}</span>
+            {tx("Planeados", "Planned")} <span className="ml-1 opacity-70">{planeadosCount}</span>
           </button>
           <button
             onClick={() => setTab("publicados")}
             className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition ${tab === "publicados" ? "bg-accent text-white" : "text-slate-600 hover:text-slate-700"}`}
           >
-            Publicados <span className="ml-1 opacity-70">{publicadosCount}</span>
+            {tx("Publicados", "Published")} <span className="ml-1 opacity-70">{publicadosCount}</span>
           </button>
         </div>
         <button onClick={onImportIdeas} className="no-print flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white hover:bg-accent-dark">
-          <Sparkles size={13} /> Importar ideas de IA
+          <Sparkles size={13} /> {tx("Importar ideas de IA", "Import AI ideas")}
         </button>
       </div>
 
@@ -126,7 +122,7 @@ export default function PlannerList({ plan, posts, onAdd, onImportIdeas, onCycle
 
       {/* Alta rapida */}
       <div className="flex flex-wrap items-end gap-2 rounded-xl border border-slate-200 bg-white shadow-sm p-3 no-print">
-        <input value={form.titulo} onChange={(e) => setForm({ ...form, titulo: e.target.value })} placeholder="Título de la pieza"
+        <input value={form.titulo} onChange={(e) => setForm({ ...form, titulo: e.target.value })} placeholder={tx("Título de la pieza", "Piece title")}
           className={`min-w-[180px] flex-1 ${inputCls}`} />
         <input type="date" value={form.fecha} onChange={(e) => elegirFecha(e.target.value)} className={inputCls} />
         <input
@@ -135,9 +131,9 @@ export default function PlannerList({ plan, posts, onAdd, onImportIdeas, onCycle
           className={`w-20 ${inputCls}`}
         />
         <select value={form.formato} onChange={(e) => setForm({ ...form, formato: e.target.value })} className={inputCls}>
-          {FORMATOS.map((f) => <option key={f} value={f}>{f}</option>)}
+          {FORMATOS.map((f) => <option key={f} value={f}>{formatoLabel(f)}</option>)}
         </select>
-        <button onClick={add} className="rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-white hover:bg-accent-dark">+ Añadir</button>
+        <button onClick={add} className="rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-white hover:bg-accent-dark">+ {tx("Añadir", "Add")}</button>
         <HoraSugerida
           timing={timing}
           fecha={form.fecha}
@@ -150,8 +146,11 @@ export default function PlannerList({ plan, posts, onAdd, onImportIdeas, onCycle
       {filtered.length === 0 ? (
         <p className="text-slate-600">
           {tab === "publicados"
-            ? "Todavía no marcaste ninguna pieza como publicada."
-            : "Tu plan está vacío. Agenda ideas desde el chat de Estrategia (botón «Al planificador»), impórtalas de las ideas con IA o añádelas a mano."}
+            ? tx("Todavía no marcaste ninguna pieza como publicada.", "You haven't marked any piece as published yet.")
+            : tx(
+                "Tu plan está vacío. Agenda ideas desde el chat de Estrategia (botón «Al planificador»), impórtalas de las ideas con IA o añádelas a mano.",
+                "Your plan is empty. Schedule ideas from the Strategy chat (the “To planner” button), import them from the AI ideas or add them by hand."
+              )}
         </p>
       ) : (
         groups.map((group) => (
@@ -165,11 +164,9 @@ export default function PlannerList({ plan, posts, onAdd, onImportIdeas, onCycle
                     onChange={(e) => onCycle({ ...item, estado: e.target.value })}
                     className="no-print shrink-0 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-700 hover:border-accent"
                   >
-                    <option value="planeado">📋 Planeado</option>
-                    <option value="grabado">🎥 Grabado</option>
-                    <option value="editado">✏️ Editado</option>
-                    <option value="publicado">✅ Publicado</option>
-                    <option value="descartado">🚫 Descartado</option>
+                    {ESTADOS_PLAN.map((e) => (
+                      <option key={e} value={e}>{estadoLabel(e)}</option>
+                    ))}
                   </select>
                   <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-lg ${formatStyle(item.formato).solid}`}>
                     {FORMAT_ICON[item.formato] || "📄"}
@@ -177,7 +174,7 @@ export default function PlannerList({ plan, posts, onAdd, onImportIdeas, onCycle
                   <button onClick={() => onSelect(item)} className="min-w-0 flex-1 text-left">
                     <div className="mb-1 flex flex-wrap items-center gap-1.5">
                       <EstadoPill item={item} />
-                      <span className="text-[11px] text-slate-500">{item.fecha ? fmtFecha(item.fecha) : "Sin fecha"} {item.hora}</span>
+                      <span className="text-[11px] text-slate-500">{item.fecha ? fmtFecha(item.fecha) : tx("Sin fecha", "No date")} {item.hora}</span>
                       {item.categoria && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">{item.categoria}</span>}
                       {item.hook && <span className="rounded-full bg-indigo-500/15 px-2 py-0.5 text-[11px] text-indigo-600">🪝 {item.hook}</span>}
                     </div>
@@ -188,7 +185,7 @@ export default function PlannerList({ plan, posts, onAdd, onImportIdeas, onCycle
                     onClick={() => onSelect(item)}
                     className="no-print flex shrink-0 items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
                   >
-                    {item.estado === "publicado" ? "Ver análisis" : "Editar"} <ChevronRight size={13} />
+                    {item.estado === "publicado" ? tx("Ver análisis", "View analysis") : tx("Editar", "Edit")} <ChevronRight size={13} />
                   </button>
                   <button onClick={() => onDelete(item.id)} className="no-print shrink-0 text-xs text-slate-500 hover:text-quemada">✕</button>
                 </div>

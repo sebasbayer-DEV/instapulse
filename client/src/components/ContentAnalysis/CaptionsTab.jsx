@@ -1,4 +1,5 @@
 // Sub-pestana "Captions": promedios + comparaciones CTA/emojis + insights reales.
+import { tx } from "../../lib/i18n.js";
 function CompareBar({ label, a, b }) {
   const aWins = a.avgER >= b.avgER;
   const max = Math.max(a.avgER, b.avgER, 0.01);
@@ -26,7 +27,7 @@ function CompareBar({ label, a, b }) {
 }
 
 export default function CaptionsTab({ captions }) {
-  if (!captions || captions.insuficiente) return <p className="text-slate-600">Pocos captions para analizar.</p>;
+  if (!captions || captions.insuficiente) return <p className="text-slate-600">{tx("Pocos captions para analizar.", "Not enough captions to analyze.")}</p>;
   const { promedios, cta, emoji, insights } = captions;
 
   return (
@@ -34,21 +35,21 @@ export default function CaptionsTab({ captions }) {
       <div className="flex flex-wrap gap-4 rounded-2xl border border-slate-200 bg-white shadow-sm p-4 print-card">
         <div>
           <div className="text-2xl font-extrabold text-slate-900">{promedios.words}</div>
-          <div className="text-[11px] text-slate-500">palabras promedio</div>
+          <div className="text-[11px] text-slate-500">{tx("palabras promedio", "avg. words")}</div>
         </div>
         <div>
           <div className="text-2xl font-extrabold text-slate-900">{promedios.emojis}</div>
-          <div className="text-[11px] text-slate-500">emojis promedio</div>
+          <div className="text-[11px] text-slate-500">{tx("emojis promedio", "avg. emojis")}</div>
         </div>
         <div>
           <div className="text-2xl font-extrabold text-slate-900">{promedios.pctConCTA}%</div>
-          <div className="text-[11px] text-slate-500">con llamado a la acción</div>
+          <div className="text-[11px] text-slate-500">{tx("con llamado a la acción", "with a call to action")}</div>
         </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <CompareBar label="Con CTA vs. sin CTA" a={{ etiqueta: "Con CTA", ...cta.con }} b={{ etiqueta: "Sin CTA", ...cta.sin }} />
-        <CompareBar label="Con emojis vs. sin emojis" a={{ etiqueta: "Con emojis", ...emoji.con }} b={{ etiqueta: "Sin emojis", ...emoji.sin }} />
+        <CompareBar label={tx("Con CTA vs. sin CTA", "With CTA vs. without CTA")} a={{ etiqueta: tx("Con CTA", "With CTA"), ...cta.con }} b={{ etiqueta: tx("Sin CTA", "No CTA"), ...cta.sin }} />
+        <CompareBar label={tx("Con emojis vs. sin emojis", "With emojis vs. without emojis")} a={{ etiqueta: tx("Con emojis", "With emojis"), ...emoji.con }} b={{ etiqueta: tx("Sin emojis", "No emojis"), ...emoji.sin }} />
       </div>
 
       {insights?.length > 0 && (

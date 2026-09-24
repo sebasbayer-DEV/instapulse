@@ -5,6 +5,8 @@
 //   - Analisis de hashtags (top 10, cuales rinden y cuales no).
 // ============================================================
 
+import { tx } from "../src/lib/lang.js";
+
 const num = (x) => (typeof x === "number" && !isNaN(x) ? x : 0);
 const mean = (arr) => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0);
 const round = (x, d = 1) => Number(x.toFixed(d));
@@ -20,13 +22,13 @@ function computeER(insights = {}, likeCount, commentsCount) {
 }
 
 // Etiqueta de formato legible a partir de los campos de la Graph API.
-function formatLabel(p) {
+function formatLabel(p, lang = "es") {
   if (p.mediaProductType === "REELS") return "Reels";
-  if (p.mediaProductType === "STORY") return "Historias";
+  if (p.mediaProductType === "STORY") return tx(lang, "Historias", "Stories");
   // FEED:
-  if (p.mediaType === "CAROUSEL_ALBUM") return "Carruseles";
-  if (p.mediaType === "VIDEO") return "Videos (feed)";
-  return "Fotos";
+  if (p.mediaType === "CAROUSEL_ALBUM") return tx(lang, "Carruseles", "Carousels");
+  if (p.mediaType === "VIDEO") return tx(lang, "Videos (feed)", "Videos (feed)");
+  return tx(lang, "Fotos", "Photos");
 }
 
 // --- Posts analizables ---
@@ -35,11 +37,11 @@ function usablePosts(media) {
 }
 
 // ---------- 1) Comparacion por formato ----------
-export function analyzeFormats(media) {
+export function analyzeFormats(media, lang = "es") {
   const posts = usablePosts(media);
   const groups = new Map();
   for (const p of posts) {
-    const fmt = formatLabel(p);
+    const fmt = formatLabel(p, lang);
     if (!groups.has(fmt)) groups.set(fmt, { reach: [], er: [], saved: [], shares: [] });
     const g = groups.get(fmt);
     g.reach.push(num(p.insights.reach));
@@ -66,11 +68,19 @@ export function analyzeFormats(media) {
   if (formatos.length >= 2) {
     const best = formatos[0];
     const worst = formatos[formatos.length - 1];
-    recomendacion =
+    recomendacion = tx(
+      lang,
       `Tu mejor ROI es ${best.formato} (ER ${best.avgER}%, alcance ${best.avgReach}). ` +
-      `Prioriza ${best.formato} sobre ${worst.formato} (ER ${worst.avgER}%).`;
+        `Prioriza ${best.formato} sobre ${worst.formato} (ER ${worst.avgER}%).`,
+      `Your best ROI is ${best.formato} (ER ${best.avgER}%, reach ${best.avgReach}). ` +
+        `Prioritize ${best.formato} over ${worst.formato} (ER ${worst.avgER}%).`
+    );
   } else if (formatos.length === 1) {
-    recomendacion = `Solo publicas ${formatos[0].formato}; prueba otros formatos para comparar.`;
+    recomendacion = tx(
+      lang,
+      `Solo publicas ${formatos[0].formato}; prueba otros formatos para comparar.`,
+      `You only post ${formatos[0].formato}; try other formats to compare.`
+    );
   }
 
   return { formatos, recomendacion };
@@ -101,7 +111,7 @@ function wordCount(text = "") {
   return m ? m.length : 0;
 }
 
-export function analyzeCaptions(media) {
+export function analyzeCaptions(media, lang = "es") {
   const posts = usablePosts(media).filter((p) => p.caption);
   if (posts.length < 3) return { insuficiente: true };
 
@@ -136,19 +146,34 @@ export function analyzeCaptions(media) {
     const diff = Math.round(((cta.con.avgER - cta.sin.avgER) / (cta.sin.avgER || 1)) * 100);
     insights.push(
       diff > 0
-        ? `Tus captions con llamado a la accion (CTA) generan ${diff}% mas engagement.`
-        : `Tus captions con CTA no estan rindiendo mas; prueba CTAs mas claros y unicos.`
+        ? tx(lang, `Tus captions con llamado a la accion (CTA) generan ${diff}% mas engagement.`, `Your captions with a call to action (CTA) get ${diff}% more engagement.`)
+        : tx(lang, `Tus captions con CTA no estan rindiendo mas; prueba CTAs mas claros y unicos.`, `Your captions with a CTA aren't performing better; try clearer, single CTAs.`)
     );
   }
   if (emoji.con.count >= 2 && emoji.sin.count >= 2) {
     const diff = Math.round(((emoji.con.avgER - emoji.sin.avgER) / (emoji.sin.avgER || 1)) * 100);
-    if (Math.abs(diff) >= 5) insights.push(`Los captions con emojis rinden ${diff > 0 ? diff + "% mas" : Math.abs(diff) + "% menos"}.`);
+    if (Math.abs(diff) >= 5)
+      insights.push(
+        tx(
+          lang,
+          `Los captions con emojis rinden ${diff > 0 ? diff + "% mas" : Math.abs(diff) + "% menos"}.`,
+          `Captions with emojis perform ${diff > 0 ? diff + "% better" : Math.abs(diff) + "% worse"}.`
+        )
+      );
   }
   // Mejor rango de longitud.
   const bestLen = Object.entries(length)
     .filter(([, v]) => v.count >= 2)
     .sort((a, b) => b[1].avgER - a[1].avgER)[0];
-  if (bestLen) insights.push(`Tus captions ${bestLen[0]}s son los que mejor enganchan (ER ${bestLen[1].avgER}%).`);
+  const LEN_EN = { corto: "short", medio: "medium", largo: "long" };
+  if (bestLen)
+    insights.push(
+      tx(
+        lang,
+        `Tus captions ${bestLen[0]}s son los que mejor enganchan (ER ${bestLen[1].avgER}%).`,
+        `Your ${LEN_EN[bestLen[0]]} captions are the most engaging (ER ${bestLen[1].avgER}%).`
+      )
+    );
 
   return {
     promedios: {
@@ -169,7 +194,7 @@ function extractHashtags(caption = "") {
   return (caption.match(/#[\p{L}\p{N}_]+/gu) || []).map((h) => h.toLowerCase());
 }
 
-export function analyzeHashtags(media) {
+export function analyzeHashtags(media, lang = "es") {
   const posts = usablePosts(media);
   const map = new Map();
   for (const p of posts) {
@@ -201,7 +226,11 @@ export function analyzeHashtags(media) {
 
   let recomendacion = "";
   if (peores.length) {
-    recomendacion = `Rota o reemplaza ${peores.map((t) => t.tag).join(", ")}: los usas seguido pero rinden por debajo del resto.`;
+    recomendacion = tx(
+      lang,
+      `Rota o reemplaza ${peores.map((t) => t.tag).join(", ")}: los usas seguido pero rinden por debajo del resto.`,
+      `Rotate or replace ${peores.map((t) => t.tag).join(", ")}: you use them often but they underperform the rest.`
+    );
   }
 
   return { top, mejores, peores, recomendacion };

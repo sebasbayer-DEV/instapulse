@@ -5,6 +5,7 @@
 // entre todos los que haya, así que la UI muestra cuánto le toca a cada uno.
 import { useState } from "react";
 import { Search, X } from "lucide-react";
+import { tx } from "../../lib/i18n.js";
 
 export default function TermsInput({ terms, onChange, maxTerms = 5, perTerm }) {
   const [draft, setDraft] = useState("");
@@ -55,7 +56,7 @@ export default function TermsInput({ terms, onChange, maxTerms = 5, perTerm }) {
             type="button"
             onClick={() => remove(t)}
             className="rounded-full p-0.5 transition hover:bg-accent/20"
-            title={`Quitar “${t}”`}
+            title={tx(`Quitar “${t}”`, `Remove “${t}”`)}
           >
             <X size={11} />
           </button>
@@ -71,10 +72,10 @@ export default function TermsInput({ terms, onChange, maxTerms = 5, perTerm }) {
         disabled={lleno}
         placeholder={
           lleno
-            ? `Máximo ${maxTerms} términos`
+            ? tx(`Máximo ${maxTerms} términos`, `Up to ${maxTerms} terms`)
             : terms.length
-              ? "Otro término… (Enter para agregar)"
-              : "Palabra clave, hashtag o tema — en cualquier idioma"
+              ? tx("Otro término… (Enter para agregar)", "Another term… (Enter to add)")
+              : tx("Palabra clave, hashtag o tema — en cualquier idioma", "Keyword, hashtag or topic — in any language")
         }
         className="min-w-[180px] flex-1 bg-transparent py-1 text-sm text-slate-900 outline-none placeholder:text-slate-400 disabled:cursor-not-allowed"
       />

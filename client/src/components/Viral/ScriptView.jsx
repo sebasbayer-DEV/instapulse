@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Copy, Check, Flame, Eye, AlertTriangle, Clock, Anchor, GitBranch, Megaphone, ListOrdered } from "lucide-react";
 import ScriptEditor from "./ScriptEditor.jsx";
+import { tx } from "../../lib/i18n.js";
 
 function Field({ icon: Icon, label, children }) {
   return (
@@ -36,10 +37,10 @@ function plainScript(a) {
   return [
     g.titulo ? `${g.titulo}\n` : "",
     `HOOK\n${g.hook || ""}`,
-    `\nDESARROLLO\n${g.desarrollo || ""}`,
-    `\nCIERRE\n${g.cierre || ""}`,
+    `\n${tx("DESARROLLO", "BODY")}\n${g.desarrollo || ""}`,
+    `\n${tx("CIERRE", "CLOSING")}\n${g.cierre || ""}`,
     `\nCTA\n${g.cta || ""}`,
-    g.duracionObjetivo ? `\n(Duración objetivo: ${g.duracionObjetivo})` : "",
+    g.duracionObjetivo ? tx(`\n(Duración objetivo: ${g.duracionObjetivo})`, `\n(Target length: ${g.duracionObjetivo})`) : "",
   ].join("\n");
 }
 
@@ -71,7 +72,7 @@ export default function ScriptView({ adaptation, idea, onUpdated, onSentToPlanne
       {porQueFueViral && (
         <div className="rounded-xl border border-alerta/30 bg-alerta/10 p-3">
           <div className="mb-1 flex items-center gap-1.5 text-xs font-bold text-amber-700">
-            <Flame size={13} /> Por qué esto fue viral
+            <Flame size={13} /> {tx("Por qué esto fue viral", "Why this went viral")}
           </div>
           <p className="whitespace-pre-wrap text-sm leading-snug text-slate-700">{porQueFueViral}</p>
         </div>
@@ -82,7 +83,11 @@ export default function ScriptView({ adaptation, idea, onUpdated, onSentToPlanne
       {estructura.cadenaDeIdeas?.length > 0 && (
         <div className="rounded-xl border border-accent/30 bg-accent/5 p-3">
           <div className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-accent">
-            <ListOrdered size={13} /> La cadena del original ({estructura.cadenaDeIdeas.length} eslabones)
+            <ListOrdered size={13} />{" "}
+            {tx(
+              `La cadena del original (${estructura.cadenaDeIdeas.length} eslabones)`,
+              `The original's chain of ideas (${estructura.cadenaDeIdeas.length} beats)`
+            )}
           </div>
           <ol className="space-y-1 text-sm text-slate-700">
             {estructura.cadenaDeIdeas.map((idea, i) => (
@@ -95,7 +100,10 @@ export default function ScriptView({ adaptation, idea, onUpdated, onSentToPlanne
             ))}
           </ol>
           <p className="mt-2 text-[11px] text-slate-500">
-            El guion de abajo tiene que recorrerlos todos, en orden. Si falta alguno, el video pierde el sentido.
+            {tx(
+              "El guion de abajo tiene que recorrerlos todos, en orden. Si falta alguno, el video pierde el sentido.",
+              "The script below has to cover all of them, in order. If one is missing, the video stops making sense."
+            )}
           </p>
         </div>
       )}
@@ -103,20 +111,20 @@ export default function ScriptView({ adaptation, idea, onUpdated, onSentToPlanne
       {/* Estructura extraída */}
       {!compact && (
         <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <div className="mb-3 text-xs font-bold uppercase tracking-wide text-slate-500">Estructura del original</div>
+          <div className="mb-3 text-xs font-bold uppercase tracking-wide text-slate-500">{tx("Estructura del original", "Original structure")}</div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Field icon={Anchor} label="Tipo de hook">
+            <Field icon={Anchor} label={tx("Tipo de hook", "Hook type")}>
               <span className="font-semibold capitalize">{estructura.tipoHook}</span>
               {estructura.hookOriginal && (
                 <div className="mt-0.5 text-xs italic text-slate-500">“{estructura.hookOriginal}”</div>
               )}
             </Field>
-            <Field icon={GitBranch} label="Arco narrativo">{estructura.arcoNarrativo}</Field>
-            <Field icon={Clock} label="Momento del giro">{estructura.momentoDelGiro}</Field>
-            <Field icon={Megaphone} label="Tipo de CTA">{estructura.tipoCTA}</Field>
-            <Field icon={Clock} label="Duración">{estructura.duracionEstimada}</Field>
-            <Field icon={AlertTriangle} label="¿Se apoya en datos?">
-              {estructura.usaDatos ? "Sí" : "No"}
+            <Field icon={GitBranch} label={tx("Arco narrativo", "Narrative arc")}>{estructura.arcoNarrativo}</Field>
+            <Field icon={Clock} label={tx("Momento del giro", "Turning point")}>{estructura.momentoDelGiro}</Field>
+            <Field icon={Megaphone} label={tx("Tipo de CTA", "CTA type")}>{estructura.tipoCTA}</Field>
+            <Field icon={Clock} label={tx("Duración", "Length")}>{estructura.duracionEstimada}</Field>
+            <Field icon={AlertTriangle} label={tx("¿Se apoya en datos?", "Relies on data?")}>
+              {estructura.usaDatos ? tx("Sí", "Yes") : tx("No", "No")}
             </Field>
           </div>
         </div>
@@ -130,10 +138,10 @@ export default function ScriptView({ adaptation, idea, onUpdated, onSentToPlanne
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <div className="mb-3 flex items-start justify-between gap-3">
             <div>
-              <div className="text-xs font-bold uppercase tracking-wide text-slate-500">Tu guion</div>
+              <div className="text-xs font-bold uppercase tracking-wide text-slate-500">{tx("Tu guion", "Your script")}</div>
               {guion.titulo && <h4 className="mt-0.5 text-base font-extrabold text-slate-900">{guion.titulo}</h4>}
               {guion.duracionObjetivo && (
-                <div className="text-xs text-slate-500">Duración objetivo: {guion.duracionObjetivo}</div>
+                <div className="text-xs text-slate-500">{tx("Duración objetivo:", "Target length:")} {guion.duracionObjetivo}</div>
               )}
             </div>
             <button
@@ -141,19 +149,19 @@ export default function ScriptView({ adaptation, idea, onUpdated, onSentToPlanne
               className="flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
             >
               {copied ? <Check size={13} className="text-sana" /> : <Copy size={13} />}
-              {copied ? "Copiado" : "Copiar"}
+              {copied ? tx("Copiado", "Copied") : tx("Copiar", "Copy")}
             </button>
           </div>
 
           <div className="space-y-2">
             <Block label="Hook" text={guion.hook} tone="accent" />
-            <Block label="Desarrollo" text={guion.desarrollo} />
-            <Block label="Cierre" text={guion.cierre} />
+            <Block label={tx("Desarrollo", "Body")} text={guion.desarrollo} />
+            <Block label={tx("Cierre", "Closing")} text={guion.cierre} />
             <Block label="CTA" text={guion.cta} tone="sana" />
             {/* Lo que va debajo del video: también sale adaptado. */}
             {(guion.copy || guion.hashtags) && (
               <Block
-                label="Copy del post + hashtags"
+                label={tx("Copy del post + hashtags", "Post caption + hashtags")}
                 text={[guion.copy || "", guion.hashtags || ""].filter(Boolean).join("\n\n")}
               />
             )}
@@ -166,7 +174,7 @@ export default function ScriptView({ adaptation, idea, onUpdated, onSentToPlanne
         {sugerenciaVisual && (
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
             <div className="mb-1 flex items-center gap-1.5 text-xs font-bold text-slate-600">
-              <Eye size={13} /> Qué adaptar visualmente
+              <Eye size={13} /> {tx("Qué adaptar visualmente", "What to adapt visually")}
             </div>
             <p className="text-sm leading-snug text-slate-600">{sugerenciaVisual}</p>
           </div>
@@ -174,7 +182,7 @@ export default function ScriptView({ adaptation, idea, onUpdated, onSentToPlanne
         {datosAVerificar.length > 0 && (
           <div className="rounded-xl border border-quemada/30 bg-quemada/5 p-3">
             <div className="mb-1 flex items-center gap-1.5 text-xs font-bold text-quemada">
-              <AlertTriangle size={13} /> Verificá antes de grabar
+              <AlertTriangle size={13} /> {tx("Verificá antes de grabar", "Check before shooting")}
             </div>
             <ul className="list-disc space-y-0.5 pl-4 text-sm text-slate-600">
               {datosAVerificar.map((d, i) => (

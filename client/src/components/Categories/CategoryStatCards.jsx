@@ -3,6 +3,7 @@
 import { Layers, TrendingUp, Target, Trophy, TrendingDown } from "lucide-react";
 import { categoryIcon, categoryColor } from "../../lib/categoryVisuals.js";
 import { fmtCompactNumber } from "../../lib/categoryStats.js";
+import { tx } from "../../lib/i18n.js";
 
 function Card({ label, value, delta, deltaTone, icon: Icon, iconTone, sub }) {
   return (
@@ -28,17 +29,17 @@ export default function CategoryStatCards({ categorias, globalStats, best, worst
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
       <Card
-        label="Categorías analizadas"
+        label={tx("Categorías analizadas", "Categories analyzed")}
         value={categorias.length}
         icon={Layers}
         iconTone="bg-accent/15 text-accent-light"
       />
       <Card
-        label="Engagement promedio"
+        label={tx("Engagement promedio", "Avg. engagement")}
         value={`${mean2(categorias.map((c) => c.avgER))}%`}
         delta={
           globalStats.erTrendPp != null
-            ? `${globalStats.erTrendPp >= 0 ? "+" : ""}${globalStats.erTrendPp}pp reciente`
+            ? `${globalStats.erTrendPp >= 0 ? "+" : ""}${globalStats.erTrendPp}pp ${tx("reciente", "recent")}`
             : null
         }
         deltaTone={globalStats.erTrendPp >= 0 ? "text-sana" : "text-quemada"}
@@ -46,11 +47,11 @@ export default function CategoryStatCards({ categorias, globalStats, best, worst
         iconTone="bg-sana/15 text-sana"
       />
       <Card
-        label="Alcance promedio"
+        label={tx("Alcance promedio", "Avg. reach")}
         value={fmtCompactNumber(globalStats.avgReach)}
         delta={
           globalStats.reachTrendPct != null
-            ? `${globalStats.reachTrendPct >= 0 ? "+" : ""}${globalStats.reachTrendPct}% reciente`
+            ? `${globalStats.reachTrendPct >= 0 ? "+" : ""}${globalStats.reachTrendPct}% ${tx("reciente", "recent")}`
             : null
         }
         deltaTone={globalStats.reachTrendPct >= 0 ? "text-sana" : "text-quemada"}
@@ -58,14 +59,14 @@ export default function CategoryStatCards({ categorias, globalStats, best, worst
         iconTone="bg-sky-500/15 text-sky-600"
       />
       <Card
-        label="Mejor categoría"
+        label={tx("Mejor categoría", "Best category")}
         value={best?.nombre || "-"}
         sub={best ? `ER ${best.avgER}%` : null}
         icon={bestIcon}
         iconTone={best ? `${categoryColor(best.id).bg} ${categoryColor(best.id).text}` : "bg-slate-100 text-slate-600"}
       />
       <Card
-        label="Peor categoría"
+        label={tx("Peor categoría", "Worst category")}
         value={worst?.nombre || "-"}
         sub={worst ? `ER ${worst.avgER}%` : null}
         icon={TrendingDown}

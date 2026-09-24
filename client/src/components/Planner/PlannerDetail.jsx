@@ -3,15 +3,16 @@
 // Planificador (con boton de volver), inspirada en el mockup de referencia.
 import { useEffect, useState } from "react";
 import { ArrowLeft, Copy, Check, Sparkles, Loader2, Link2, ExternalLink, Trash2, Files, Edit3 } from "lucide-react";
-import { FORMATOS, formatStyle, fmtFecha, weekLabel } from "../../lib/plannerHelpers.js";
+import { FORMATOS, formatStyle, fmtFecha, weekLabel, formatoLabel, estadoLabel, ESTADOS_PLAN } from "../../lib/plannerHelpers.js";
+import { tx, locale } from "../../lib/i18n.js";
 import HoraSugerida from "../HoraSugerida.jsx";
 import ReferenceVideo from "./ReferenceVideo.jsx";
 
 const FORMAT_ICON = { Reel: "🎬", Carrusel: "🖼️", Foto: "📷" };
-const TABS = [
-  { id: "contenido", label: "Contenido" },
-  { id: "programacion", label: "Programación" },
-  { id: "resultado", label: "Resultado" },
+const TABS = () => [
+  { id: "contenido", label: tx("Contenido", "Content") },
+  { id: "programacion", label: tx("Programación", "Scheduling") },
+  { id: "resultado", label: tx("Resultado", "Results") },
 ];
 
 function fieldsFromItem(item) {
@@ -43,7 +44,7 @@ function CopyBtn({ text }) {
   };
   return (
     <button onClick={copy} className="no-print flex items-center gap-1 text-[11px] text-slate-500 hover:text-slate-600">
-      {copied ? <Check size={12} /> : <Copy size={12} />} {copied ? "Copiado" : "Copiar"}
+      {copied ? <Check size={12} /> : <Copy size={12} />} {copied ? tx("Copiado", "Copied") : tx("Copiar", "Copy")}
     </button>
   );
 }
@@ -63,11 +64,21 @@ function ResultSection({ item, posts, onPatch }) {
   const linked = item.publishedMediaId ? (posts || []).find((p) => p.id === item.publishedMediaId) : null;
 
   if (item.estado !== "publicado") {
-    if (!pred) return <p className="text-sm text-slate-500">Aún no hay una predicción para esta pieza. Usa «Completar con IA» para generarla.</p>;
+    if (!pred)
+      return (
+        <p className="text-sm text-slate-500">
+          {tx(
+            "Aún no hay una predicción para esta pieza. Usa «Completar con IA» para generarla.",
+            "There's no prediction for this piece yet. Use “Complete with AI” to generate one."
+          )}
+        </p>
+      );
     return (
       <p className="text-sm text-slate-600">
-        🔮 Estimado al planear: ~{pred.reach?.mid?.toLocaleString("es")} de alcance · ER {pred.er}% · score {pred.score}/100.
-        Al marcarla como publicada podrás vincular el post real y comparar.
+        {tx(
+          `🔮 Estimado al planear: ~${pred.reach?.mid?.toLocaleString(locale())} de alcance · ER ${pred.er}% · score ${pred.score}/100. Al marcarla como publicada podrás vincular el post real y comparar.`,
+          `🔮 Estimated when planned: ~${pred.reach?.mid?.toLocaleString(locale())} reach · ER ${pred.er}% · score ${pred.score}/100. Once you mark it as published you can link the real post and compare.`
+        )}
       </p>
     );
   }
@@ -75,8 +86,11 @@ function ResultSection({ item, posts, onPatch }) {
   if (item.publishedMediaId && !linked) {
     return (
       <p className="text-sm text-slate-500">
-        🔗 Vinculada a un post que no está entre los analizados (actualiza los datos para verlo).
-        <button onClick={() => onPatch({ publishedMediaId: "" })} className="no-print ml-2 underline hover:text-slate-600">Desvincular</button>
+        {tx(
+          "🔗 Vinculada a un post que no está entre los analizados (actualiza los datos para verlo).",
+          "🔗 Linked to a post that isn't among the analyzed ones (refresh the data to see it)."
+        )}
+        <button onClick={() => onPatch({ publishedMediaId: "" })} className="no-print ml-2 underline hover:text-slate-600">{tx("Desvincular", "Unlink")}</button>
       </p>
     );
   }
@@ -87,38 +101,38 @@ function ResultSection({ item, posts, onPatch }) {
     return (
       <div className="rounded-lg border border-slate-200 bg-white shadow-sm p-4">
         <div className="mb-3 flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wide text-slate-500">
-          📊 Resultado real vs estimado
+          📊 {tx("Resultado real vs estimado", "Actual vs estimated results")}
           {linked.permalink && (
             <a href={linked.permalink} target="_blank" rel="noreferrer" className="no-print flex items-center gap-1 normal-case text-accent-light hover:underline">
-              Ver post <ExternalLink size={11} />
+              {tx("Ver post", "View post")} <ExternalLink size={11} />
             </a>
           )}
-          <button onClick={() => onPatch({ publishedMediaId: "" })} className="no-print normal-case text-slate-500 underline hover:text-slate-600">Desvincular</button>
+          <button onClick={() => onPatch({ publishedMediaId: "" })} className="no-print normal-case text-slate-500 underline hover:text-slate-600">{tx("Desvincular", "Unlink")}</button>
         </div>
         <div className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
           <div>
-            <div className="text-[11px] text-slate-500">Alcance real</div>
+            <div className="text-[11px] text-slate-500">{tx("Alcance real", "Actual reach")}</div>
             <div className="font-bold text-slate-900">
-              {realReach != null ? realReach.toLocaleString("es") : "—"}
+              {realReach != null ? realReach.toLocaleString(locale()) : "—"}
               {pred?.reach?.mid != null && realReach != null && <DeltaChip delta={pctDelta(realReach, pred.reach.mid)} />}
             </div>
-            {pred?.reach?.mid != null && <div className="text-[11px] text-slate-500">estimado ~{pred.reach.mid.toLocaleString("es")}</div>}
+            {pred?.reach?.mid != null && <div className="text-[11px] text-slate-500">{tx("estimado", "estimated")} ~{pred.reach.mid.toLocaleString(locale())}</div>}
           </div>
           <div>
-            <div className="text-[11px] text-slate-500">ER real</div>
+            <div className="text-[11px] text-slate-500">{tx("ER real", "Actual ER")}</div>
             <div className="font-bold text-slate-900">
               {realER != null ? `${realER}%` : "—"}
               {pred?.er != null && realER != null && <DeltaChip delta={pctDelta(realER, pred.er)} />}
             </div>
-            {pred?.er != null && <div className="text-[11px] text-slate-500">estimado {pred.er}%</div>}
+            {pred?.er != null && <div className="text-[11px] text-slate-500">{tx("estimado", "estimated")} {pred.er}%</div>}
           </div>
           <div>
             <div className="text-[11px] text-slate-500">Likes</div>
-            <div className="font-bold text-slate-900">{linked.likeCount?.toLocaleString("es") ?? "—"}</div>
+            <div className="font-bold text-slate-900">{linked.likeCount?.toLocaleString(locale()) ?? "—"}</div>
           </div>
           <div>
-            <div className="text-[11px] text-slate-500">Comentarios</div>
-            <div className="font-bold text-slate-900">{linked.commentsCount?.toLocaleString("es") ?? "—"}</div>
+            <div className="text-[11px] text-slate-500">{tx("Comentarios", "Comments")}</div>
+            <div className="font-bold text-slate-900">{linked.commentsCount?.toLocaleString(locale()) ?? "—"}</div>
           </div>
         </div>
       </div>
@@ -129,23 +143,23 @@ function ResultSection({ item, posts, onPatch }) {
     .filter((p) => p.timestamp)
     .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))
     .slice(0, 15);
-  if (!candidates.length) return <p className="text-sm text-slate-500">No hay posts recientes para vincular todavía.</p>;
+  if (!candidates.length) return <p className="text-sm text-slate-500">{tx("No hay posts recientes para vincular todavía.", "No recent posts to link yet.")}</p>;
   return (
     <div className="no-print flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white shadow-sm p-3">
       <Link2 size={14} className="text-slate-500" />
-      <span className="text-xs text-slate-600">¿Cuál post de Instagram es esta pieza?</span>
+      <span className="text-xs text-slate-600">{tx("¿Cuál post de Instagram es esta pieza?", "Which Instagram post is this piece?")}</span>
       <select value={selected} onChange={(e) => setSelected(e.target.value)}
         className="min-w-[220px] flex-1 rounded-lg border border-slate-300 bg-slate-100 px-2 py-1.5 text-xs text-slate-900">
-        <option value="">Elige el post…</option>
+        <option value="">{tx("Elige el post…", "Pick the post…")}</option>
         {candidates.map((p) => (
           <option key={p.id} value={p.id}>
-            {new Date(p.timestamp).toLocaleDateString("es", { day: "2-digit", month: "short" })} · {(p.caption || "(sin caption)").replace(/\s+/g, " ").slice(0, 55)}
+            {new Date(p.timestamp).toLocaleDateString(locale(), { day: "2-digit", month: "short" })} · {(p.caption || tx("(sin caption)", "(no caption)")).replace(/\s+/g, " ").slice(0, 55)}
           </option>
         ))}
       </select>
       <button onClick={() => selected && onPatch({ publishedMediaId: selected })} disabled={!selected}
         className="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white hover:bg-accent-dark disabled:opacity-40">
-        Vincular
+        {tx("Vincular", "Link")}
       </button>
     </div>
   );
@@ -188,7 +202,7 @@ export default function PlannerDetail({ item, posts, onBack, onPatch, onDelete, 
     setMsg(null);
     try {
       await onPatch(item.id, draft);
-      setMsg("✅ Cambios guardados.");
+      setMsg(tx("✅ Cambios guardados.", "✅ Changes saved."));
     } catch (e) {
       setMsg(`⚠️ ${e.message}`);
     } finally {
@@ -215,7 +229,7 @@ export default function PlannerDetail({ item, posts, onBack, onPatch, onDelete, 
               return next;
             });
           }
-          setMsg("✨ IA estimó métricas automáticamente al pasar a planeado.");
+          setMsg(tx("✨ IA estimó métricas automáticamente al pasar a planeado.", "✨ AI estimated metrics automatically when moved to planned."));
         } catch (err) {
           // Error silencioso: no interrumpir el cambio de estado
           console.error("Auto-complete failed:", err);
@@ -229,10 +243,16 @@ export default function PlannerDetail({ item, posts, onBack, onPatch, onDelete, 
   };
 
   const missingFields = () => {
-    const f = [["guion", "guion"], ["copy", "copy"], ["hashtags", "hashtags"], ["fecha", "fecha"], ["hora", "hora"]]
+    const f = [
+      ["guion", tx("guion", "script")],
+      ["copy", tx("copy", "caption")],
+      ["hashtags", "hashtags"],
+      ["fecha", tx("fecha", "date")],
+      ["hora", tx("hora", "time")],
+    ]
       .filter(([k]) => !String(draft[k] || "").trim())
       .map(([, label]) => label);
-    if (!item.prediccion) f.push("estimación");
+    if (!item.prediccion) f.push(tx("estimación", "estimate"));
     return f;
   };
 
@@ -259,8 +279,11 @@ export default function PlannerDetail({ item, posts, onBack, onPatch, onDelete, 
       }
       setMsg(
         completed?.length
-          ? `✨ IA completó: ${completed.join(", ")}. Lo que ya estaba escrito quedó intacto.`
-          : "La pieza ya estaba completa: no toqué nada."
+          ? tx(
+              `✨ IA completó: ${completed.join(", ")}. Lo que ya estaba escrito quedó intacto.`,
+              `✨ AI completed: ${completed.join(", ")}. Whatever was already written stayed intact.`
+            )
+          : tx("La pieza ya estaba completa: no toqué nada.", "The piece was already complete: I didn't touch anything.")
       );
     } catch (e) {
       setMsg(`⚠️ ${e.message}`);
@@ -297,21 +320,21 @@ export default function PlannerDetail({ item, posts, onBack, onPatch, onDelete, 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <button onClick={onBack} className="no-print mb-2 flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-600">
-            <ArrowLeft size={14} /> Planificador
+            <ArrowLeft size={14} /> {tx("Planificador", "Planner")}
           </button>
-          <h2 className="truncate text-xl font-extrabold text-slate-900">{item.titulo || "Sin título"}</h2>
+          <h2 className="truncate text-xl font-extrabold text-slate-900">{item.titulo || tx("Sin título", "Untitled")}</h2>
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
             <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${formatStyle(item.formato).chip}`}>
-              {FORMAT_ICON[item.formato] || "📄"} {item.formato}
+              {FORMAT_ICON[item.formato] || "📄"} {formatoLabel(item.formato)}
             </span>
             {item.categoria && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">{item.categoria}</span>}
             {item.hook && <span className="rounded-full bg-indigo-500/15 px-2 py-0.5 text-[11px] text-indigo-600">🪝 {item.hook}</span>}
             <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">
-              {item.fecha ? fmtFecha(item.fecha) : "Sin fecha"} {item.hora}
+              {item.fecha ? fmtFecha(item.fecha) : tx("Sin fecha", "No date")} {item.hora}
             </span>
             {linked?.permalink && (
               <a href={linked.permalink} target="_blank" rel="noreferrer" className="no-print flex items-center gap-1 text-[11px] text-accent-light hover:underline">
-                Ver post publicado <ExternalLink size={11} />
+                {tx("Ver post publicado", "View published post")} <ExternalLink size={11} />
               </a>
             )}
           </div>
@@ -319,7 +342,7 @@ export default function PlannerDetail({ item, posts, onBack, onPatch, onDelete, 
         <div className="no-print flex flex-wrap gap-2 shrink-0">
           <button
             onClick={() => window.open("https://www.canva.com", "_blank")}
-            title="Abrir Canva para editar el video"
+            title={tx("Abrir Canva para editar el video", "Open Canva to edit the video")}
             className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
           >
             <Edit3 size={13} /> Canva
@@ -330,7 +353,11 @@ export default function PlannerDetail({ item, posts, onBack, onPatch, onDelete, 
             className="flex items-center gap-1.5 rounded-lg border border-accent/40 bg-accent/10 px-3 py-1.5 text-xs font-semibold text-accent-light transition hover:bg-accent/20 disabled:opacity-40"
           >
             {completing ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
-            {completing ? "La IA está escribiendo…" : missingFields().length ? `Completar con IA (${missingFields().join(", ")})` : "Pieza completa"}
+            {completing
+              ? tx("La IA está escribiendo…", "The AI is writing…")
+              : missingFields().length
+                ? tx(`Completar con IA (${missingFields().join(", ")})`, `Complete with AI (${missingFields().join(", ")})`)
+                : tx("Pieza completa", "Piece complete")}
           </button>
         </div>
       </div>
@@ -341,7 +368,7 @@ export default function PlannerDetail({ item, posts, onBack, onPatch, onDelete, 
         {/* Columna principal: tabs */}
         <div className="min-w-0 space-y-4 rounded-2xl border border-slate-200 bg-white shadow-sm p-4">
           <div className="flex gap-1 border-b border-slate-200 pb-2">
-            {TABS.map((t) => (
+            {TABS().map((t) => (
               <button
                 key={t.id}
                 onClick={() => setTab(t.id)}
@@ -354,24 +381,24 @@ export default function PlannerDetail({ item, posts, onBack, onPatch, onDelete, 
 
           {tab === "contenido" && (
             <div className="space-y-4">
-              <Field label="Título de la pieza">
-                <input value={draft.titulo} onChange={set("titulo")} className={inputCls} placeholder="Título" />
+              <Field label={tx("Título de la pieza", "Piece title")}>
+                <input value={draft.titulo} onChange={set("titulo")} className={inputCls} placeholder={tx("Título", "Title")} />
               </Field>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <Field label="Formato">
+                <Field label={tx("Formato", "Format")}>
                   <select value={draft.formato} onChange={set("formato")} className={inputCls}>
-                    {FORMATOS.map((f) => <option key={f} value={f}>{f}</option>)}
+                    {FORMATOS.map((f) => <option key={f} value={f}>{formatoLabel(f)}</option>)}
                   </select>
                 </Field>
-                <Field label="Categoría">
-                  <input value={draft.categoria} onChange={set("categoria")} className={inputCls} placeholder="Categoría" />
+                <Field label={tx("Categoría", "Category")}>
+                  <input value={draft.categoria} onChange={set("categoria")} className={inputCls} placeholder={tx("Categoría", "Category")} />
                 </Field>
                 <Field label="Hook">
-                  <input value={draft.hook} onChange={set("hook")} className={inputCls} placeholder="Gancho" />
+                  <input value={draft.hook} onChange={set("hook")} className={inputCls} placeholder={tx("Gancho", "Hook")} />
                 </Field>
               </div>
-              <Field label="Concepto">
-                <textarea rows={2} value={draft.concepto} onChange={set("concepto")} className={areaCls} placeholder="Idea/concepto de la pieza…" />
+              <Field label={tx("Concepto", "Concept")}>
+                <textarea rows={2} value={draft.concepto} onChange={set("concepto")} className={areaCls} placeholder={tx("Idea/concepto de la pieza…", "Idea/concept for the piece…")} />
               </Field>
               {/* De acá puede salir el guion: se transcribe el video que el
                   creador encontró y se adapta a su voz. */}
@@ -382,20 +409,20 @@ export default function PlannerDetail({ item, posts, onBack, onPatch, onDelete, 
                   setDraft(fieldsFromItem(actualizado));
                 }}
               />
-              <Field label="🎬 Guion">
-                <textarea rows={8} value={draft.guion} onChange={set("guion")} className={areaCls} placeholder="Guion completo: hook, desarrollo, cierre con CTA…" />
+              <Field label={tx("🎬 Guion", "🎬 Script")}>
+                <textarea rows={8} value={draft.guion} onChange={set("guion")} className={areaCls} placeholder={tx("Guion completo: hook, desarrollo, cierre con CTA…", "Full script: hook, body, closing with CTA…")} />
                 <div className="mt-1 flex justify-end"><CopyBtn text={draft.guion} /></div>
               </Field>
-              <Field label="✍️ Copy del post">
-                <textarea rows={4} value={draft.copy} onChange={set("copy")} className={areaCls} placeholder="Copy listo para pegar en Instagram…" />
+              <Field label={tx("✍️ Copy del post", "✍️ Post caption")}>
+                <textarea rows={4} value={draft.copy} onChange={set("copy")} className={areaCls} placeholder={tx("Copy listo para pegar en Instagram…", "Caption ready to paste into Instagram…")} />
                 <div className="mt-1 flex justify-end"><CopyBtn text={draft.copy} /></div>
               </Field>
               <Field label="# Hashtags">
                 <textarea rows={2} value={draft.hashtags} onChange={set("hashtags")} className={areaCls} placeholder="#hashtag1 #hashtag2 …" />
                 <div className="mt-1 flex justify-end"><CopyBtn text={draft.hashtags} /></div>
               </Field>
-              <Field label="📝 Notas">
-                <textarea rows={2} value={draft.notas} onChange={set("notas")} className={areaCls} placeholder="Notas de producción, cambios, resultados…" />
+              <Field label={tx("📝 Notas", "📝 Notes")}>
+                <textarea rows={2} value={draft.notas} onChange={set("notas")} className={areaCls} placeholder={tx("Notas de producción, cambios, resultados…", "Production notes, changes, results…")} />
               </Field>
             </div>
           )}
@@ -403,10 +430,10 @@ export default function PlannerDetail({ item, posts, onBack, onPatch, onDelete, 
           {tab === "programacion" && (
             <div className="space-y-4">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <Field label="Fecha">
+                <Field label={tx("Fecha", "Date")}>
                   <input type="date" value={draft.fecha} onChange={set("fecha")} className={inputCls} />
                 </Field>
-                <Field label="Hora">
+                <Field label={tx("Hora", "Time")}>
                   <input value={draft.hora} onChange={set("hora")} className={inputCls} placeholder="HH:MM" />
                 </Field>
               </div>
@@ -422,15 +449,9 @@ export default function PlannerDetail({ item, posts, onBack, onPatch, onDelete, 
                 />
               )}
               {draft.fecha && <p className="text-xs text-slate-500">{weekLabel(draft.fecha)}</p>}
-              <Field label="Pipeline de producción">
+              <Field label={tx("Pipeline de producción", "Production pipeline")}>
                 <div className="flex flex-wrap gap-2">
-                  {[
-                    { id: "planeado", label: "📋 Planeado" },
-                    { id: "grabado", label: "🎥 Grabado" },
-                    { id: "editado", label: "✏️ Editado" },
-                    { id: "publicado", label: "✅ Publicado" },
-                    { id: "descartado", label: "🚫 Descartado" },
-                  ].map((o) => (
+                  {ESTADOS_PLAN.map((id) => ({ id, label: estadoLabel(id) })).map((o) => (
                     <button
                       key={o.id}
                       onClick={() => changeEstado(o.id)}
@@ -455,9 +476,9 @@ export default function PlannerDetail({ item, posts, onBack, onPatch, onDelete, 
                 disabled={!dirty || saving}
                 className="no-print rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white hover:bg-accent-dark disabled:opacity-40"
               >
-                {saving ? "Guardando…" : "Guardar cambios"}
+                {saving ? tx("Guardando…", "Saving…") : tx("Guardar cambios", "Save changes")}
               </button>
-              {dirty && <span className="text-xs text-alerta">Cambios sin guardar</span>}
+              {dirty && <span className="text-xs text-alerta">{tx("Cambios sin guardar", "Unsaved changes")}</span>}
             </div>
           )}
         </div>
@@ -465,7 +486,7 @@ export default function PlannerDetail({ item, posts, onBack, onPatch, onDelete, 
         {/* Columna derecha: vista previa + prediccion */}
         <div className="space-y-4">
           <div className="rounded-2xl border border-slate-200 bg-white shadow-sm p-4">
-            <h3 className="mb-3 text-xs font-bold uppercase tracking-wide text-slate-500">Vista previa</h3>
+            <h3 className="mb-3 text-xs font-bold uppercase tracking-wide text-slate-500">{tx("Vista previa", "Preview")}</h3>
             {linked ? (
               <div className="overflow-hidden rounded-xl border border-slate-200">
                 {linked.thumbnailUrl && <img src={linked.thumbnailUrl} alt="" className="aspect-square w-full object-cover" />}
@@ -482,7 +503,7 @@ export default function PlannerDetail({ item, posts, onBack, onPatch, onDelete, 
                   {draft.copy ? (
                     <p className="line-clamp-4 whitespace-pre-wrap text-xs text-slate-600">{draft.copy}</p>
                   ) : (
-                    <p className="text-xs italic text-slate-500">Sin copy todavía.</p>
+                    <p className="text-xs italic text-slate-500">{tx("Sin copy todavía.", "No caption yet.")}</p>
                   )}
                   {draft.hashtags && <p className="truncate text-[11px] text-accent-light">{draft.hashtags}</p>}
                 </div>
@@ -492,15 +513,15 @@ export default function PlannerDetail({ item, posts, onBack, onPatch, onDelete, 
 
           {item.prediccion && (
             <div className="rounded-2xl border border-slate-200 bg-white shadow-sm p-4">
-              <h3 className="mb-3 text-xs font-bold uppercase tracking-wide text-slate-500">Predicción al planear</h3>
+              <h3 className="mb-3 text-xs font-bold uppercase tracking-wide text-slate-500">{tx("Predicción al planear", "Prediction when planned")}</h3>
               <div className="grid grid-cols-3 gap-2 text-center">
                 <div className="rounded-lg bg-slate-100 p-2">
-                  <div className="text-sm font-extrabold text-slate-900">{item.prediccion.reach?.mid?.toLocaleString("es") ?? "—"}</div>
-                  <div className="text-[10px] text-slate-500">Alcance est.</div>
+                  <div className="text-sm font-extrabold text-slate-900">{item.prediccion.reach?.mid?.toLocaleString(locale()) ?? "—"}</div>
+                  <div className="text-[10px] text-slate-500">{tx("Alcance est.", "Est. reach")}</div>
                 </div>
                 <div className="rounded-lg bg-slate-100 p-2">
                   <div className="text-sm font-extrabold text-slate-900">{item.prediccion.er != null ? `${item.prediccion.er}%` : "—"}</div>
-                  <div className="text-[10px] text-slate-500">ER est.</div>
+                  <div className="text-[10px] text-slate-500">{tx("ER est.", "Est. ER")}</div>
                 </div>
                 <div className="rounded-lg bg-slate-100 p-2">
                   <div className="text-sm font-extrabold text-slate-900">{item.prediccion.score ?? "—"}</div>
@@ -516,13 +537,13 @@ export default function PlannerDetail({ item, posts, onBack, onPatch, onDelete, 
               disabled={duplicating}
               className="no-print flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40"
             >
-              <Files size={14} /> {duplicating ? "Duplicando…" : "Duplicar pieza"}
+              <Files size={14} /> {duplicating ? tx("Duplicando…", "Duplicating…") : tx("Duplicar pieza", "Duplicate piece")}
             </button>
             <button
               onClick={remove}
               className="no-print flex items-center justify-center gap-1.5 rounded-lg border border-quemada/40 px-3 py-2 text-sm font-semibold text-quemada hover:bg-quemada/10"
             >
-              <Trash2 size={14} /> Eliminar pieza
+              <Trash2 size={14} /> {tx("Eliminar pieza", "Delete piece")}
             </button>
           </div>
         </div>

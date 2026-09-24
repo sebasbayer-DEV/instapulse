@@ -1,6 +1,7 @@
 // Demografia de la audiencia: paises, ciudades, edad (barras) y genero (dona).
 import { Globe2, Building2, CalendarRange, Users } from "lucide-react";
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts";
+import { tx } from "../../lib/i18n.js";
 
 // Validado con el validador de paletas (dataviz skill) contra superficie oscura:
 // lightness/chroma/CVD/contraste OK. Evita el par azul+fucsia (falla separacion CVD).
@@ -63,7 +64,7 @@ export default function Demographics({ demographics }) {
   if (!demographics || !demographics.ok) {
     return (
       <p className="text-slate-600">
-        No hay datos demográficos disponibles. Requiere una cuenta con 100+ seguidores y el permiso de insights.
+        {tx("No hay datos demográficos disponibles. Requiere una cuenta con 100+ seguidores y el permiso de insights.", "No demographic data available. Requires an account with 100+ followers and the insights permission.")}
       </p>
     );
   }
@@ -84,28 +85,28 @@ export default function Demographics({ demographics }) {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-4">
         {countries.length > 0 && (
-          <Panel title="Top países" icon={Globe2}>
+          <Panel title={tx("Top países", "Top countries")} icon={Globe2}>
             <div className="space-y-1.5">
               {countries.map((c) => <BarRow key={c.key} label={c.label} pct={c.pct} color="#10b981" />)}
             </div>
           </Panel>
         )}
         {cities.length > 0 && (
-          <Panel title="Top ciudades" icon={Building2}>
+          <Panel title={tx("Top ciudades", "Top cities")} icon={Building2}>
             <div className="space-y-1.5">
               {cities.map((c) => <BarRow key={c.key} label={c.label} pct={c.pct} color="#0ea5e9" />)}
             </div>
           </Panel>
         )}
         {age.length > 0 && (
-          <Panel title="Rango de edad" icon={CalendarRange}>
+          <Panel title={tx("Rango de edad", "Age range")} icon={CalendarRange}>
             <div className="space-y-1.5">
-              {age.map((a) => <BarRow key={a.key} label={`${a.key} años`} pct={a.pct} color="#6366f1" />)}
+              {age.map((a) => <BarRow key={a.key} label={tx(`${a.key} años`, `${a.key} yrs`)} pct={a.pct} color="#6366f1" />)}
             </div>
           </Panel>
         )}
         {gender.length > 0 && (
-          <Panel title="Género" icon={Users}>
+          <Panel title={tx("Género", "Gender")} icon={Users}>
             <GenderDonut gender={gender} />
           </Panel>
         )}

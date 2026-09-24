@@ -1,3 +1,5 @@
+import { tx, locale } from "./i18n.js";
+
 // Calculos derivados para la seccion Categorias: todo a partir de datos reales
 // (categorizacion de IA + posts con insights), sin numeros inventados.
 // "Tendencia" compara la mitad de posts mas reciente contra la mas antigua de
@@ -86,13 +88,19 @@ export function fmtCompactNumber(n) {
 }
 
 export function fmtNumber(n) {
-  return typeof n === "number" ? Math.round(n).toLocaleString("es") : "-";
+  return typeof n === "number" ? Math.round(n).toLocaleString(locale()) : "-";
 }
 
-const FORMAT_LABELS = { REELS: "Reels", FEED: "Fotos", CAROUSEL_ALBUM: "Carrusel", STORY: "Historias", OTRO: "Otro" };
+const FORMAT_LABELS = () => ({
+  REELS: "Reels",
+  FEED: tx("Fotos", "Photos"),
+  CAROUSEL_ALBUM: tx("Carrusel", "Carousel"),
+  STORY: tx("Historias", "Stories"),
+  OTRO: tx("Otro", "Other"),
+});
 
 export function formatLabel(key) {
-  return FORMAT_LABELS[key] || key;
+  return FORMAT_LABELS()[key] || key;
 }
 
 // Cruce items (categorias u hooks) x formato: ER promedio de cada combinacion.

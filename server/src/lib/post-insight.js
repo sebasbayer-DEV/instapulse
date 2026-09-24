@@ -7,6 +7,7 @@
 
 import fs from "fs";
 import OpenAI from "openai";
+import { withLang } from "./lang.js";
 import { accountCacheFile } from "./accountStore.js";
 
 const MODEL = "gpt-4o";
@@ -36,7 +37,7 @@ const SCHEMA = {
 
 const TIPO_LABEL = { REELS: "Reel", FEED: "Post de feed", STORY: "Historia" };
 
-async function callModel(ctx, apiKey) {
+async function callModel(ctx, apiKey, lang = "es") {
   const client = new OpenAI({ apiKey });
   const system =
     "Eres un estratega de contenido de Instagram. Analizas UNA publicacion real con sus metricas reales " +
@@ -76,7 +77,7 @@ async function callModel(ctx, apiKey) {
   const res = await client.chat.completions.create({
     model: MODEL,
     messages: [
-      { role: "system", content: system },
+      { role: "system", content: withLang(system, lang) },
       { role: "user", content: prompt },
     ],
     response_format: { type: "json_schema", json_schema: { name: "resumen_post", strict: true, schema: SCHEMA } },
@@ -90,7 +91,7 @@ async function callModel(ctx, apiKey) {
  * Genera (o devuelve cacheado) el resumen inteligente de un post.
  * @param ctx { post, categoria?, hook?, accountAvgER, accountAvgReach }
  */
-export async function generatePostInsight(igUserId, ctx, { apiKey, force = false } = {}) {
+export async function generatePostInsight(igUserId, ctx, { apiKey, force = false, lang = "es" } = {}) {
   const mediaId = ctx.post.id;
   if (!force) {
     const cached = getCachedPostInsight(igUserId, mediaId);
@@ -98,8 +99,9 @@ export async function generatePostInsight(igUserId, ctx, { apiKey, force = false
   }
   if (!apiKey) return { ok: false, error: "Falta OPENAI_API_KEY en el .env." };
 
-  const out = await callModel(ctx, apiKey);
-  const payload = { ok: true, mediaId, generatedAt: new Date().toISOString(), model: MODEL, ...out };
+  const out = await callModel(ctx, apiKey, lang);
+  // `lang`: idioma del texto generado (la cache no se invalida por idioma).
+  const payload = { ok: true, mediaId, lang, generatedAt: new Date().toISOString(), model: MODEL, ...out };
   saveInsight(igUserId, mediaId, payload);
   return { ...payload, cached: false };
 }

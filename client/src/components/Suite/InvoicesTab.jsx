@@ -25,6 +25,7 @@ import InboxView from "./InboxView.jsx";
 import DocumentSlot from "./DocumentSlot.jsx";
 import DocumentationCard from "./DocumentationCard.jsx";
 import ConfigurationSidebar from "./ConfigurationSidebar.jsx";
+import { tx, locale } from "../../lib/i18n.js";
 import DocumentationContent from "./DocumentationContent.jsx";
 import BrandingForm from "./BrandingForm.jsx";
 import EmailConfigForm from "./EmailConfigForm.jsx";
@@ -32,7 +33,7 @@ import ChipInput from "./ChipInput.jsx";
 import CompanySummary from "./CompanySummary.jsx";
 import CompanyInvoiceSummary from "./CompanyInvoiceSummary.jsx";
 
-const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString("es-CO", { day: "2-digit", month: "short", year: "numeric" }) : "-");
+const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString(locale(), { day: "2-digit", month: "short", year: "numeric" }) : "-");
 
 const STATUS_STYLE = {
   borrador: "bg-slate-100 text-slate-600",
@@ -66,7 +67,7 @@ const fileToDataUrl = (file) =>
   new Promise((resolve, reject) => {
     const r = new FileReader();
     r.onload = () => resolve(r.result);
-    r.onerror = () => reject(new Error("No se pudo leer el archivo."));
+    r.onerror = () => reject(new Error(tx("No se pudo leer el archivo.", "Could not read the file.")));
     r.readAsDataURL(file);
   });
 
@@ -101,15 +102,15 @@ function ProfileForm({ initial, template, onSaved }) {
       r.onload = () => {
         const url = r.result;
         if (url.length > 700_000) {
-          setError("La firma es muy grande (máx. 500KB).");
+          setError(tx("La firma es muy grande (máx. 500KB).", "The signature is too large (max. 500KB)."));
           return;
         }
         set("signatureDataUrl", url);
       };
-      r.onerror = () => setError("No se pudo cargar la firma.");
+      r.onerror = () => setError(tx("No se pudo cargar la firma.", "Could not load the signature."));
       r.readAsDataURL(file);
     } catch (e) {
-      setError("No se pudo cargar la firma.");
+      setError(tx("No se pudo cargar la firma.", "Could not load the signature."));
     }
   };
 
@@ -128,33 +129,33 @@ function ProfileForm({ initial, template, onSaved }) {
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <h3 className="text-base font-extrabold text-slate-900">Tus datos como emisor</h3>
-      <p className="mt-1 text-sm text-slate-600">Se llenan una sola vez: es lo que aparece firmando cada cuenta de cobro.</p>
+      <h3 className="text-base font-extrabold text-slate-900">{tx("Tus datos como emisor", "Your issuer details")}</h3>
+      <p className="mt-1 text-sm text-slate-600">{tx("Se llenan una sola vez: es lo que aparece firmando cada cuenta de cobro.", "Fill these in once: they appear as the signer of every invoice.")}</p>
       <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <input value={f.legalName} onChange={(e) => set("legalName", e.target.value)} placeholder="Nombre completo o razón social" className={`${inputCls} sm:col-span-2`} />
+        <input value={f.legalName} onChange={(e) => set("legalName", e.target.value)} placeholder={tx("Nombre completo o razón social", "Full name or legal business name")} className={`${inputCls} sm:col-span-2`} />
         <select value={f.docType} onChange={(e) => set("docType", e.target.value)} className={inputCls}>
           {(template?.docTypes || []).map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}
         </select>
-        <input value={f.docNumber} onChange={(e) => set("docNumber", e.target.value)} placeholder="Número de documento" className={inputCls} />
-        <input value={f.address} onChange={(e) => set("address", e.target.value)} placeholder="Dirección" className={inputCls} />
-        <input value={f.city} onChange={(e) => set("city", e.target.value)} placeholder="Ciudad" className={inputCls} />
-        <input value={f.phone} onChange={(e) => set("phone", e.target.value)} placeholder="Teléfono" className={inputCls} />
+        <input value={f.docNumber} onChange={(e) => set("docNumber", e.target.value)} placeholder={tx("Número de documento", "ID number")} className={inputCls} />
+        <input value={f.address} onChange={(e) => set("address", e.target.value)} placeholder={tx("Dirección", "Address")} className={inputCls} />
+        <input value={f.city} onChange={(e) => set("city", e.target.value)} placeholder={tx("Ciudad", "City")} className={inputCls} />
+        <input value={f.phone} onChange={(e) => set("phone", e.target.value)} placeholder={tx("Teléfono", "Phone")} className={inputCls} />
         <input value={f.email} onChange={(e) => set("email", e.target.value)} placeholder="Email" className={inputCls} />
-        <input value={f.bank.name} onChange={(e) => setBank("name", e.target.value)} placeholder="Banco (ej. Bancolombia)" className={inputCls} />
+        <input value={f.bank.name} onChange={(e) => setBank("name", e.target.value)} placeholder={tx("Banco (ej. Bancolombia)", "Bank (e.g. Bancolombia)")} className={inputCls} />
         <select value={f.bank.accountType} onChange={(e) => setBank("accountType", e.target.value)} className={inputCls}>
-          <option value="ahorros">Cuenta de ahorros</option>
-          <option value="corriente">Cuenta corriente</option>
+          <option value="ahorros">{tx("Cuenta de ahorros", "Savings account")}</option>
+          <option value="corriente">{tx("Cuenta corriente", "Checking account")}</option>
         </select>
-        <input value={f.bank.accountNumber} onChange={(e) => setBank("accountNumber", e.target.value)} placeholder="Número de cuenta" className={inputCls} />
+        <input value={f.bank.accountNumber} onChange={(e) => setBank("accountNumber", e.target.value)} placeholder={tx("Número de cuenta", "Account number")} className={inputCls} />
       </div>
 
-      <h4 className="mt-6 text-xs font-extrabold uppercase tracking-wide text-slate-500">Tu firma (opcional)</h4>
-      <p className="text-[11px] text-slate-500">Se incrustará automáticamente en cada cuenta de cobro nueva.</p>
+      <h4 className="mt-6 text-xs font-extrabold uppercase tracking-wide text-slate-500">{tx("Tu firma (opcional)", "Your signature (optional)")}</h4>
+      <p className="text-[11px] text-slate-500">{tx("Se incrustará automáticamente en cada cuenta de cobro nueva.", "It will be embedded automatically in every new invoice.")}</p>
       <div className="mt-3">
         {f.signatureDataUrl ? (
           <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
-            <img src={f.signatureDataUrl} alt="Firma" className="h-12 object-contain" />
-            <div className="min-w-0 flex-1 text-xs text-slate-500">Firma cargada</div>
+            <img src={f.signatureDataUrl} alt={tx("Firma", "Signature")} className="h-12 object-contain" />
+            <div className="min-w-0 flex-1 text-xs text-slate-500">{tx("Firma cargada", "Signature uploaded")}</div>
             <button onClick={() => set("signatureDataUrl", null)} className="shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-slate-200 hover:text-quemada">
               <X size={15} />
             </button>
@@ -162,8 +163,8 @@ function ProfileForm({ initial, template, onSaved }) {
         ) : (
           <label className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border-2 border-dashed border-slate-300 bg-slate-50 py-6 text-center hover:border-accent/40 hover:bg-accent/5">
             <Upload size={18} className="text-slate-400" />
-            <span className="text-xs font-semibold text-accent-light">Subir firma</span>
-            <span className="text-[10px] text-slate-400">PNG, JPG o SVG · Máx. 500KB</span>
+            <span className="text-xs font-semibold text-accent-light">{tx("Subir firma", "Upload signature")}</span>
+            <span className="text-[10px] text-slate-400">{tx("PNG, JPG o SVG · Máx. 500KB", "PNG, JPG or SVG · Max. 500KB")}</span>
             <input type="file" accept="image/png,image/jpeg,image/jpg,image/svg+xml" className="hidden" onChange={(e) => handleSignatureFile(e.target.files?.[0])} />
           </label>
         )}
@@ -172,9 +173,9 @@ function ProfileForm({ initial, template, onSaved }) {
       {error && <p className="mt-2 text-sm text-quemada">⚠️ {error}</p>}
       <div className="mt-4 flex items-center gap-3">
         <button onClick={save} disabled={busy || !f.legalName.trim() || !f.docNumber.trim()} className="rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-white hover:bg-accent-dark disabled:opacity-40">
-          {busy ? "Guardando…" : "Guardar datos"}
+          {busy ? tx("Guardando…", "Saving…") : tx("Guardar datos", "Save details")}
         </button>
-        {saved && <span className="flex items-center gap-1 text-xs font-semibold text-sana"><Check size={13} /> Guardado</span>}
+        {saved && <span className="flex items-center gap-1 text-xs font-semibold text-sana"><Check size={13} /> {tx("Guardado", "Saved")}</span>}
       </div>
     </div>
   );
@@ -182,23 +183,35 @@ function ProfileForm({ initial, template, onSaved }) {
 
 
 // ---- Linea de tiempo de trazabilidad ----
-const EVENT_LABEL = { creada: "Creada", enviada: "Enviada", pagada: "Marcada como pagada", borrador: "Vuelta a borrador", vista: "Vista por el cliente" };
+const EVENT_LABEL = () => ({
+  creada: tx("Creada", "Created"),
+  enviada: tx("Enviada", "Sent"),
+  pagada: tx("Marcada como pagada", "Marked as paid"),
+  borrador: tx("Vuelta a borrador", "Back to draft"),
+  vista: tx("Vista por el cliente", "Viewed by the client"),
+});
+const STATUS_LABEL = () => ({
+  borrador: tx("borrador", "draft"),
+  enviada: tx("enviada", "sent"),
+  pagada: tx("pagada", "paid"),
+  vencida: tx("vencida", "overdue"),
+});
 function Timeline({ events = [] }) {
   if (!events.length) return null;
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
       <h4 className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-slate-500">
-        <Clock size={13} /> Trazabilidad
+        <Clock size={13} /> {tx("Trazabilidad", "Activity log")}
       </h4>
       <ol className="mt-3 space-y-2.5">
         {[...events].reverse().map((e, i) => (
           <li key={i} className="flex gap-2.5">
             <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
             <div className="min-w-0">
-              <div className="text-xs font-semibold text-slate-800">{EVENT_LABEL[e.type] || e.type}</div>
+              <div className="text-xs font-semibold text-slate-800">{EVENT_LABEL()[e.type] || e.type}</div>
               {e.note && <div className="text-[11px] text-slate-500">{e.note}</div>}
               <div className="text-[10px] text-slate-400">
-                {new Date(e.at).toLocaleString("es-CO", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
+                {new Date(e.at).toLocaleString(locale(), { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
                 {e.actor && ` · ${e.actor}`}
               </div>
             </div>
@@ -296,44 +309,44 @@ function CompanyForm({ initial, isEdit, onSave, onCancel }) {
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <h3 className="text-base font-extrabold text-slate-900">{isEdit ? "Editar empresa" : "Nueva empresa"}</h3>
-      <p className="mt-1 text-sm text-slate-600">Estos datos se guardan una vez y se aplican solos a cada cuenta de cobro que le hagas.</p>
+      <h3 className="text-base font-extrabold text-slate-900">{isEdit ? tx("Editar empresa", "Edit company") : tx("Nueva empresa", "New company")}</h3>
+      <p className="mt-1 text-sm text-slate-600">{tx("Estos datos se guardan una vez y se aplican solos a cada cuenta de cobro que le hagas.", "These details are saved once and applied automatically to every invoice you issue to this company.")}</p>
 
       <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <input value={f.name} onChange={(e) => set("name", e.target.value)} placeholder="Razón social (ej. Marapao S.A.S.)" className={`${inputCls} sm:col-span-2`} />
-        <input value={f.doc} onChange={(e) => set("doc", e.target.value)} placeholder="NIT (ej. NIT 900.123.456-7)" className={inputCls} />
-        <input value={f.city} onChange={(e) => set("city", e.target.value)} placeholder="Ciudad" className={inputCls} />
-        <input value={f.contactName} onChange={(e) => set("contactName", e.target.value)} placeholder="Contacto (opcional)" className={inputCls} />
-        <input value={f.email} onChange={(e) => set("email", e.target.value)} placeholder="Email de contacto (opcional)" className={inputCls} />
+        <input value={f.name} onChange={(e) => set("name", e.target.value)} placeholder={tx("Razón social (ej. Marapao S.A.S.)", "Legal name (e.g. Marapao S.A.S.)")} className={`${inputCls} sm:col-span-2`} />
+        <input value={f.doc} onChange={(e) => set("doc", e.target.value)} placeholder={tx("NIT (ej. NIT 900.123.456-7)", "NIT / Tax ID (e.g. NIT 900.123.456-7)")} className={inputCls} />
+        <input value={f.city} onChange={(e) => set("city", e.target.value)} placeholder={tx("Ciudad", "City")} className={inputCls} />
+        <input value={f.contactName} onChange={(e) => set("contactName", e.target.value)} placeholder={tx("Contacto (opcional)", "Contact (optional)")} className={inputCls} />
+        <input value={f.email} onChange={(e) => set("email", e.target.value)} placeholder={tx("Email de contacto (opcional)", "Contact email (optional)")} className={inputCls} />
       </div>
 
-      <h4 className="mt-5 text-xs font-extrabold uppercase tracking-wide text-slate-500">Cómo se cobra a esta empresa</h4>
-      <p className="text-[11px] text-slate-500">Se aplica automáticamente a cada cuenta nueva — no lo volvés a tocar.</p>
+      <h4 className="mt-5 text-xs font-extrabold uppercase tracking-wide text-slate-500">{tx("Cómo se cobra a esta empresa", "How this company is billed")}</h4>
+      <p className="text-[11px] text-slate-500">{tx("Se aplica automáticamente a cada cuenta nueva — no lo volvés a tocar.", "Applied automatically to every new invoice — set it and forget it.")}</p>
       <div className="mt-3 space-y-3">
         <div className="sm:col-span-2">
-          <input list="concept-suggestions" value={f.defaults.concept} onChange={(e) => setDef("concept", e.target.value)} placeholder="Concepto habitual (opcional, se precarga en cada cuenta)" className={`${inputCls} w-full`} />
+          <input list="concept-suggestions" value={f.defaults.concept} onChange={(e) => setDef("concept", e.target.value)} placeholder={tx("Concepto habitual (opcional, se precarga en cada cuenta)", "Usual concept (optional, prefilled on every invoice)")} className={`${inputCls} w-full`} />
           <datalist id="concept-suggestions">
             {CONCEPT_SUGGESTIONS.map((c) => <option key={c} value={c} />)}
           </datalist>
         </div>
         <label className="flex flex-wrap items-center gap-2 text-xs text-slate-700">
-          Plazo de pago
+          {tx("Plazo de pago", "Payment term")}
           <input type="number" min="0" max="365" value={f.defaults.dueDays} onChange={(e) => setDef("dueDays", e.target.value)} className="w-20 rounded border border-slate-300 bg-white px-2 py-1 text-xs" />
-          días desde la emisión
-          <Tooltip text="La fecha de vencimiento se calcula sola sumando estos días a la fecha de cada cuenta. Poné 0 si se cobra a la vista (sin fecha límite)." />
+          {tx("días desde la emisión", "days from issue date")}
+          <Tooltip text={tx("La fecha de vencimiento se calcula sola sumando estos días a la fecha de cada cuenta. Poné 0 si se cobra a la vista (sin fecha límite).", "The due date is calculated automatically by adding these days to each invoice date. Enter 0 for payment on receipt (no due date).")} />
         </label>
         <label className="flex flex-wrap items-start gap-2 text-xs text-slate-700">
           <input type="checkbox" checked={f.defaults.juramentada} onChange={(e) => setDef("juramentada", e.target.checked)} className="mt-0.5 accent-accent" />
           <span className="flex items-center gap-1.5">
-            Incluir declaración juramentada de no obligado a facturar electrónicamente
-            <Tooltip text="Texto estándar que muchos pagadores en Colombia piden a quienes no facturan electrónicamente. Se incluye al pie del documento." />
+            {tx("Incluir declaración juramentada de no obligado a facturar electrónicamente", "Include sworn statement of not being required to issue electronic invoices")}
+            <Tooltip text={tx("Texto estándar que muchos pagadores en Colombia piden a quienes no facturan electrónicamente. Se incluye al pie del documento.", "Standard text many payers in Colombia require from people who don't issue electronic invoices. It is added at the bottom of the document (in Spanish).")} />
           </span>
         </label>
         <label className="flex flex-wrap items-start gap-2 text-xs text-slate-700">
           <input type="checkbox" checked={f.defaults.retencion} onChange={(e) => setDef("retencion", e.target.checked)} className="mt-0.5 accent-accent" />
           <span className="flex items-center gap-1.5">
-            Mostrar cálculo informativo de retención en la fuente
-            <Tooltip text="Solo muestra el cálculo como referencia — la retención la aplica y paga el pagador. No se descuenta del valor cobrado." />
+            {tx("Mostrar cálculo informativo de retención en la fuente", "Show informational withholding tax (retención en la fuente) calculation")}
+            <Tooltip text={tx("Solo muestra el cálculo como referencia — la retención la aplica y paga el pagador. No se descuenta del valor cobrado.", "Only shows the calculation for reference — the payer applies and pays the withholding. It is not deducted from the amount billed.")} />
           </span>
           {f.defaults.retencion && (
             <span className="flex items-center gap-1">
@@ -346,9 +359,9 @@ function CompanyForm({ initial, isEdit, onSave, onCancel }) {
       {error && <p className="mt-2 text-sm text-quemada">⚠️ {error}</p>}
       <div className="mt-4 flex gap-2">
         <button onClick={submit} disabled={busy || !f.name.trim()} className="rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-white hover:bg-accent-dark disabled:opacity-40">
-          {busy ? "Guardando…" : isEdit ? "Guardar cambios" : "Crear empresa"}
+          {busy ? tx("Guardando…", "Saving…") : isEdit ? tx("Guardar cambios", "Save changes") : tx("Crear empresa", "Create company")}
         </button>
-        <button onClick={onCancel} className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50">Cancelar</button>
+        <button onClick={onCancel} className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50">{tx("Cancelar", "Cancel")}</button>
       </div>
     </div>
   );
@@ -383,19 +396,19 @@ function InvoiceQuickForm({ company, prefill, onCreated, onCancel }) {
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <h3 className="text-base font-extrabold text-slate-900">Nueva cuenta de cobro para {company.name}</h3>
-      {prefill?.fromLabel && <p className="mt-1 text-xs text-accent-light">Precargada desde: {prefill.fromLabel}</p>}
+      <h3 className="text-base font-extrabold text-slate-900">{tx(`Nueva cuenta de cobro para ${company.name}`, `New invoice for ${company.name}`)}</h3>
+      {prefill?.fromLabel && <p className="mt-1 text-xs text-accent-light">{tx("Precargada desde:", "Prefilled from:")} {prefill.fromLabel}</p>}
 
       <div className="mt-4 space-y-3">
         <div>
-          <label className="text-xs font-semibold text-slate-600">Concepto</label>
-          <input list="concept-suggestions" value={concept} onChange={(e) => setConcept(e.target.value)} placeholder="ej. Gestión de redes sociales — mes de julio" className={`${inputCls} mt-1 w-full`} />
+          <label className="text-xs font-semibold text-slate-600">{tx("Concepto", "Concept")}</label>
+          <input list="concept-suggestions" value={concept} onChange={(e) => setConcept(e.target.value)} placeholder={tx("ej. Gestión de redes sociales — mes de julio", "e.g. Social media management — July")} className={`${inputCls} mt-1 w-full`} />
           <datalist id="concept-suggestions">
             {CONCEPT_SUGGESTIONS.map((c) => <option key={c} value={c} />)}
           </datalist>
         </div>
         <div>
-          <label className="text-xs font-semibold text-slate-600">Monto</label>
+          <label className="text-xs font-semibold text-slate-600">{tx("Monto", "Amount")}</label>
           <div className="relative mt-1">
             <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-400">$</span>
             <input value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d]/g, ""))} placeholder="2500000" inputMode="numeric" className={`${inputCls} w-full pl-7`} />
@@ -405,15 +418,15 @@ function InvoiceQuickForm({ company, prefill, onCreated, onCancel }) {
 
       {/* Lo que se aplica solo, a la vista: que no sea una caja negra. */}
       <div className="mt-4 rounded-xl bg-slate-50 p-3 text-[11px] leading-relaxed text-slate-600">
-        <b className="text-slate-800">Se completa solo:</b> {company.doc || "sin NIT"} · {company.city || "sin ciudad"} · fecha de hoy
-        {company.defaults?.dueDays > 0 ? ` · vence en ${company.defaults.dueDays} días` : " · sin fecha límite (a la vista)"}
-        {company.defaults?.retencion && retPct > 0 && ` · retención informativa ${retPct}%`}
-        {company.defaults?.juramentada && " · declaración juramentada"}
+        <b className="text-slate-800">{tx("Se completa solo:", "Filled in automatically:")}</b> {company.doc || tx("sin NIT", "no NIT")} · {company.city || tx("sin ciudad", "no city")} · {tx("fecha de hoy", "today's date")}
+        {company.defaults?.dueDays > 0 ? tx(` · vence en ${company.defaults.dueDays} días`, ` · due in ${company.defaults.dueDays} days`) : tx(" · sin fecha límite (a la vista)", " · no due date (on receipt)")}
+        {company.defaults?.retencion && retPct > 0 && tx(` · retención informativa ${retPct}%`, ` · informational withholding ${retPct}%`)}
+        {company.defaults?.juramentada && tx(" · declaración juramentada", " · sworn statement")}
         {Number(amount) > 0 && (
           <>
             <br />
-            <b className="text-slate-800">Valor: ${fmtNum(amount)} COP</b>
-            {retencionValor > 0 && <> · retención informativa: ${fmtNum(retencionValor)}</>}
+            <b className="text-slate-800">{tx("Valor:", "Amount:")} ${fmtNum(amount)} COP</b>
+            {retencionValor > 0 && <> · {tx("retención informativa:", "informational withholding:")} ${fmtNum(retencionValor)}</>}
           </>
         )}
       </div>
@@ -421,11 +434,11 @@ function InvoiceQuickForm({ company, prefill, onCreated, onCancel }) {
       {error && <p className="mt-2 text-sm text-quemada">⚠️ {error}</p>}
       <div className="mt-4 flex gap-2">
         <button onClick={submit} disabled={busy || !concept.trim() || !(Number(amount) > 0)} className="rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-white hover:bg-accent-dark disabled:opacity-40">
-          {busy ? "Generando…" : "Generar cuenta de cobro"}
+          {busy ? tx("Generando…", "Generating…") : tx("Generar cuenta de cobro", "Generate invoice")}
         </button>
-        <button onClick={onCancel} className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50">Cancelar</button>
+        <button onClick={onCancel} className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50">{tx("Cancelar", "Cancel")}</button>
       </div>
-      <p className="mt-3 text-[10px] italic text-slate-400">Este documento es una plantilla de apoyo y no constituye asesoría contable ni tributaria.</p>
+      <p className="mt-3 text-[10px] italic text-slate-400">{tx("Este documento es una plantilla de apoyo y no constituye asesoría contable ni tributaria.", "This document is a support template and does not constitute accounting or tax advice.")}</p>
     </div>
   );
 }
@@ -444,15 +457,17 @@ function AttachModal({ invoice, documents, onGenerate, onCancel }) {
       <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h3 className="text-base font-extrabold text-slate-900">PDF de la cuenta N° {String(invoice.number).padStart(3, "0")}</h3>
-            <p className="text-xs text-slate-600">Elegí qué documentos van adjuntos en el archivo.</p>
+            <h3 className="text-base font-extrabold text-slate-900">{tx("PDF de la cuenta N°", "PDF for invoice No.")} {String(invoice.number).padStart(3, "0")}</h3>
+            <p className="text-xs text-slate-600">{tx("Elegí qué documentos van adjuntos en el archivo.", "Choose which documents are attached to the file.")}</p>
           </div>
           <button onClick={onCancel} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"><X size={16} /></button>
         </div>
 
         {documents.length === 0 ? (
           <p className="mt-4 rounded-xl bg-slate-50 p-3 text-xs text-slate-500">
-            No tenés documentos cargados. Podés subir tu cédula y RUT en la pestaña <b>Mi documentación</b> — igual podés generar el PDF con la cuenta sola.
+            {tx("No tenés documentos cargados. Podés subir tu cédula y RUT en la pestaña", "You have no documents uploaded. You can upload your ID (cédula) and RUT in the")}{" "}
+            <b>{tx("Mi documentación", "My documentation")}</b>{" "}
+            {tx("— igual podés generar el PDF con la cuenta sola.", "tab — you can still generate the PDF with just the invoice.")}
           </p>
         ) : (
           <div className="mt-4 space-y-1.5">
@@ -468,12 +483,12 @@ function AttachModal({ invoice, documents, onGenerate, onCancel }) {
         )}
 
         <div className="mt-5 flex justify-end gap-2">
-          <button onClick={onCancel} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50">Cancelar</button>
+          <button onClick={onCancel} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50">{tx("Cancelar", "Cancel")}</button>
           <button
             onClick={() => onGenerate(documents.filter((d) => selected.has(d.id)))}
             className="flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white hover:bg-accent-dark"
           >
-            <Download size={14} /> Descargar PDF
+            <Download size={14} /> {tx("Descargar PDF", "Download PDF")}
           </button>
         </div>
       </div>
@@ -510,11 +525,11 @@ function SendModal({ invoice, company, documents, emailConfig, onSend, onCancel,
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" onClick={onCancel}>
         <div className="w-full max-w-sm rounded-2xl bg-white p-5 text-center shadow-xl" onClick={(e) => e.stopPropagation()}>
           <Mail size={26} className="mx-auto text-slate-300" />
-          <h3 className="mt-2 text-base font-extrabold text-slate-900">Configurá tu correo primero</h3>
-          <p className="mt-1 text-sm text-slate-600">Para enviar desde la app necesitás conectar tu Gmail una sola vez.</p>
+          <h3 className="mt-2 text-base font-extrabold text-slate-900">{tx("Configurá tu correo primero", "Set up your email first")}</h3>
+          <p className="mt-1 text-sm text-slate-600">{tx("Para enviar desde la app necesitás conectar tu Gmail una sola vez.", "To send from the app, connect your Gmail once.")}</p>
           <div className="mt-4 flex justify-center gap-2">
-            <button onClick={onCancel} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50">Cancelar</button>
-            <button onClick={onGoConfig} className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white hover:bg-accent-dark">Ir a configurarlo</button>
+            <button onClick={onCancel} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50">{tx("Cancelar", "Cancel")}</button>
+            <button onClick={onGoConfig} className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white hover:bg-accent-dark">{tx("Ir a configurarlo", "Go to settings")}</button>
           </div>
         </div>
       </div>
@@ -526,34 +541,34 @@ function SendModal({ invoice, company, documents, emailConfig, onSend, onCancel,
       <div className="my-8 w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h3 className="text-base font-extrabold text-slate-900">Enviar cuenta N° {n}</h3>
-            <p className="text-xs text-slate-600">Desde {emailConfig.from}</p>
+            <h3 className="text-base font-extrabold text-slate-900">{tx(`Enviar cuenta N° ${n}`, `Send invoice No. ${n}`)}</h3>
+            <p className="text-xs text-slate-600">{tx("Desde", "From")} {emailConfig.from}</p>
           </div>
           <button onClick={onCancel} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"><X size={16} /></button>
         </div>
 
         <div className="mt-4 space-y-3">
           <div>
-            <label className="text-xs font-semibold text-slate-600">Para</label>
-            <ChipInput value={to} onChange={setTo} placeholder="Agregar correo..." disabled={busy} />
+            <label className="text-xs font-semibold text-slate-600">{tx("Para", "To")}</label>
+            <ChipInput value={to} onChange={setTo} placeholder={tx("Agregar correo...", "Add email...")} disabled={busy} />
             {!company?.email && (
-              <p className="mt-1 text-[10px] text-slate-400">Tip: guardá el correo en la empresa y se precarga solo la próxima vez.</p>
+              <p className="mt-1 text-[10px] text-slate-400">{tx("Tip: guardá el correo en la empresa y se precarga solo la próxima vez.", "Tip: save the email on the company and it will be prefilled next time.")}</p>
             )}
           </div>
           <div>
-            <label className="text-xs font-semibold text-slate-600">Asunto</label>
+            <label className="text-xs font-semibold text-slate-600">{tx("Asunto", "Subject")}</label>
             <input value={subject} onChange={(e) => setSubject(e.target.value)} className={`${inputCls} mt-1 w-full`} />
           </div>
           <div>
-            <label className="text-xs font-semibold text-slate-600">Mensaje</label>
+            <label className="text-xs font-semibold text-slate-600">{tx("Mensaje", "Message")}</label>
             <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={7} className={`${inputCls} mt-1 w-full resize-y`} />
           </div>
           <div>
-            <label className="text-xs font-semibold text-slate-600">Adjunto</label>
+            <label className="text-xs font-semibold text-slate-600">{tx("Adjunto", "Attachment")}</label>
             <div className="mt-1 rounded-xl border border-slate-200 p-3">
               <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
-                <FileText size={13} className="text-slate-400" /> La cuenta de cobro
-                <span className="text-[10px] font-normal text-slate-400">(siempre va)</span>
+                <FileText size={13} className="text-slate-400" /> {tx("La cuenta de cobro", "The invoice")}
+                <span className="text-[10px] font-normal text-slate-400">{tx("(siempre va)", "(always included)")}</span>
               </div>
               {documents.length > 0 && (
                 <div className="mt-2 space-y-1 border-t border-slate-100 pt-2">
@@ -565,16 +580,16 @@ function SendModal({ invoice, company, documents, emailConfig, onSend, onCancel,
                   ))}
                 </div>
               )}
-              <p className="mt-2 text-[10px] text-slate-400">Todo va en un solo PDF.</p>
+              <p className="mt-2 text-[10px] text-slate-400">{tx("Todo va en un solo PDF.", "Everything goes in a single PDF.")}</p>
             </div>
           </div>
         </div>
 
         {error && <p className="mt-2 text-sm text-quemada">⚠️ {error}</p>}
         <div className="mt-5 flex justify-end gap-2">
-          <button onClick={onCancel} disabled={busy} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40">Cancelar</button>
+          <button onClick={onCancel} disabled={busy} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40">{tx("Cancelar", "Cancel")}</button>
           <button onClick={submit} disabled={busy || to.length === 0} className="flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white hover:bg-accent-dark disabled:opacity-40">
-            {busy ? <><Loader2 size={14} className="animate-spin" /> Enviando…</> : <><Send size={14} /> Enviar</>}
+            {busy ? <><Loader2 size={14} className="animate-spin" /> {tx("Enviando…", "Sending…")}</> : <><Send size={14} /> {tx("Enviar", "Send")}</>}
           </button>
         </div>
       </div>
@@ -637,9 +652,9 @@ export default function InvoicesTab({ isDemo, invoicePrefill, onPrefillConsumed 
           fetchBytes: fetchBillingDocumentBytes,
           fileName: `cuenta-cobro-${String(pdfJob.invoice.number).padStart(3, "0")}-${pdfJob.invoice.client.name}`,
         });
-        if (!cancelled && skipped.length) setError(`El PDF se descargó, pero no se pudieron adjuntar: ${skipped.join(", ")}.`);
+        if (!cancelled && skipped.length) setError(tx(`El PDF se descargó, pero no se pudieron adjuntar: ${skipped.join(", ")}.`, `The PDF was downloaded, but these could not be attached: ${skipped.join(", ")}.`));
       } catch {
-        if (!cancelled) setError("No se pudo generar el PDF combinado.");
+        if (!cancelled) setError(tx("No se pudo generar el PDF combinado.", "Could not generate the combined PDF."));
       } finally {
         if (!cancelled) setPdfJob(null);
       }
@@ -651,7 +666,8 @@ export default function InvoicesTab({ isDemo, invoicePrefill, onPrefillConsumed 
   if (isDemo) {
     return (
       <div className="rounded-2xl border border-alerta/30 bg-alerta/10 p-5 text-sm text-slate-700">
-        Los módulos de la suite trabajan sobre tu cuenta real — <b>no están disponibles en modo demo</b>.
+        {tx("Los módulos de la suite trabajan sobre tu cuenta real —", "Suite modules work on your real account —")}{" "}
+        <b>{tx("no están disponibles en modo demo", "they are not available in demo mode")}</b>.
       </div>
     );
   }
@@ -686,7 +702,7 @@ export default function InvoicesTab({ isDemo, invoicePrefill, onPrefillConsumed 
   };
 
   const removeCompany = async (c) => {
-    if (!window.confirm(`¿Eliminar "${c.name}"? Las cuentas de cobro ya emitidas se conservan.`)) return;
+    if (!window.confirm(tx(`¿Eliminar "${c.name}"? Las cuentas de cobro ya emitidas se conservan.`, `Delete "${c.name}"? Invoices already issued will be kept.`))) return;
     setData({ ...data, companies: await deleteCompany(c.id) });
     setCurrentId(null);
   };
@@ -702,7 +718,7 @@ export default function InvoicesTab({ isDemo, invoicePrefill, onPrefillConsumed 
   };
 
   const removeInvoice = async (inv) => {
-    if (!window.confirm(`¿Eliminar la cuenta N° ${String(inv.number).padStart(3, "0")}?`)) return;
+    if (!window.confirm(tx(`¿Eliminar la cuenta N° ${String(inv.number).padStart(3, "0")}?`, `Delete invoice No. ${String(inv.number).padStart(3, "0")}?`))) return;
     setData({ ...data, invoices: await deleteInvoice(inv.id) });
     if (openInvoiceId === inv.id) setOpenInvoiceId(null); // no quedarse en el detalle de algo borrado
   };
@@ -736,7 +752,8 @@ export default function InvoicesTab({ isDemo, invoicePrefill, onPrefillConsumed 
     setData((d) => ({ ...d, invoices: d.invoices.map((i) => (i.id === res.id ? res : i)) }));
     setSendFor(null);
     setNotice(
-      `Cuenta N° ${n} enviada a ${to}.` + (serverSkipped.length ? ` Ojo: no se pudieron adjuntar ${serverSkipped.join(", ")}.` : "")
+      tx(`Cuenta N° ${n} enviada a ${to}.`, `Invoice No. ${n} sent to ${to}.`) +
+        (serverSkipped.length ? tx(` Ojo: no se pudieron adjuntar ${serverSkipped.join(", ")}.`, ` Note: these could not be attached: ${serverSkipped.join(", ")}.`) : "")
     );
   };
 
@@ -757,7 +774,7 @@ export default function InvoicesTab({ isDemo, invoicePrefill, onPrefillConsumed 
       )}
       {pdfJob && (
         <p className="flex items-center gap-2 rounded-lg bg-accent/10 px-3 py-2 text-sm font-semibold text-accent-light">
-          <Loader2 size={14} className="animate-spin" /> Armando el PDF con los documentos…
+          <Loader2 size={14} className="animate-spin" /> {tx("Armando el PDF con los documentos…", "Building the PDF with your documents…")}
         </p>
       )}
     </>
@@ -780,9 +797,9 @@ export default function InvoicesTab({ isDemo, invoicePrefill, onPrefillConsumed 
       onClick={() => setAttachFor(inv)}
       disabled={!!pdfJob}
       className="flex items-center gap-1 rounded-lg bg-accent px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-accent-dark disabled:opacity-40"
-      title="Descarga un único PDF con la cuenta de cobro y tus documentos adjuntos"
+      title={tx("Descarga un único PDF con la cuenta de cobro y tus documentos adjuntos", "Download a single PDF with the invoice and your attached documents")}
     >
-      <Download size={12} /> PDF + documentos
+      <Download size={12} /> {tx("PDF + documentos", "PDF + documents")}
     </button>
   );
 
@@ -831,28 +848,28 @@ export default function InvoicesTab({ isDemo, invoicePrefill, onPrefillConsumed 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <DocumentationCard
             icon={User}
-            label="Perfil emisor"
+            label={tx("Perfil emisor", "Issuer profile")}
             status={getCardStatus("profile")}
             onClick={() => setActiveDocumentationSection("profile")}
             isActive={activeDocumentationSection === "profile"}
           />
           <DocumentationCard
             icon={Mail}
-            label="Correo de envío"
+            label={tx("Correo de envío", "Sending email")}
             status={getCardStatus("email")}
             onClick={() => setActiveDocumentationSection("email")}
             isActive={activeDocumentationSection === "email"}
           />
           <DocumentationCard
             icon={Palette}
-            label="Marca"
+            label={tx("Marca", "Brand")}
             status={getCardStatus("branding")}
             onClick={() => setActiveDocumentationSection("branding")}
             isActive={activeDocumentationSection === "branding"}
           />
           <DocumentationCard
             icon={FileText}
-            label="Documentos"
+            label={tx("Documentos", "Documents")}
             count={data.documents?.length || 0}
             status={getCardStatus("documents")}
             onClick={() => setActiveDocumentationSection("documents")}
@@ -885,7 +902,7 @@ export default function InvoicesTab({ isDemo, invoicePrefill, onPrefillConsumed 
                     <InvoiceDesignPreview
                       branding={data.branding}
                       profile={data.profile}
-                      company={{ name: "Nombre del cliente", doc: "---" }}
+                      company={{ name: tx("Nombre del cliente", "Client name"), doc: "---" }}
                     />
                   </div>
                 </div>
@@ -907,7 +924,7 @@ export default function InvoicesTab({ isDemo, invoicePrefill, onPrefillConsumed 
     return (
       <div className="space-y-4">
         <button onClick={() => setCompanyForm(null)} className="flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-700">
-          <ArrowLeft size={13} /> Volver
+          <ArrowLeft size={13} /> {tx("Volver", "Back")}
         </button>
         {banners}
         <CompanyForm
@@ -928,38 +945,38 @@ export default function InvoicesTab({ isDemo, invoicePrefill, onPrefillConsumed 
     return (
       <div className="space-y-4">
         <button onClick={() => setOpenInvoiceId(null)} className="flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-700">
-          <ArrowLeft size={13} /> Volver a {openInvoice.client?.name || "la empresa"}
+          <ArrowLeft size={13} /> {tx("Volver a", "Back to")} {openInvoice.client?.name || tx("la empresa", "the company")}
         </button>
         {banners}
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <h2 className="text-lg font-extrabold text-slate-900">Cuenta de cobro N° {n}</h2>
-            <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${STATUS_STYLE[openInvoice.status]}`}>{openInvoice.status}</span>
+            <h2 className="text-lg font-extrabold text-slate-900">{tx(`Cuenta de cobro N° ${n}`, `Invoice No. ${n}`)}</h2>
+            <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${STATUS_STYLE[openInvoice.status]}`}>{STATUS_LABEL()[openInvoice.status] || openInvoice.status}</span>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             <select value={["borrador", "enviada", "pagada"].includes(openInvoice.status) ? openInvoice.status : "enviada"} onChange={(e) => setStatus(openInvoice, e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-700">
-              <option value="borrador">Borrador</option>
-              <option value="enviada">Enviada</option>
-              <option value="pagada">Pagada</option>
+              <option value="borrador">{tx("Borrador", "Draft")}</option>
+              <option value="enviada">{tx("Enviada", "Sent")}</option>
+              <option value="pagada">{tx("Pagada", "Paid")}</option>
             </select>
-            <button onClick={() => duplicate(openInvoice)} title="Duplicar (cobro mensual)" className="flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50">
-              <Copy size={12} /> Duplicar
+            <button onClick={() => duplicate(openInvoice)} title={tx("Duplicar (cobro mensual)", "Duplicate (monthly billing)")} className="flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50">
+              <Copy size={12} /> {tx("Duplicar", "Duplicate")}
             </button>
             <button
               onClick={() => setAttachFor(openInvoice)}
               disabled={!!pdfJob}
               className="flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40"
-              title="Descarga un único PDF con la cuenta de cobro y tus documentos adjuntos"
+              title={tx("Descarga un único PDF con la cuenta de cobro y tus documentos adjuntos", "Download a single PDF with the invoice and your attached documents")}
             >
-              <Download size={12} /> Descargar PDF
+              <Download size={12} /> {tx("Descargar PDF", "Download PDF")}
             </button>
             <button
               onClick={() => setSendFor(openInvoice)}
               className="flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-1.5 text-sm font-semibold text-white hover:bg-accent-dark"
-              title="Manda la cuenta con el PDF adjunto desde tu propio correo"
+              title={tx("Manda la cuenta con el PDF adjunto desde tu propio correo", "Send the invoice with the PDF attached from your own email")}
             >
-              <Mail size={14} /> Enviar por correo
+              <Mail size={14} /> {tx("Enviar por correo", "Send by email")}
             </button>
           </div>
         </div>
@@ -973,7 +990,7 @@ export default function InvoicesTab({ isDemo, invoicePrefill, onPrefillConsumed 
           <div className="space-y-3">
             <Timeline events={openInvoice.events} />
             <button onClick={() => removeInvoice(openInvoice)} className="flex w-full items-center justify-center gap-1 rounded-lg border border-quemada/30 px-3 py-2 text-xs font-semibold text-quemada hover:bg-quemada/10">
-              <Trash2 size={13} /> Eliminar cuenta
+              <Trash2 size={13} /> {tx("Eliminar cuenta", "Delete invoice")}
             </button>
           </div>
         </div>
@@ -990,7 +1007,7 @@ export default function InvoicesTab({ isDemo, invoicePrefill, onPrefillConsumed 
     return (
       <div className="space-y-4">
         <button onClick={() => { setCurrentId(null); setCreatingInvoice(false); }} className="flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-700">
-          <ArrowLeft size={13} /> Volver a empresas
+          <ArrowLeft size={13} /> {tx("Volver a empresas", "Back to companies")}
         </button>
         {banners}
 
@@ -1000,25 +1017,25 @@ export default function InvoicesTab({ isDemo, invoicePrefill, onPrefillConsumed 
             <div>
               <h2 className="text-lg font-extrabold text-slate-900">{current.name}</h2>
               <p className="text-xs text-slate-500">
-                {[current.doc, current.city, current.contactName, current.email].filter(Boolean).join(" · ") || "Sin datos adicionales"}
+                {[current.doc, current.city, current.contactName, current.email].filter(Boolean).join(" · ") || tx("Sin datos adicionales", "No additional details")}
               </p>
               <p className="mt-1 text-[11px] text-slate-500">
-                {list.length} cuenta{list.length === 1 ? "" : "s"} · cobrado: <b className="text-slate-700">${fmtNum(totalCobrado)} COP</b>
-                {current.defaults?.dueDays > 0 ? ` · plazo ${current.defaults.dueDays} días` : " · a la vista"}
-                {current.defaults?.retencion && ` · retención ${current.defaults.retencionPct}%`}
+                {list.length} {list.length === 1 ? tx("cuenta", "invoice") : tx("cuentas", "invoices")} · {tx("cobrado:", "collected:")} <b className="text-slate-700">${fmtNum(totalCobrado)} COP</b>
+                {current.defaults?.dueDays > 0 ? tx(` · plazo ${current.defaults.dueDays} días`, ` · ${current.defaults.dueDays}-day term`) : tx(" · a la vista", " · on receipt")}
+                {current.defaults?.retencion && tx(` · retención ${current.defaults.retencionPct}%`, ` · withholding ${current.defaults.retencionPct}%`)}
               </p>
             </div>
           </div>
           <div className="flex gap-2">
             <button onClick={() => setCompanyForm({ initial: current })} className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">
-              <Pencil size={13} /> Editar
+              <Pencil size={13} /> {tx("Editar", "Edit")}
             </button>
             <button onClick={() => removeCompany(current)} className="flex items-center gap-1 rounded-lg border border-quemada/30 px-3 py-2 text-xs font-semibold text-quemada hover:bg-quemada/10">
-              <Trash2 size={13} /> Eliminar
+              <Trash2 size={13} /> {tx("Eliminar", "Delete")}
             </button>
             {!creatingInvoice && (
               <button onClick={() => setCreatingInvoice(true)} className="flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-sm font-semibold text-white hover:bg-accent-dark">
-                <Plus size={15} /> Nueva cuenta de cobro
+                <Plus size={15} /> {tx("Nueva cuenta de cobro", "New invoice")}
               </button>
             )}
           </div>
@@ -1028,8 +1045,8 @@ export default function InvoicesTab({ isDemo, invoicePrefill, onPrefillConsumed 
 
         {!data.profile && (
           <p className="rounded-xl border border-alerta/30 bg-alerta/10 p-3 text-xs text-slate-700">
-            Antes de emitir, completá tus datos de emisor en{" "}
-            <button onClick={() => setSection("documentacion")} className="font-bold underline">Mi documentación</button>.
+            {tx("Antes de emitir, completá tus datos de emisor en", "Before issuing, complete your issuer details in")}{" "}
+            <button onClick={() => setSection("documentacion")} className="font-bold underline">{tx("Mi documentación", "My documentation")}</button>.
           </p>
         )}
 
@@ -1051,8 +1068,8 @@ export default function InvoicesTab({ isDemo, invoicePrefill, onPrefillConsumed 
         {list.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 p-10 text-center">
             <Receipt size={28} className="mx-auto text-slate-300" />
-            <p className="mt-2 text-sm font-semibold text-slate-600">Todavía no le cobraste a esta empresa</p>
-            <p className="text-xs text-slate-500">Solo tenés que escribir concepto y monto: el resto ya está guardado.</p>
+            <p className="mt-2 text-sm font-semibold text-slate-600">{tx("Todavía no le cobraste a esta empresa", "You haven't billed this company yet")}</p>
+            <p className="text-xs text-slate-500">{tx("Solo tenés que escribir concepto y monto: el resto ya está guardado.", "Just enter a concept and amount: everything else is already saved.")}</p>
           </div>
         ) : (
           <div className="space-y-2">
@@ -1063,33 +1080,33 @@ export default function InvoicesTab({ isDemo, invoicePrefill, onPrefillConsumed 
                 <button onClick={() => setOpenInvoiceId(inv.id)} className="group min-w-0 flex-1 text-left">
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-extrabold text-slate-900 group-hover:text-accent-light">N° {String(inv.number).padStart(3, "0")}</span>
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${STATUS_STYLE[inv.status]}`}>{inv.status}</span>
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${STATUS_STYLE[inv.status]}`}>{STATUS_LABEL()[inv.status] || inv.status}</span>
                     {inv.sentTo && <span className="hidden items-center gap-1 text-[10px] text-slate-400 sm:flex"><Mail size={10} /> {inv.sentTo}</span>}
                   </div>
                   <div className="mt-0.5 truncate text-xs text-slate-500">
                     {inv.concept} · ${fmtNum(inv.amount)} COP · {fmtDate(inv.createdAt)}
-                    {inv.dueDate && ` · vence ${fmtDate(inv.dueDate)}`}
+                    {inv.dueDate && tx(` · vence ${fmtDate(inv.dueDate)}`, ` · due ${fmtDate(inv.dueDate)}`)}
                   </div>
                 </button>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <select value={["borrador", "enviada", "pagada"].includes(inv.status) ? inv.status : "enviada"} onChange={(e) => setStatus(inv, e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-700">
-                    <option value="borrador">Borrador</option>
-                    <option value="enviada">Enviada</option>
-                    <option value="pagada">Pagada</option>
+                    <option value="borrador">{tx("Borrador", "Draft")}</option>
+                    <option value="enviada">{tx("Enviada", "Sent")}</option>
+                    <option value="pagada">{tx("Pagada", "Paid")}</option>
                   </select>
-                  <button onClick={() => setOpenInvoiceId(inv.id)} title="Ver la cuenta y enviarla" className="flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50">
-                    <Eye size={12} /> Ver
+                  <button onClick={() => setOpenInvoiceId(inv.id)} title={tx("Ver la cuenta y enviarla", "View and send the invoice")} className="flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50">
+                    <Eye size={12} /> {tx("Ver", "View")}
                   </button>
                   {data.emailConfig?.configured ? (
-                    <button onClick={() => setSendFor(inv)} title="Enviar por correo" className="flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50">
-                      <Mail size={12} /> Enviar
+                    <button onClick={() => setSendFor(inv)} title={tx("Enviar por correo", "Send by email")} className="flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50">
+                      <Mail size={12} /> {tx("Enviar", "Send")}
                     </button>
                   ) : null}
-                  <button onClick={() => duplicate(inv)} title="Duplicar (cobro mensual)" className="flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50">
-                    <Copy size={12} /> Duplicar
+                  <button onClick={() => duplicate(inv)} title={tx("Duplicar (cobro mensual)", "Duplicate (monthly billing)")} className="flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50">
+                    <Copy size={12} /> {tx("Duplicar", "Duplicate")}
                   </button>
                   {pdfButton(inv)}
-                  <button onClick={() => removeInvoice(inv)} title="Eliminar" className="rounded-lg border border-quemada/30 p-1.5 text-quemada hover:bg-quemada/10">
+                  <button onClick={() => removeInvoice(inv)} title={tx("Eliminar", "Delete")} className="rounded-lg border border-quemada/30 p-1.5 text-quemada hover:bg-quemada/10">
                     <Trash2 size={12} />
                   </button>
                 </div>
@@ -1097,7 +1114,7 @@ export default function InvoicesTab({ isDemo, invoicePrefill, onPrefillConsumed 
             ))}
           </div>
         )}
-        <p className="text-[10px] italic text-slate-400">Este documento es una plantilla de apoyo y no constituye asesoría contable ni tributaria.</p>
+        <p className="text-[10px] italic text-slate-400">{tx("Este documento es una plantilla de apoyo y no constituye asesoría contable ni tributaria.", "This document is a support template and does not constitute accounting or tax advice.")}</p>
         {modals}
       </div>
     );
@@ -1112,11 +1129,11 @@ export default function InvoicesTab({ isDemo, invoicePrefill, onPrefillConsumed 
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-extrabold text-slate-900">Empresas</h2>
-          <p className="text-sm text-slate-600">Cada empresa guarda sus datos: después solo escribís concepto y monto.</p>
+          <h2 className="text-lg font-extrabold text-slate-900">{tx("Empresas", "Companies")}</h2>
+          <p className="text-sm text-slate-600">{tx("Cada empresa guarda sus datos: después solo escribís concepto y monto.", "Each company keeps its details: afterwards you only enter a concept and amount.")}</p>
         </div>
         <button onClick={() => setCompanyForm({})} className="flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-sm font-semibold text-white hover:bg-accent-dark">
-          <Plus size={15} /> Nueva empresa
+          <Plus size={15} /> {tx("Nueva empresa", "New company")}
         </button>
       </div>
 
@@ -1127,12 +1144,12 @@ export default function InvoicesTab({ isDemo, invoicePrefill, onPrefillConsumed 
       {data.companies.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 p-10 text-center">
           <Building2 size={28} className="mx-auto text-slate-300" />
-          <p className="mt-2 text-sm font-semibold text-slate-600">Creá tu primera empresa</p>
+          <p className="mt-2 text-sm font-semibold text-slate-600">{tx("Creá tu primera empresa", "Create your first company")}</p>
           <p className="mx-auto mt-1 max-w-md text-xs text-slate-500">
-            Cargás una vez el NIT, la ciudad y cómo te pagan. De ahí en más, cada cuenta de cobro es solo concepto y monto — y el PDF sale con tu cédula y RUT adjuntos.
+            {tx("Cargás una vez el NIT, la ciudad y cómo te pagan. De ahí en más, cada cuenta de cobro es solo concepto y monto — y el PDF sale con tu cédula y RUT adjuntos.", "Enter the NIT, city and payment terms once. From then on, each invoice is just a concept and amount — and the PDF comes with your ID (cédula) and RUT attached.")}
           </p>
           <button onClick={() => setCompanyForm({})} className="mx-auto mt-4 flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white hover:bg-accent-dark">
-            <Plus size={15} /> Crear empresa
+            <Plus size={15} /> {tx("Crear empresa", "Create company")}
           </button>
         </div>
       ) : (
@@ -1147,11 +1164,11 @@ export default function InvoicesTab({ isDemo, invoicePrefill, onPrefillConsumed 
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent/10 text-accent-light"><Building2 size={18} /></span>
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-extrabold text-slate-900">{c.name}</div>
-                    <div className="truncate text-[11px] text-slate-500">{[c.doc, c.city].filter(Boolean).join(" · ") || "Sin NIT ni ciudad"}</div>
+                    <div className="truncate text-[11px] text-slate-500">{[c.doc, c.city].filter(Boolean).join(" · ") || tx("Sin NIT ni ciudad", "No NIT or city")}</div>
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
-                      <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-slate-600">{list.length} cuenta{list.length === 1 ? "" : "s"}</span>
-                      {pendiente > 0 && <span className="rounded-full bg-sky-500/15 px-2 py-0.5 font-semibold text-sky-600">${fmtNum(pendiente)} por cobrar</span>}
-                      {vencidas > 0 && <span className="rounded-full bg-quemada/15 px-2 py-0.5 font-semibold text-quemada">{vencidas} vencida{vencidas === 1 ? "" : "s"}</span>}
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-slate-600">{list.length} {list.length === 1 ? tx("cuenta", "invoice") : tx("cuentas", "invoices")}</span>
+                      {pendiente > 0 && <span className="rounded-full bg-sky-500/15 px-2 py-0.5 font-semibold text-sky-600">${fmtNum(pendiente)} {tx("por cobrar", "outstanding")}</span>}
+                      {vencidas > 0 && <span className="rounded-full bg-quemada/15 px-2 py-0.5 font-semibold text-quemada">{vencidas} {vencidas === 1 ? tx("vencida", "overdue") : tx("vencidas", "overdue")}</span>}
                     </div>
                   </div>
                 </div>
@@ -1181,8 +1198,8 @@ function ModeSwitch({ mode, setMode }) {
   );
   return (
     <div className="flex gap-1 rounded-xl bg-slate-100 p-1">
-      {btn("emito", "Yo cobro", Receipt)}
-      {btn("recibo", "Me cobran", Inbox)}
+      {btn("emito", tx("Yo cobro", "I bill"), Receipt)}
+      {btn("recibo", tx("Me cobran", "Incoming invoices"), Inbox)}
     </div>
   );
 }
@@ -1200,8 +1217,8 @@ function SectionTabs({ section, setSection, onBack }) {
   );
   return (
     <div className="inline-flex gap-1 rounded-xl bg-slate-100 p-1">
-      {tab("empresas", "Empresas", Building2)}
-      {tab("documentacion", "Mi documentación", FileText)}
+      {tab("empresas", tx("Empresas", "Companies"), Building2)}
+      {tab("documentacion", tx("Mi documentación", "My documentation"), FileText)}
     </div>
   );
 }

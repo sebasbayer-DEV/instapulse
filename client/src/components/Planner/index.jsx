@@ -18,6 +18,7 @@ import PlannerList from "./PlannerList.jsx";
 import PlannerCalendar from "./PlannerCalendar.jsx";
 import PlannerKanban from "./PlannerKanban.jsx";
 import PlannerDetail from "./PlannerDetail.jsx";
+import { tx } from "../../lib/i18n.js";
 
 export default function Planner({ demo, posts, timing }) {
   const [plan, setPlan] = useState([]);
@@ -82,9 +83,10 @@ export default function Planner({ demo, posts, timing }) {
   if (demo) {
     return (
       <p className="text-slate-600">
-        El planificador guarda tu calendario real; sal del modo demo para usarlo. Cada pieza guarda el paquete completo
-        (guion, copy y hashtags listos, editables), se agenda con fecha real, tiene su propia vista de calendario y al
-        publicarla se vincula con el post de Instagram para comparar lo estimado vs lo que rindió.
+        {tx(
+          "El planificador guarda tu calendario real; sal del modo demo para usarlo. Cada pieza guarda el paquete completo (guion, copy y hashtags listos, editables), se agenda con fecha real, tiene su propia vista de calendario y al publicarla se vincula con el post de Instagram para comparar lo estimado vs lo que rindió.",
+          "The planner stores your real calendar; leave demo mode to use it. Each piece keeps the full package (script, caption and hashtags ready and editable), gets scheduled on a real date, has its own calendar view and, once published, links to the Instagram post to compare the estimate against how it actually performed."
+        )}
       </p>
     );
   }
@@ -101,7 +103,7 @@ export default function Planner({ demo, posts, timing }) {
     try {
       const r = await importIdeasToPlan();
       setPlan(r.plan);
-      setMsg(`✅ ${r.added} ideas importadas al plan.`);
+      setMsg(tx(`✅ ${r.added} ideas importadas al plan.`, `✅ ${r.added} ideas imported to the plan.`));
     } catch (e) {
       setMsg(`⚠️ ${e.message}`);
     }
@@ -136,7 +138,7 @@ export default function Planner({ demo, posts, timing }) {
 
   const duplicate = async (item) => {
     await addPlanItem({
-      titulo: `${item.titulo} (copia)`,
+      titulo: tx(`${item.titulo} (copia)`, `${item.titulo} (copy)`),
       fecha: item.fecha,
       hora: item.hora,
       formato: item.formato,
@@ -186,15 +188,15 @@ export default function Planner({ demo, posts, timing }) {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-bold text-slate-900">🗓️ Planificador de contenido</h2>
-          <p className="text-sm text-slate-600">Organiza, planea y compara lo publicado con lo estimado.</p>
+          <h2 className="text-lg font-bold text-slate-900">🗓️ {tx("Planificador de contenido", "Content planner")}</h2>
+          <p className="text-sm text-slate-600">{tx("Organiza, planea y compara lo publicado con lo estimado.", "Organize, plan and compare what you posted against the estimate.")}</p>
         </div>
         <div className="no-print flex gap-1 rounded-xl border border-slate-200 bg-white shadow-sm p-1">
           <button
             onClick={() => setView("lista")}
             className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition ${view === "lista" ? "bg-accent text-white" : "text-slate-600 hover:text-slate-700"}`}
           >
-            <List size={14} /> Lista
+            <List size={14} /> {tx("Lista", "List")}
           </button>
           <button
             onClick={() => setView("kanban")}
@@ -206,7 +208,7 @@ export default function Planner({ demo, posts, timing }) {
             onClick={() => setView("calendario")}
             className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition ${view === "calendario" ? "bg-accent text-white" : "text-slate-600 hover:text-slate-700"}`}
           >
-            <CalendarDays size={14} /> Calendario
+            <CalendarDays size={14} /> {tx("Calendario", "Calendar")}
           </button>
         </div>
       </div>

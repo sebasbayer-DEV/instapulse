@@ -4,8 +4,9 @@ import { useState } from "react";
 import { CheckCircle2, Users, TrendingUp, Radar, Sparkles } from "lucide-react";
 import DocShell, { DocHeader, DocSection } from "./DocShell.jsx";
 import { fmtNum, fmtCOP, itemTotal, proposalTotals } from "../../lib/money.js";
+import { getLang } from "../../lib/i18n.js";
 
-const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString("es-CO", { day: "2-digit", month: "short", year: "numeric" }) : "-");
+const fmtDate = (iso, en) => (iso ? new Date(iso).toLocaleDateString(en ? "en-US" : "es-CO", { day: "2-digit", month: "short", year: "numeric" }) : "-");
 
 function MetricPill({ icon: Icon, label, value }) {
   return (
@@ -29,7 +30,8 @@ export default function ProposalView({ proposal, onAccept }) {
   const m = proposal.metricsSnapshot;
   const [accepting, setAccepting] = useState(null); // nombre del paquete en proceso
   const [accepted, setAccepted] = useState(proposal.status === "aceptada" ? proposal.acceptedPackage : null);
-  const en = proposal.language === "en";
+  // El documento sigue el idioma elegido para la propuesta; si no tiene uno, el de la interfaz.
+  const en = proposal.language ? proposal.language === "en" : getLang() === "en";
   const trm = Number(proposal.trm) || 1;
   const display = proposal.currencyDisplay || "cop";
   const primary = proposal.primaryCurrency || "COP";
@@ -56,7 +58,7 @@ export default function ProposalView({ proposal, onAccept }) {
       <div className="flex min-h-[820px] flex-col">
       {/* Portada de la empresa emisora, si configuro una. */}
       {proposal.issuer?.coverImageDataUrl && <img src={proposal.issuer.coverImageDataUrl} alt="" className="mb-6 h-36 w-full rounded-lg object-cover" />}
-      <DocHeader branding={proposal.branding} title={proposal.title || (en ? "Commercial proposal" : "Propuesta comercial")} subtitle={fmtDate(proposal.createdAt)} />
+      <DocHeader branding={proposal.branding} title={proposal.title || (en ? "Commercial proposal" : "Propuesta comercial")} subtitle={fmtDate(proposal.createdAt, en)} />
 
       <div className="mt-8">
         <div className="text-xs font-bold uppercase tracking-widest text-slate-500">{en ? "Prepared for" : "Preparada para"}</div>
@@ -88,21 +90,21 @@ export default function ProposalView({ proposal, onAccept }) {
 
       {/* Por que trabajar conmigo: metricas reales de la cuenta */}
       {m && (
-        <DocSection color={color} title="¿Por qué trabajar conmigo?">
+        <DocSection color={color} title={en ? "Why work with me?" : "¿Por qué trabajar conmigo?"}>
           <p className="mb-3 text-xs text-slate-500">
-            Números reales de <b>@{m.username}</b>, tomados directamente de Instagram — no promesas.
+            {en ? <>Real numbers from <b>@{m.username}</b>, pulled straight from Instagram — not promises.</> : <>Números reales de <b>@{m.username}</b>, tomados directamente de Instagram — no promesas.</>}
           </p>
           <div className="grid grid-cols-2 gap-3">
-            <MetricPill icon={Users} label="Seguidores" value={fmtNum(m.followersCount)} />
-            <MetricPill icon={TrendingUp} label={m.erBadge ? `Engagement — ${m.erBadge} para su rango` : "Engagement promedio"} value={`${m.avgER ?? "-"}%`} />
-            <MetricPill icon={Radar} label="Alcance promedio por publicación" value={fmtNum(m.avgReach)} />
-            <MetricPill icon={Sparkles} label="Formato más fuerte" value={m.bestFormat || "-"} />
+            <MetricPill icon={Users} label={en ? "Followers" : "Seguidores"} value={fmtNum(m.followersCount)} />
+            <MetricPill icon={TrendingUp} label={m.erBadge ? (en ? `Engagement — ${m.erBadge} for its range` : `Engagement — ${m.erBadge} para su rango`) : (en ? "Average engagement" : "Engagement promedio")} value={`${m.avgER ?? "-"}%`} />
+            <MetricPill icon={Radar} label={en ? "Average reach per post" : "Alcance promedio por publicación"} value={fmtNum(m.avgReach)} />
+            <MetricPill icon={Sparkles} label={en ? "Strongest format" : "Formato más fuerte"} value={m.bestFormat || "-"} />
           </div>
         </DocSection>
       )}
 
       {/* Paquetes heredados */}
-      {!items.length && <DocSection color={color} title="Opciones de colaboración">
+      {!items.length && <DocSection color={color} title={en ? "Collaboration options" : "Opciones de colaboración"}>
         <div className={`grid gap-4 ${proposal.packages.length > 1 ? "sm:grid-cols-" + Math.min(proposal.packages.length, 3) : ""}`}>
           {proposal.packages.map((pkg) => {
             const isAccepted = accepted === pkg.name;
@@ -114,7 +116,7 @@ export default function ProposalView({ proposal, onAccept }) {
               >
                 {pkg.recommended && (
                   <span className="absolute -top-2.5 left-4 rounded-full px-2 py-0.5 text-[10px] font-bold text-white" style={{ background: color }}>
-                    Recomendado
+                    {en ? "Recommended" : "Recomendado"}
                   </span>
                 )}
                 <div className="text-base font-extrabold text-slate-900">{pkg.name}</div>
@@ -135,7 +137,7 @@ export default function ProposalView({ proposal, onAccept }) {
                     className={`no-print mt-3 rounded-lg px-3 py-2 text-xs font-bold text-white transition disabled:opacity-50 ${isAccepted ? "" : "hover:opacity-90"}`}
                     style={{ background: isAccepted ? "#10b981" : color }}
                   >
-                    {isAccepted ? "✓ Propuesta aceptada" : accepting === pkg.name ? "Aceptando…" : "Aceptar esta opción"}
+                    {isAccepted ? (en ? "✓ Proposal accepted" : "✓ Propuesta aceptada") : accepting === pkg.name ? (en ? "Accepting…" : "Aceptando…") : (en ? "Accept this option" : "Aceptar esta opción")}
                   </button>
                 )}
               </div>
@@ -144,7 +146,9 @@ export default function ProposalView({ proposal, onAccept }) {
         </div>
         {accepted && (
           <p className="mt-3 rounded-lg bg-sana/10 p-3 text-center text-xs font-semibold text-sana">
-            ¡Gracias! La aceptación fue registrada{accepted !== true ? ` (paquete: ${accepted})` : ""}. El creador se pondrá en contacto para coordinar los siguientes pasos.
+            {en
+              ? <>Thank you! Your acceptance was recorded{accepted !== true ? ` (package: ${accepted})` : ""}. The creator will get in touch to coordinate next steps.</>
+              : <>¡Gracias! La aceptación fue registrada{accepted !== true ? ` (paquete: ${accepted})` : ""}. El creador se pondrá en contacto para coordinar los siguientes pasos.</>}
           </p>
         )}
       </DocSection>}

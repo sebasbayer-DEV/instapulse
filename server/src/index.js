@@ -76,6 +76,7 @@ import { resolveShare } from "./lib/shareIndex.js";
 import { quota, getUsage } from "./lib/quota.js";
 import { rememberFbUser, deleteIgAccount, deleteFbUser, getDeletionRequest, parseSignedRequest } from "./lib/dataDeletion.js";
 import * as rateFormula from "./config/rateFormula.js";
+import { langOf, tx, translateErrorDetails, translateErrorText } from "./lib/lang.js";
 
 dotenv.config();
 
@@ -104,6 +105,14 @@ app.use(cors());
 // adjunto que acepta Gmail, así que nada que entre acá lo va a superar.
 app.use(express.json({ limit: "25mb" }));
 
+// Idioma del pedido: el cliente manda X-Lang: es|en en cada llamada (cors()
+// sin opciones refleja los headers pedidos en el preflight, asi que X-Lang
+// ya esta permitido). req.lang = "es" por defecto.
+app.use((req, res, next) => {
+  req.lang = langOf(req);
+  next();
+});
+
 // ------------------------------------------------------------
 //  Frontend compilado (producción).
 //  El client llama a /api/... con rutas relativas, así que en prod lo
@@ -125,10 +134,14 @@ if (HAS_CLIENT_BUILD) {
   // dice el HTML, y sin esto recibiria el index.html del fallback en vez del
   // JS. Es el que mantiene vivo el acceso de respaldo cuando el dominio
   // propio falla.
+  app.use("/creatorpulse", express.static(CLIENT_DIST));
+  // Ruta vieja (la app se llamaba InstaPulse): Netlify ya redirige
+  // /instapulse -> /creatorpulse, esto cubre el acceso directo por Railway.
   app.use("/instapulse", express.static(CLIENT_DIST));
 }
 
 // Pequeno helper para mandar errores interpretados a la UI de forma uniforme.
+// Con X-Lang: en, el mensaje y la pista se traducen (lib/lang.js).
 function sendError(res, err) {
   const details = err.details || {
     status: 500,
@@ -136,7 +149,7 @@ function sendError(res, err) {
     message: err.message || "Error interno del servidor.",
     hint: "Revisa los logs del backend.",
   };
-  res.status(details.status || 500).json({ ok: false, error: details });
+  res.status(details.status || 500).json({ ok: false, error: translateErrorDetails(details, langOf(res.req)) });
 }
 
 // ---- Auth por request (multi-cuenta, sin base de datos) ----
@@ -445,6 +458,7 @@ app.get("/api/report", requireIgAuth, async (req, res) => {
     const analysis = analyze({
       account: account.profile,
       media: media.media,
+      lang: req.lang,
     });
 
     // Si ya se corrio la categorizacion / ideas con IA, se adjuntan al reporte.
@@ -541,7 +555,7 @@ app.post("/api/transcribe", requireIgAuth, quota("transcripcion"), async (req, r
   try {
     // Usa URLs frescas (las media_url expiran): refresco forzado del listado.
     const mediaData = await getMediaData(limit, true, req.ig);
-    const results = await transcribeMediaBatch(req.ig.igUserId, mediaData.media, DEEPGRAM_API_KEY, { concurrency: 3, force, openaiKey: OPENAI_API_KEY });
+    const results = await transcribeMediaBatch(req.ig.igUserId, mediaData.media, DEEPGRAM_API_KEY, { concurrency: 3, force, openaiKey: OPENAI_API_KEY, lang: req.lang });
 
     const list = Object.values(results);
     const summary = {
@@ -587,7 +601,7 @@ app.post("/api/transcribe/:mediaId", requireIgAuth, quota("transcripcion"), asyn
     if (!media) {
       return sendError(res, { details: { status: 404, type: "media", message: "Publicación no encontrada.", hint: "" } });
     }
-    const result = await transcribeMedia({ igUserId: req.ig.igUserId, mediaId: media.id, mediaUrl: media.mediaUrl, apiKey: DEEPGRAM_API_KEY, force, caption: media.caption, thumbnailUrl: media.thumbnailUrl, openaiKey: OPENAI_API_KEY });
+    const result = await transcribeMedia({ igUserId: req.ig.igUserId, mediaId: media.id, mediaUrl: media.mediaUrl, apiKey: DEEPGRAM_API_KEY, force, caption: media.caption, thumbnailUrl: media.thumbnailUrl, openaiKey: OPENAI_API_KEY, lang: req.lang });
     if (result.error) {
       return sendError(res, { details: { status: 400, type: "transcripcion", message: result.error, hint: "" } });
     }
@@ -640,7 +654,7 @@ app.post("/api/categorize", requireIgAuth, quota("analisis"), async (req, res) =
       captions: analysis.deepContent?.captions?.insights || [],
       hashtags: analysis.deepContent?.hashtags?.recomendacion || "",
     };
-    const result = await categorizeContent(req.ig.igUserId, mediaData.media, { apiKey: OPENAI_API_KEY, force, context });
+    const result = await categorizeContent(req.ig.igUserId, mediaData.media, { apiKey: OPENAI_API_KEY, force, context, lang: req.lang });
     if (!result.ok) {
       return sendError(res, {
         details: { status: 400, type: "categorizacion", message: result.error, hint: "" },
@@ -699,7 +713,7 @@ app.post("/api/ideas", requireIgAuth, quota("analisis"), async (req, res) => {
       ejemplos,
     };
 
-    const result = await generateIdeas(ig.igUserId, context, { apiKey: OPENAI_API_KEY, force });
+    const result = await generateIdeas(ig.igUserId, context, { apiKey: OPENAI_API_KEY, force, lang: req.lang });
     if (!result.ok) {
       return sendError(res, { details: { status: 400, type: "ideas", message: result.error, hint: "" } });
     }
@@ -749,7 +763,7 @@ app.post("/api/posts/:mediaId/insight", requireIgAuth, quota("analisis"), async 
     const withReach = analysis.posts.filter((p) => typeof p.insights?.reach === "number");
     const accountAvgReach = withReach.length ? withReach.reduce((s, p) => s + p.insights.reach, 0) / withReach.length : 0;
 
-    const result = await generatePostInsight(ig.igUserId, { post, categoria, hook, accountAvgER, accountAvgReach }, { apiKey: OPENAI_API_KEY, force });
+    const result = await generatePostInsight(ig.igUserId, { post, categoria, hook, accountAvgER, accountAvgReach }, { apiKey: OPENAI_API_KEY, force, lang: req.lang });
     if (!result.ok) {
       return sendError(res, { details: { status: 400, type: "resumen_post", message: result.error, hint: "" } });
     }
@@ -788,7 +802,7 @@ app.post("/api/sentiment", requireIgAuth, quota("analisis"), async (req, res) =>
         },
       });
     }
-    const result = await analyzeSentiment(ig.igUserId, commentsData, { apiKey: OPENAI_API_KEY, force });
+    const result = await analyzeSentiment(ig.igUserId, commentsData, { apiKey: OPENAI_API_KEY, force, lang: req.lang });
     if (!result.ok) {
       return sendError(res, { details: { status: 400, type: "sentimiento", message: result.error, hint: "" } });
     }
@@ -826,7 +840,7 @@ app.post("/api/predict", requireIgAuth, quota("analisis"), async (req, res) => {
       recetaGanadora: analysis.winningFormula?.ok ? analysis.winningFormula.template.join(" ") : null,
     };
 
-    const result = await predictPost({ descripcion, formato, tieneCTA, dia, hora }, ctx, { apiKey: OPENAI_API_KEY });
+    const result = await predictPost({ descripcion, formato, tieneCTA, dia, hora }, ctx, { apiKey: OPENAI_API_KEY, lang: req.lang });
     if (!result.ok) {
       return sendError(res, { details: { status: 400, type: "prediccion", message: result.error, hint: "" } });
     }
@@ -980,19 +994,20 @@ app.post("/api/chat", requireIgAuth, quota("chat"), async (req, res) => {
       conversationId,
       webSearch: webSearch !== false,
       signal: abort.signal,
+      lang: req.lang,
       onDelta: (delta) => sse({ delta }),
       onStatus: (status) => sse({ status }),
       onPreview: (preview) => sse({ preview }),
     });
     if (!result.ok) {
-      sse({ error: result.error });
+      sse({ error: translateErrorText(result.error, req.lang) });
     } else {
       sse({ done: true, reply: result.reply, messages: result.messages, conversationId: result.conversationId, title: result.title, truncated: result.truncated });
     }
   } catch (err) {
     if (!abort.signal.aborted) {
       console.error("\n[/api/chat] ERROR:", err.details || err.message, "\n");
-      sse({ error: err.message || "Error en el chat." });
+      sse({ error: err.message || tx(req.lang, "Error en el chat.", "Chat error.") });
     }
   } finally {
     clearInterval(heartbeat);
@@ -1023,7 +1038,7 @@ app.post("/api/chat/plan", requireIgAuth, quota("chat"), async (req, res) => {
 
   try {
     // Las respuestas del copiloto ya vienen separadas: se agendan sin IA.
-    const extracted = msg.structured?.script ? structuredToPlanItem(msg.structured) : await extractPlanItem(msg.content, { apiKey: OPENAI_API_KEY });
+    const extracted = msg.structured?.script ? structuredToPlanItem(msg.structured, req.lang) : await extractPlanItem(msg.content, { apiKey: OPENAI_API_KEY, lang: req.lang });
     const prediccion = await heuristicPrediction(ig, extracted);
     const item = addPlanItem(ig.igUserId, { ...extracted, estado: "planeado", sourceMessageId: messageId, prediccion });
     console.log(`\n[/api/chat/plan] "${item.titulo}" agendado (${item.fecha || "sin fecha"} ${item.hora || ""}).`);
@@ -1112,7 +1127,7 @@ app.post("/api/planner/:id/complete", requireIgAuth, quota("chat"), async (req, 
 
   try {
     const ctx = await buildStrategistContext(ig);
-    const { missing, values } = await completePlanFields(item, ctx, { apiKey: OPENAI_API_KEY });
+    const { missing, values } = await completePlanFields(item, ctx, { apiKey: OPENAI_API_KEY, lang: req.lang });
     // Solo se rellenan los campos que estaban vacios; lo escrito nunca se pisa.
     const patch = {};
     for (const k of missing) if (String(values[k] || "").trim()) patch[k] = values[k];
@@ -1388,6 +1403,7 @@ app.post("/api/planner/:id/reference/adapt", requireIgAuth, quota("guiones"), as
       openaiKey: OPENAI_API_KEY,
       misHashtags,
       transcriptYaHecho: { transcript: item.refTranscript, source: item.refTranscriptSource },
+      lang: req.lang,
     });
     if (!out.ok) {
       const e = new Error(out.error);
@@ -1605,8 +1621,12 @@ app.get("/api/find-ig-user-id", requireIgToken, async (req, res) => {
       ok: true,
       pages,
       sugerencia: withIg.length
-        ? `Cuenta de Instagram encontrada: ${withIg[0].igUserId}`
-        : "Ninguna página tiene una cuenta de Instagram Business vinculada. Vincula tu IG a una página de Facebook.",
+        ? tx(req.lang, `Cuenta de Instagram encontrada: ${withIg[0].igUserId}`, `Instagram account found: ${withIg[0].igUserId}`)
+        : tx(
+            req.lang,
+            "Ninguna página tiene una cuenta de Instagram Business vinculada. Vincula tu IG a una página de Facebook.",
+            "No Page has an Instagram Business account linked. Link your IG to a Facebook Page."
+          ),
     });
   } catch (err) {
     console.error("\n[/api/find-ig-user-id] ERROR:", err.details || err.message, "\n");
@@ -1745,7 +1765,7 @@ app.post("/api/meta/deauthorize", express.urlencoded({ extended: false }), (req,
 
 app.get("/api/meta/data-deletion/:code", (req, res) => {
   const request = getDeletionRequest(req.params.code);
-  if (!request) return res.status(404).json({ ok: false, error: { message: "No encontramos una solicitud con ese código." } });
+  if (!request) return res.status(404).json({ ok: false, error: { message: tx(req.lang, "No encontramos una solicitud con ese código.", "We couldn't find a request with that code.") } });
   res.json({ ok: true, request: { status: request.status, at: request.at } });
 });
 
@@ -1963,7 +1983,7 @@ app.get("/api/viral/suggestions", requireIgAuth, quota("analisis", { when: (req)
         hashtags: analysis.deepContent?.hashtags,
         ejemplos,
       },
-      { apiKey: OPENAI_API_KEY, force }
+      { apiKey: OPENAI_API_KEY, force, lang: req.lang }
     );
 
     if (!out.ok) {
@@ -2074,6 +2094,7 @@ app.post("/api/viral/search", requireIgAuth, quota("viral"), async (req, res) =>
     const out = await viralSearch(req.ig.igUserId, req.body || {}, {
       openaiKey: OPENAI_API_KEY,
       refresh: req.query.refresh === "1",
+      lang: req.lang,
     });
     // Queda en el historial para poder volver a abrirla después sin gastar.
     const guardada = recordViralSearch(req.ig.igUserId, { params: out.params || req.body, result: out });
@@ -2167,6 +2188,7 @@ app.post("/api/viral/adapt", requireIgAuth, quota("guiones"), async (req, res) =
       openaiKey: OPENAI_API_KEY,
       deepgramKey: DEEPGRAM_API_KEY,
       misHashtags,
+      lang: req.lang,
     });
     if (!out.ok) {
       const e = new Error(out.error);
@@ -2239,7 +2261,7 @@ app.post("/api/viral/ideas/:id/revise", requireIgAuth, quota("guiones"), async (
     // Si el cliente manda el guion editado, se revisa ESE (todavía sin guardar).
     const base = req.body?.guion ? { ...idea, guion: { ...idea.guion, ...req.body.guion } } : idea;
 
-    const out = await reviseViralScript(base, req.body?.instrucciones, { openaiKey: OPENAI_API_KEY });
+    const out = await reviseViralScript(base, req.body?.instrucciones, { openaiKey: OPENAI_API_KEY, lang: req.lang });
     if (!out.ok) {
       const e = new Error(out.error);
       e.status = 400;
@@ -2366,7 +2388,7 @@ app.delete("/api/billing/email", requireIgAuth, (req, res) => {
 // con un cliente real.
 app.post("/api/billing/email/test", requireIgAuth, async (req, res) => {
   try {
-    const info = await sendTestMail(req.ig.igUserId);
+    const info = await sendTestMail(req.ig.igUserId, { lang: req.lang });
     console.log(`\n[/api/billing/email/test] Mail de prueba enviado (${info.accepted.join(", ")}).`);
     res.json({ ok: true, sentTo: info.accepted[0] || null });
   } catch (err) {

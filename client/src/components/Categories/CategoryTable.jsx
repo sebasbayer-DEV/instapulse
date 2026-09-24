@@ -5,16 +5,17 @@ import { useMemo, useState } from "react";
 import { Download } from "lucide-react";
 import { categoryIcon, categoryColor } from "../../lib/categoryVisuals.js";
 import { fmtNumber } from "../../lib/categoryStats.js";
+import { tx } from "../../lib/i18n.js";
 
 const SORTS = {
-  avgER: { label: "Engagement Rate", key: (c) => c.avgER },
-  avgReach: { label: "Alcance promedio", key: (c) => c.stats.avgReach },
-  totalInteractions: { label: "Interacciones totales", key: (c) => c.stats.totalInteractions },
-  count: { label: "Posts", key: (c) => c.count },
+  avgER: { label: () => "Engagement Rate", key: (c) => c.avgER },
+  avgReach: { label: () => tx("Alcance promedio", "Avg. reach"), key: (c) => c.stats.avgReach },
+  totalInteractions: { label: () => tx("Interacciones totales", "Total interactions"), key: (c) => c.stats.totalInteractions },
+  count: { label: () => "Posts", key: (c) => c.count },
 };
 
 function exportCsv(rows) {
-  const header = ["Categoria", "Posts", "Alcance promedio", "Engagement Rate", "Interacciones totales", "Tendencia"];
+  const header = [tx("Categoria", "Category"), "Posts", tx("Alcance promedio", "Avg. reach"), "Engagement Rate", tx("Interacciones totales", "Total interactions"), tx("Tendencia", "Trend")];
   const lines = rows.map((c) =>
     [c.nombre, c.count, Math.round(c.stats.avgReach), `${c.avgER}%`, c.stats.totalInteractions, c.stats.trendPct != null ? `${c.stats.trendPct}%` : ""]
       .map((v) => `"${String(v).replace(/"/g, '""')}"`)
@@ -25,7 +26,7 @@ function exportCsv(rows) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = "categorias.csv";
+  a.download = tx("categorias.csv", "categories.csv");
   a.click();
   URL.revokeObjectURL(url);
 }
@@ -54,7 +55,7 @@ export default function CategoryTable({ categorias, selectedId, onSelect }) {
   return (
     <div className="rounded-2xl border border-slate-200 bg-white shadow-sm print-card">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 p-4">
-        <h2 className="text-base font-bold text-slate-900">Rendimiento por categoría</h2>
+        <h2 className="text-base font-bold text-slate-900">{tx("Rendimiento por categoría", "Performance by category")}</h2>
         <div className="no-print flex items-center gap-2">
           <select
             value={sortKey}
@@ -63,7 +64,7 @@ export default function CategoryTable({ categorias, selectedId, onSelect }) {
           >
             {Object.entries(SORTS).map(([key, s]) => (
               <option key={key} value={key}>
-                {s.label}
+                {s.label()}
               </option>
             ))}
           </select>
@@ -71,7 +72,7 @@ export default function CategoryTable({ categorias, selectedId, onSelect }) {
             onClick={() => exportCsv(rows)}
             className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white shadow-sm px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
           >
-            <Download size={13} /> Exportar
+            <Download size={13} /> {tx("Exportar", "Export")}
           </button>
         </div>
       </div>
@@ -80,12 +81,12 @@ export default function CategoryTable({ categorias, selectedId, onSelect }) {
         <table className="w-full text-sm">
           <thead>
             <tr className="text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-              <th className="px-4 py-2">Categoría</th>
+              <th className="px-4 py-2">{tx("Categoría", "Category")}</th>
               <th className="px-3 py-2 text-right">Posts</th>
-              <th className="px-3 py-2 text-right">Alcance prom.</th>
+              <th className="px-3 py-2 text-right">{tx("Alcance prom.", "Avg. reach")}</th>
               <th className="px-3 py-2">Engagement Rate</th>
-              <th className="px-3 py-2 text-right">Interacciones</th>
-              <th className="px-3 py-2 text-right">Tendencia</th>
+              <th className="px-3 py-2 text-right">{tx("Interacciones", "Interactions")}</th>
+              <th className="px-3 py-2 text-right">{tx("Tendencia", "Trend")}</th>
             </tr>
           </thead>
           <tbody>
@@ -137,7 +138,7 @@ export default function CategoryTable({ categorias, selectedId, onSelect }) {
       </div>
 
       <div className="border-t border-slate-200 px-4 py-3 text-xs text-slate-500">
-        Mostrando {rows.length} de {rows.length} categorías
+        {tx(`Mostrando ${rows.length} de ${rows.length} categorías`, `Showing ${rows.length} of ${rows.length} categories`)}
       </div>
     </div>
   );

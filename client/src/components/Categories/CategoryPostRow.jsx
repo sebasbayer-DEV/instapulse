@@ -1,16 +1,17 @@
 // Fila compacta de una publicacion dentro del panel de detalle de categoria
 // (lista "Mejores publicaciones" y pestana "Publicaciones").
 import { fmtNumber } from "../../lib/categoryStats.js";
+import { tx, locale } from "../../lib/i18n.js";
 
 function tipoLabel(post) {
   if (post.mediaProductType === "REELS") return "Reel";
-  if (post.mediaProductType === "STORY") return "Historia";
+  if (post.mediaProductType === "STORY") return tx("Historia", "Story");
   return "Post";
 }
 
 export default function CategoryPostRow({ post }) {
   const date = post.timestamp
-    ? new Date(post.timestamp).toLocaleDateString("es", { day: "2-digit", month: "short", year: "2-digit" })
+    ? new Date(post.timestamp).toLocaleDateString(locale(), { day: "2-digit", month: "short", year: "2-digit" })
     : "";
   const reach = post.insights?.reach;
   const interactions = post.insights?.total_interactions;
@@ -45,11 +46,11 @@ export default function CategoryPostRow({ post }) {
       <div className="flex shrink-0 gap-4 text-right">
         <div>
           <div className="text-sm font-semibold text-slate-900">{fmtNumber(reach)}</div>
-          <div className="text-[10px] text-slate-500">Alcance</div>
+          <div className="text-[10px] text-slate-500">{tx("Alcance", "Reach")}</div>
         </div>
         <div>
           <div className="text-sm font-semibold text-slate-900">{fmtNumber(interactions)}</div>
-          <div className="text-[10px] text-slate-500">Interacc.</div>
+          <div className="text-[10px] text-slate-500">{tx("Interacc.", "Interact.")}</div>
         </div>
         <div>
           <div className="text-sm font-semibold text-sky-600">{post.engagementRate != null ? `${post.engagementRate}%` : "-"}</div>

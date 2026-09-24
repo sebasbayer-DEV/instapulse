@@ -10,6 +10,7 @@
 import fs from "fs";
 import crypto from "crypto";
 import OpenAI from "openai";
+import { withLang } from "./lang.js";
 import { accountCacheFile } from "./accountStore.js";
 
 const MODEL = "gpt-4o";
@@ -65,7 +66,7 @@ const SCHEMA = {
   required: ["resumen", "sentimiento", "temasPositivos", "temasNegativos", "preguntasFrecuentes", "spam", "recomendaciones"],
 };
 
-async function callModel(comentarios, apiKey) {
+async function callModel(comentarios, apiKey, lang = "es") {
   const client = new OpenAI({ apiKey });
   const system =
     "Eres un analista de comunidad de Instagram. Analizas los comentarios reales de una cuenta " +
@@ -89,7 +90,7 @@ async function callModel(comentarios, apiKey) {
   const res = await client.chat.completions.create({
     model: MODEL,
     messages: [
-      { role: "system", content: system },
+      { role: "system", content: withLang(system, lang) },
       { role: "user", content: prompt },
     ],
     response_format: { type: "json_schema", json_schema: { name: "analisis_comentarios", strict: true, schema: SCHEMA } },
@@ -103,7 +104,7 @@ async function callModel(comentarios, apiKey) {
  * Analiza el sentimiento de un conjunto de posts con comentarios.
  * @param commentsData salida de fetchComments()
  */
-export async function analyzeSentiment(igUserId, commentsData, { apiKey, force = false } = {}) {
+export async function analyzeSentiment(igUserId, commentsData, { apiKey, force = false, lang = "es" } = {}) {
   const posts = commentsData?.posts || [];
   // Aplana y limita para no exceder el contexto (max ~400 comentarios).
   const flat = [];
@@ -126,11 +127,12 @@ export async function analyzeSentiment(igUserId, commentsData, { apiKey, force =
   }
   if (!apiKey) return { ok: false, error: "Falta OPENAI_API_KEY en el .env." };
 
-  const out = await callModel(flat, apiKey);
+  const out = await callModel(flat, apiKey, lang);
 
   const payload = {
     ok: true,
     hash,
+    lang, // idioma del texto generado (la cache no se invalida por idioma)
     generatedAt: new Date().toISOString(),
     totalComentarios: commentsData.totalComentarios,
     postsAnalizados: posts.length,

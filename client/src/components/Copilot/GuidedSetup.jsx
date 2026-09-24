@@ -3,6 +3,7 @@
 // deja decidir todo al copiloto.
 import { useState } from "react";
 import { Sparkles } from "lucide-react";
+import { tx } from "../../lib/i18n.js";
 
 export default function GuidedSetup({ setup, active, onSubmit, onAuto }) {
   const questions = setup?.questions || [];
@@ -13,7 +14,7 @@ export default function GuidedSetup({ setup, active, onSubmit, onAuto }) {
 
   const submit = () => {
     const lines = questions.map((q) => `${q.label} ${q.options.find((x) => x.value === choice[q.id])?.label || choice[q.id]}`);
-    onSubmit(`${lines.join("\n")}${idea.trim() ? `\nIdea central: ${idea.trim()}` : ""}\nGenera el guion.`);
+    onSubmit(`${lines.join("\n")}${idea.trim() ? `\n${tx("Idea central", "Core idea")}: ${idea.trim()}` : ""}\n${tx("Genera el guion.", "Write the script.")}`);
   };
 
   return (
@@ -41,19 +42,19 @@ export default function GuidedSetup({ setup, active, onSubmit, onAuto }) {
                   );
                 })}
               </div>
-              {rec?.reason && <p className="mt-1.5 text-[11px] text-slate-500"><strong className="text-slate-600">Recomendado: {rec.label}.</strong> {rec.reason}</p>}
+              {rec?.reason && <p className="mt-1.5 text-[11px] text-slate-500"><strong className="text-slate-600">{tx("Recomendado", "Recommended")}: {rec.label}.</strong> {rec.reason}</p>}
             </div>
           );
         })}
         <div>
-          <p className="text-sm font-extrabold text-slate-900">Idea central</p>
-          <input value={idea} onChange={(e) => setIdea(e.target.value)} disabled={!active} placeholder="En una frase, ¿de qué va?" className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-ambar focus:outline-none" />
+          <p className="text-sm font-extrabold text-slate-900">{tx("Idea central", "Core idea")}</p>
+          <input value={idea} onChange={(e) => setIdea(e.target.value)} disabled={!active} placeholder={tx("En una frase, ¿de qué va?", "In one sentence, what’s it about?")} className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-ambar focus:outline-none" />
         </div>
       </div>
       {active && (
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          <button onClick={submit} className="flex items-center gap-1.5 rounded-lg bg-ambar px-4 py-2 text-sm font-extrabold text-carbon hover:brightness-95"><Sparkles size={14} /> Generar guion</button>
-          <button onClick={onAuto} className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100">Hazlo por mí</button>
+          <button onClick={submit} className="flex items-center gap-1.5 rounded-lg bg-ambar px-4 py-2 text-sm font-extrabold text-carbon hover:brightness-95"><Sparkles size={14} /> {tx("Generar guion", "Write script")}</button>
+          <button onClick={onAuto} className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100">{tx("Hazlo por mí", "Do it for me")}</button>
         </div>
       )}
     </div>

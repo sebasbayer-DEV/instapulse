@@ -6,13 +6,14 @@
 import { useEffect, useState } from "react";
 import { Check, Loader2 } from "lucide-react";
 import monograma from "../../assets/monograma.png";
+import { tx } from "../../lib/i18n.js";
 
-const STEPS = [
-  "Conectando con Instagram",
-  "Descargando tus publicaciones",
-  "Midiendo alcance y engagement",
-  "Calculando la salud de tu cuenta",
-  "Armando tu panel",
+const STEPS = () => [
+  tx("Conectando con Instagram", "Connecting to Instagram"),
+  tx("Descargando tus publicaciones", "Downloading your posts"),
+  tx("Midiendo alcance y engagement", "Measuring reach and engagement"),
+  tx("Calculando la salud de tu cuenta", "Calculating your account health"),
+  tx("Armando tu panel", "Building your dashboard"),
 ];
 const STEP_MS = 1600;
 
@@ -27,7 +28,8 @@ export default function LoadingState() {
     const id = setInterval(() => setElapsed(Date.now() - start), 120);
     return () => clearInterval(id);
   }, []);
-  const step = Math.min(STEPS.length - 1, Math.floor(elapsed / STEP_MS));
+  const steps = STEPS();
+  const step = Math.min(steps.length - 1, Math.floor(elapsed / STEP_MS));
   // Curva que se acerca a 95% sin tocarlo: ~60% a los 4 s, ~85% a los 9 s.
   const pct = Math.round(95 * (1 - Math.exp(-elapsed / 4500)));
 
@@ -57,13 +59,13 @@ export default function LoadingState() {
               <img src={monograma} alt="" className="relative h-11 w-11 rounded-xl shadow" />
             </div>
             <div>
-              <p className="text-base font-extrabold text-carbon">Preparando tu panel</p>
-              <p className="text-xs text-slate-500">Esto toma unos segundos</p>
+              <p className="text-base font-extrabold text-carbon">{tx("Preparando tu panel", "Preparing your dashboard")}</p>
+              <p className="text-xs text-slate-500">{tx("Esto toma unos segundos", "This takes a few seconds")}</p>
             </div>
           </div>
 
           <ul className="mt-5 space-y-2.5">
-            {STEPS.map((label, i) => {
+            {steps.map((label, i) => {
               const done = i < step;
               const active = i === step;
               return (

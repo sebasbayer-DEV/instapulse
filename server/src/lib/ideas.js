@@ -11,6 +11,7 @@ import fs from "fs";
 import crypto from "crypto";
 import OpenAI from "openai";
 import { accountCacheFile } from "./accountStore.js";
+import { withLang, tx } from "./lang.js";
 
 const MODEL = "gpt-4o";
 const cap = (s = "") => s.charAt(0).toUpperCase() + s.slice(1);
@@ -24,10 +25,13 @@ export function getCachedIdeas(igUserId) {
 }
 
 // --- Mezcla de formatos recomendada (por mediana de alcance) ---
-function recommendFormatMix(byFormat = {}) {
-  const label = { REELS: "Reels", FEED: "Posts/Carruseles", CAROUSEL_ALBUM: "Carruseles" };
+function recommendFormatMix(byFormat = {}, lang = "es") {
+  const label =
+    lang === "en"
+      ? { REELS: "Reels", FEED: "Posts/Carousels", CAROUSEL_ALBUM: "Carousels" }
+      : { REELS: "Reels", FEED: "Posts/Carruseles", CAROUSEL_ALBUM: "Carruseles" };
   const entries = Object.entries(byFormat).filter(([, v]) => v.medianReach > 0);
-  if (!entries.length) return { mix: [], texto: "Sin datos de formatos." };
+  if (!entries.length) return { mix: [], texto: tx(lang, "Sin datos de formatos.", "No format data.") };
   const total = entries.reduce((s, [, v]) => s + v.medianReach, 0);
   const mix = entries
     .map(([fmt, v]) => ({ formato: label[fmt] || fmt, pct: Math.round((v.medianReach / total) * 100), medianReach: v.medianReach }))
@@ -76,7 +80,7 @@ const SCHEMA = {
   required: ["resumen", "copyPatterns", "ideas"],
 };
 
-async function callModel(context, apiKey) {
+async function callModel(context, apiKey, lang = "es") {
   const client = new OpenAI({ apiKey });
 
   const system =
@@ -116,7 +120,13 @@ async function callModel(context, apiKey) {
   const res = await client.chat.completions.create({
     model: MODEL,
     messages: [
-      { role: "system", content: system },
+      {
+        role: "system",
+        content: withLang(
+          system,
+          lang
+        ) + (lang === "en" ? " The 'formato' field must stay exactly 'Reel', 'Carrusel' or 'Foto'." : ""),
+      },
       { role: "user", content: prompt },
     ],
     response_format: { type: "json_schema", json_schema: { name: "ideas_contenido", strict: true, schema: SCHEMA } },
@@ -131,7 +141,7 @@ async function callModel(context, apiKey) {
  * Genera el plan de ideas para 2 semanas.
  * @param context { username, baselineER, categorizacion, timing, byFormat, ejemplos }
  */
-export async function generateIdeas(igUserId, context, { apiKey, force = false } = {}) {
+export async function generateIdeas(igUserId, context, { apiKey, force = false, lang = "es" } = {}) {
   const cats = context.categorizacion?.categorias || [];
   const hooks = context.categorizacion?.hooks || [];
   if (cats.length < 2) {
@@ -160,14 +170,15 @@ export async function generateIdeas(igUserId, context, { apiKey, force = false }
     ejemplos: context.ejemplos || [],
   };
 
-  const out = await callModel(modelContext, apiKey);
+  const out = await callModel(modelContext, apiKey, lang);
 
-  const formatMix = recommendFormatMix(context.byFormat);
+  const formatMix = recommendFormatMix(context.byFormat, lang);
   const calendario = buildSchedule(out.ideas, context.timing);
 
   const payload = {
     ok: true,
     hash,
+    lang, // idioma del texto generado (la cache no se invalida por idioma)
     generatedAt: new Date().toISOString(),
     resumen: out.resumen,
     copyPatterns: out.copyPatterns,
