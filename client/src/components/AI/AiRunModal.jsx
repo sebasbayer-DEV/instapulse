@@ -163,7 +163,7 @@ export default function AiRunModal({ job, lastRunAt, onStart, onSnooze, onClose,
           {phase === "countdown" && (
             <>
               <p className="text-sm leading-relaxed text-slate-700">
-                El primer día de cada mes InstaPulse transcribe tus videos nuevos y corre el{" "}
+                El primer día de cada mes Creator Pulse transcribe tus videos nuevos y corre el{" "}
                 <strong>análisis profundo con IA</strong> para darte el diagnóstico y el plan de{" "}
                 {monthName().split(" ")[0].toLowerCase()}. Arranca solo en {Math.max(left, 0)} segundos.
               </p>

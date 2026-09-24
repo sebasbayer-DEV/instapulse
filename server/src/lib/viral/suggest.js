@@ -1,7 +1,7 @@
 // ============================================================
 //  VIRAL RADAR — Términos de búsqueda recomendados.
 //
-//  InstaPulse ya sabe que funciona en ESTA cuenta: que categorias tienen
+//  Creator Pulse ya sabe que funciona en ESTA cuenta: que categorias tienen
 //  mas engagement, que hooks enganchan, que hashtags rinden y cuales
 //  arrastran. En vez de dejar al usuario adivinando que tipear en el radar,
 //  ese conocimiento se convierte en terminos de busqueda concretos.
@@ -133,7 +133,7 @@ export async function suggestTerms(igUserId, context, { apiKey, force = false } 
     return {
       ok: false,
       error:
-        "Todavía no hay suficiente análisis de tu cuenta. Corré “Categorizar contenido con IA” en el dashboard y volvé: ahí InstaPulse aprende qué te funciona y puede recomendarte términos.",
+        "Todavía no hay suficiente análisis de tu cuenta. Corré “Categorizar contenido con IA” en el dashboard y volvé: ahí Creator Pulse aprende qué te funciona y puede recomendarte términos.",
     };
   }
 

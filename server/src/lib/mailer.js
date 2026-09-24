@@ -163,9 +163,9 @@ export async function sendTestMail(igUserId) {
   const cfg = requireConfig(igUserId);
   return sendMail(igUserId, {
     to: cfg.from,
-    subject: "InstaPulse — prueba de envío ✅",
+    subject: "Creator Pulse — prueba de envío ✅",
     text:
-      "Tu correo quedó configurado correctamente en InstaPulse.\n\n" +
+      "Tu correo quedó configurado correctamente en Creator Pulse.\n\n" +
       "Desde ahora podés mandar tus cuentas de cobro con el PDF y tus documentos adjuntos, directo desde la app.\n\n" +
       "Si recibiste este mensaje, no hay nada más que hacer.",
   });

@@ -1,6 +1,6 @@
 // Lado "Me cobran": bandeja de cuentas de cobro que le mandan al usuario
 // para revisar, aprobar y pagar, con trazabilidad. Entran por el link
-// publico (/s/:token) o desde otra cuenta InstaPulse.
+// publico (/s/:token) o desde otra cuenta Creator Pulse.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, Link2, RefreshCw, Inbox, ArrowLeft, Check, X, Clock, FileText, Eye, Trash2, DollarSign, Search, Building2 } from "lucide-react";
 import { getInbox, regenerateInboxLink, setIncomingStatus, deleteIncoming } from "../../lib/suiteApi.js";
@@ -163,7 +163,7 @@ export default function InboxView() {
                   <div className="flex items-center gap-2">
                     <span className="truncate text-sm font-extrabold text-slate-900">{r.from.name}</span>
                     <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${STATUS[r.status]?.cls}`}>{STATUS[r.status]?.label}</span>
-                    {r.source === "instapulse" && <span className="rounded-full bg-accent/10 px-2 py-0.5 text-[10px] font-bold text-accent-light">InstaPulse</span>}
+                    {r.source === "instapulse" && <span className="rounded-full bg-accent/10 px-2 py-0.5 text-[10px] font-bold text-accent-light">Creator Pulse</span>}
                   </div>
                   <div className="mt-0.5 truncate text-xs text-slate-500">{r.concept} · {r.documents.length} doc{r.documents.length === 1 ? "" : "s"} · {fmtDateTime(r.receivedAt)}</div>
                 </div>

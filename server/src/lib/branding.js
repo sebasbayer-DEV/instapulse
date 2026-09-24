@@ -10,7 +10,7 @@ const DEFAULTS = {
   color: "#202124", // color primario de los documentos
   agencyName: "", // nombre de la agencia o del creador
   hideWatermark: false, // flag de plan de pago (sin pasarela todavia)
-  // Personalizar la app (no los documentos): null = colores de InstaPulse.
+  // Personalizar la app (no los documentos): null = colores de Creator Pulse.
   accentColor: null, // color de enfasis (lo que por defecto es ambar)
   menuColor: null, // fondo del menu lateral; solo tonos oscuros
 };

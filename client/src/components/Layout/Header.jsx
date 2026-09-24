@@ -1,5 +1,6 @@
 // Header del dashboard. Cada pestaña le pasa su `page` (título, subtítulo,
 // segmentos, acción principal); si no, muestra la identidad de la cuenta.
+import LangToggle from "../Shared/LangToggle.jsx";
 import { useEffect, useRef, useState } from "react";
 import { Calendar, RefreshCw, MoreHorizontal, Mic, Sparkles, Lightbulb, Download, Loader2, ChevronDown, Check } from "lucide-react";
 
@@ -115,7 +116,7 @@ export default function Header({
   return (
     <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white/90 px-4 py-3 backdrop-blur sm:px-6 lg:px-8 print-card">
       <div className="min-w-0">
-        <h1 className="truncate text-xl font-extrabold text-slate-900 sm:text-2xl">{page.title || "InstaPulse"}</h1>
+        <h1 className="truncate text-xl font-extrabold text-slate-900 sm:text-2xl">{page.title || "Creator Pulse"}</h1>
         {page.subtitle && <p className="text-sm text-slate-500">{page.subtitle}</p>}
         {profile && (
           <p className="text-xs text-slate-500">
@@ -164,6 +165,8 @@ export default function Header({
             <span className="h-2 w-2 rounded-full bg-sana" /> {page.chip}
           </span>
         )}
+
+        <LangToggle className="hidden sm:flex" />
 
         <div className="relative">
           <button onClick={() => setMenuOpen((v) => !v)} className="relative z-20 flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-sm hover:bg-slate-100" aria-label="Más acciones">

@@ -2,7 +2,7 @@
 //  Eliminacion de datos (requisito de Meta para la revision de la app).
 //
 //  Dos caminos borran lo mismo:
-//   1. El usuario, desde InstaPulse ("Eliminar mis datos").
+//   1. El usuario, desde Creator Pulse ("Eliminar mis datos").
 //   2. Meta, cuando alguien quita la app desde su Facebook y pide borrar
 //      sus datos: llama a nuestro callback con un signed_request que trae
 //      su id de usuario de Facebook (app-scoped), NO el de Instagram.

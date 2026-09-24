@@ -1,6 +1,6 @@
 // Personalizar: cada cuenta pone su logo, nombre y colores. Cambia el menú
 // y los acentos de toda la app (y el nombre y logo de los documentos, que
-// comparten el mismo branding). La firma "InstaPulse by Sebas Bayer" no se
+// comparten el mismo branding). La firma "Creator Pulse by Sebas Bayer" no se
 // puede quitar: va fija en el menú.
 import { useEffect, useState } from "react";
 import { Upload, X, Check, RotateCcw, Home, Sparkles, ListChecks, ShieldCheck } from "lucide-react";
@@ -104,7 +104,7 @@ export function BrandMark({ logo, name }) {
 export function PoweredBy() {
   return (
     <div className="text-[10px] leading-tight tracking-wide text-marfil/40">
-      <span className="font-bold tracking-marca">INSTAPULSE</span> <span className="italic">by Sebas Bayer</span>
+      <span className="font-bold tracking-marca">CREATOR PULSE</span> <span className="italic">by Sebas Bayer</span>
     </div>
   );
 }
@@ -147,7 +147,7 @@ export default function CustomizePage({ branding, onSaved, isDemo }) {
         agencyName: values.agencyName.trim(),
         logoDataUrl: values.logoDataUrl,
         // Guardar el color por defecto como null: si mañana cambia la paleta
-        // de InstaPulse, las cuentas sin personalizar la heredan.
+        // de Creator Pulse, las cuentas sin personalizar la heredan.
         accentColor: values.accentColor === DEFAULT_ACCENT ? null : values.accentColor,
         menuColor: values.menuColor === DEFAULT_MENU ? null : values.menuColor,
       });
@@ -173,7 +173,7 @@ export default function CustomizePage({ branding, onSaved, isDemo }) {
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <h2 className="text-base font-extrabold text-slate-900">Tu marca</h2>
           <p className="mt-1 text-sm text-slate-600">
-            Aparece en el menú de InstaPulse y en tus reportes, propuestas y cuentas de cobro.
+            Aparece en el menú de Creator Pulse y en tus reportes, propuestas y cuentas de cobro.
           </p>
 
           <div className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2">
@@ -205,7 +205,7 @@ export default function CustomizePage({ branding, onSaved, isDemo }) {
                 placeholder="Ej. Estudio Luna"
                 className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm"
               />
-              <p className="text-[11px] text-slate-400">Si lo dejas vacío y sin logo, se ve la marca de InstaPulse.</p>
+              <p className="text-[11px] text-slate-400">Si lo dejas vacío y sin logo, se ve la marca de Creator Pulse.</p>
             </div>
           </div>
         </section>
@@ -236,7 +236,7 @@ export default function CustomizePage({ branding, onSaved, isDemo }) {
             {busy ? "Guardando…" : "Guardar cambios"}
           </button>
           <button onClick={reset} disabled={busy || isDemo} className="flex items-center gap-1.5 rounded-lg px-3 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-40">
-            <RotateCcw size={14} /> Volver a InstaPulse
+            <RotateCcw size={14} /> Volver a Creator Pulse
           </button>
           {saved && (
             <span className="flex items-center gap-1 text-xs font-semibold text-sana">

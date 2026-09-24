@@ -469,7 +469,7 @@ function GrowthCard({ growth, posts, stats, profile, mode, setMode, strongest, h
 
       {followersCapped && (
         <p className="mb-3 rounded-lg bg-ambar/10 px-3 py-2 text-xs text-slate-700">
-          <b>Instagram solo entrega los seguidores día a día de los últimos 30 días</b>, por eso esta gráfica no cubre todo el periodo. Engagement, reach rate y alcance sí muestran el periodo completo, y desde ahora InstaPulse guarda tu historial diario de seguidores para que esta gráfica vaya creciendo.
+          <b>Instagram solo entrega los seguidores día a día de los últimos 30 días</b>, por eso esta gráfica no cubre todo el periodo. Engagement, reach rate y alcance sí muestran el periodo completo, y desde ahora Creator Pulse guarda tu historial diario de seguidores para que esta gráfica vaya creciendo.
         </p>
       )}
       {mode === "salud" ? (

@@ -2,6 +2,7 @@
 // Meta las exige (URL de politica de privacidad, de terminos y de
 // instrucciones de eliminacion de datos) para aprobar el acceso avanzado
 // de la app; tambien las enlaza el pie del login. Se ven sin sesion.
+import LangToggle from "../Shared/LangToggle.jsx";
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import monograma from "../../assets/monograma.png";
@@ -42,24 +43,24 @@ function Privacidad() {
   return (
     <>
       <p>
-        InstaPulse es una herramienta de análisis de cuentas profesionales de Instagram operada por {RESPONSABLE} (“nosotros”), con domicilio en
-        Colombia. Esta política explica qué datos usamos, para qué y cómo puedes eliminarlos. Aplica a la web de InstaPulse y a su inicio de
+        Creator Pulse es una herramienta de análisis de cuentas profesionales de Instagram operada por {RESPONSABLE} (“nosotros”), con domicilio en
+        Colombia. Esta política explica qué datos usamos, para qué y cómo puedes eliminarlos. Aplica a la web de Creator Pulse y a su inicio de
         sesión con Facebook.
       </p>
 
       <Section title="1. Qué datos recibimos">
-        <p>Cuando inicias sesión con Facebook y autorizas a InstaPulse, Meta nos entrega, solo para las cuentas que tú eliges:</p>
+        <p>Cuando inicias sesión con Facebook y autorizas a Creator Pulse, Meta nos entrega, solo para las cuentas que tú eliges:</p>
         <List
           items={[
             "Tu lista de páginas de Facebook y la cuenta de Instagram profesional vinculada a cada una (nombre e identificador).",
             "Datos del perfil de Instagram: nombre de usuario, foto, número de seguidores y de publicaciones.",
             "Tus publicaciones y reels, y las publicaciones en las que te etiquetan: texto, fecha, enlace al contenido y métricas (alcance, reproducciones, me gusta, comentarios, guardados, compartidos).",
             "Estadísticas de la cuenta y de tu audiencia en forma agregada (por ejemplo, edades, ciudades y horas de actividad). No recibimos datos individuales de tus seguidores.",
-            "Los comentarios de tus publicaciones (texto, fecha y me gusta, sin el nombre de quien comenta), para analizar el sentimiento de tu comunidad. Solo los leemos: InstaPulse no publica, responde, oculta ni borra comentarios.",
+            "Los comentarios de tus publicaciones (texto, fecha y me gusta, sin el nombre de quien comenta), para analizar el sentimiento de tu comunidad. Solo los leemos: Creator Pulse no publica, responde, oculta ni borra comentarios.",
             "Los portafolios comerciales a los que tienes acceso, únicamente para encontrar la página vinculada a tu Instagram.",
           ]}
         />
-        <p>Además, guardamos lo que tú mismo creas dentro de InstaPulse: notas, planificador, reportes, propuestas, cuentas de cobro y ajustes de marca.</p>
+        <p>Además, guardamos lo que tú mismo creas dentro de Creator Pulse: notas, planificador, reportes, propuestas, cuentas de cobro y ajustes de marca.</p>
       </Section>
 
       <Section title="2. Para qué los usamos">
@@ -87,7 +88,7 @@ function Privacidad() {
         <p>Usamos estos proveedores únicamente para prestar el servicio, bajo sus propias obligaciones de confidencialidad:</p>
         <List
           items={[
-            "Railway (Estados Unidos): servidores donde corre InstaPulse y se guardan los datos de tu cuenta.",
+            "Railway (Estados Unidos): servidores donde corre Creator Pulse y se guardan los datos de tu cuenta.",
             "OpenAI (Estados Unidos): genera los análisis, ideas y textos con inteligencia artificial a partir de tus métricas y publicaciones.",
             "Deepgram (Estados Unidos): transcribe el audio de tus reels cuando lo pides.",
             "Zoho Mail: solo si conectas tu correo para enviar cuentas de cobro desde tu propia casilla.",
@@ -97,7 +98,7 @@ function Privacidad() {
 
       <Section title="5. Cuánto tiempo los guardamos">
         <p>
-          Guardamos los datos de tu cuenta mientras uses InstaPulse, para no volver a consultar a Meta cada vez. Puedes eliminarlos en cualquier
+          Guardamos los datos de tu cuenta mientras uses Creator Pulse, para no volver a consultar a Meta cada vez. Puedes eliminarlos en cualquier
           momento (ver punto 7) y se borran de inmediato.
         </p>
       </Section>
@@ -112,7 +113,7 @@ function Privacidad() {
       <Section title="7. Tus derechos y cómo eliminar tus datos">
         <p>
           De acuerdo con la Ley 1581 de 2012 de Colombia, puedes conocer, actualizar, rectificar y suprimir tus datos, y revocar la autorización.
-          Para eliminar todo lo que InstaPulse guarda de tu cuenta, entra a{" "}
+          Para eliminar todo lo que Creator Pulse guarda de tu cuenta, entra a{" "}
           <a href={appUrl("/eliminar-datos")} className="font-medium text-ambar-dark underline">
             Eliminar mis datos
           </a>{" "}
@@ -133,7 +134,7 @@ function Terminos() {
   return (
     <>
       <p>
-        Estos términos regulan el uso de InstaPulse, operado por {RESPONSABLE}. Al iniciar sesión aceptas estos términos y nuestra{" "}
+        Estos términos regulan el uso de Creator Pulse, operado por {RESPONSABLE}. Al iniciar sesión aceptas estos términos y nuestra{" "}
         <a href={appUrl("/privacidad")} className="font-medium text-ambar-dark underline">
           política de privacidad
         </a>
@@ -141,7 +142,7 @@ function Terminos() {
       </p>
       <Section title="1. El servicio">
         <p>
-          InstaPulse analiza cuentas profesionales de Instagram (Empresa o Creador) vinculadas a una página de Facebook, con los datos que Meta nos
+          Creator Pulse analiza cuentas profesionales de Instagram (Empresa o Creador) vinculadas a una página de Facebook, con los datos que Meta nos
           entrega según los permisos que autorizas.
         </p>
       </Section>
@@ -162,13 +163,13 @@ function Terminos() {
       </Section>
       <Section title="4. Disponibilidad">
         <p>
-          Hacemos lo posible por mantener InstaPulse funcionando, pero depende de servicios de terceros como la API de Meta y puede tener
+          Hacemos lo posible por mantener Creator Pulse funcionando, pero depende de servicios de terceros como la API de Meta y puede tener
           interrupciones o cambios. Podemos modificar o suspender funciones cuando sea necesario.
         </p>
       </Section>
       <Section title="5. Terminación">
         <p>
-          Puedes dejar de usar InstaPulse cuando quieras y{" "}
+          Puedes dejar de usar Creator Pulse cuando quieras y{" "}
           <a href={appUrl("/eliminar-datos")} className="font-medium text-ambar-dark underline">
             eliminar tus datos
           </a>
@@ -217,7 +218,7 @@ function EliminarDatos() {
           {status?.request && (
             <p className="mt-1 text-slate-700">
               Estado: <b className="text-sana">{status.request.status}</b> el {new Date(status.request.at).toLocaleString("es")}. Todos los datos de
-              tu cuenta fueron eliminados de InstaPulse.
+              tu cuenta fueron eliminados de Creator Pulse.
             </p>
           )}
           {status?.error && <p className="mt-1 text-alerta">{status.error}</p>}
@@ -225,11 +226,11 @@ function EliminarDatos() {
       )}
 
       <p className="mt-4">
-        Puedes eliminar en cualquier momento todo lo que InstaPulse guarda de tu cuenta de Instagram: análisis, métricas guardadas, notas,
+        Puedes eliminar en cualquier momento todo lo que Creator Pulse guarda de tu cuenta de Instagram: análisis, métricas guardadas, notas,
         planificador, reportes, propuestas, cuentas de cobro y links compartidos. El borrado es inmediato y no se puede deshacer.
       </p>
 
-      <Section title="Opción 1: desde InstaPulse">
+      <Section title="Opción 1: desde Creator Pulse">
         {auth ? (
           <div className="rounded-xl border border-slate-200 bg-white p-4">
             {deleting.state === "done" ? (
@@ -271,7 +272,7 @@ function EliminarDatos() {
         ) : (
           <p>
             <a href={appUrl("/")} className="font-medium text-ambar-dark underline">
-              Inicia sesión en InstaPulse
+              Inicia sesión en Creator Pulse
             </a>{" "}
             con la cuenta que quieres borrar y vuelve a esta página: aparecerá el botón “Eliminar mis datos”.
           </p>
@@ -282,7 +283,7 @@ function EliminarDatos() {
         <List
           items={[
             "En Facebook, entra a Configuración y privacidad → Configuración → Integraciones comerciales.",
-            "Busca InstaPulse y elige Quitar.",
+            "Busca Creator Pulse y elige Quitar.",
             "Marca la opción para pedir la eliminación de tus datos. Meta nos avisa y los borramos automáticamente; te dará un código para consultar el estado en esta página.",
           ]}
         />
@@ -309,7 +310,7 @@ export const LEGAL_PATHS = Object.keys(PAGES);
 export default function LegalPage({ path }) {
   const { title, Body } = PAGES[path];
   useEffect(() => {
-    document.title = `${title} · InstaPulse`;
+    document.title = `${title} · Creator Pulse`;
   }, [title]);
 
   return (
@@ -318,8 +319,9 @@ export default function LegalPage({ path }) {
         <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-4 sm:px-6">
           <a href={appUrl("/")} className="flex items-center gap-2">
             <img src={monograma} alt="" className="h-7 w-7 rounded" />
-            <span className="text-xs font-bold tracking-marca text-carbon">INSTAPULSE</span>
+            <span className="text-xs font-bold tracking-marca text-carbon">CREATOR PULSE</span>
           </a>
+          <LangToggle className="ml-auto mr-4" />
           <nav className="hidden gap-4 text-xs text-slate-500 sm:flex">
             {Object.entries(PAGES).map(([p, pg]) => (
               <a key={p} href={appUrl(p)} className={p === path ? "font-semibold text-carbon" : "hover:text-slate-700"}>

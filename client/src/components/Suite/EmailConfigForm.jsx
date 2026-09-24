@@ -183,7 +183,7 @@ export default function EmailConfigForm({ initial, onSaved }) {
             <>
               <li>Ve a myaccount.google.com/security y activa la verificación en 2 pasos</li>
               <li>Ve a myaccount.google.com/apppasswords</li>
-              <li>Escribe un nombre (ej. InstaPulse) y crea la contraseña</li>
+              <li>Escribe un nombre (ej. Creator Pulse) y crea la contraseña</li>
               <li>Copia los 16 caracteres y pégalos acá arriba</li>
             </>
           ) : (

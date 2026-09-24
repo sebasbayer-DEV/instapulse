@@ -1,7 +1,7 @@
 // ============================================================
 //  Configuracion de envio de correo, POR CUENTA (no en el .env).
 //
-//  InstaPulse es multi-cuenta: cada persona usa su propio Gmail para
+//  Creator Pulse es multi-cuenta: cada persona usa su propio Gmail para
 //  mandar SUS cuentas de cobro, asi que la credencial no puede ser una
 //  variable global del servidor — se configura desde la app.
 //

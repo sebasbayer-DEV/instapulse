@@ -6,7 +6,7 @@
 //  Dos formas de que algo entre a la bandeja, mismo destino:
 //   1. Un tercero SIN cuenta abre el link publico y sube su cuenta +
 //      documentos (cedula, RUT).
-//   2. Otro usuario de InstaPulse envia una de SUS cuentas de cobro por
+//   2. Otro usuario de Creator Pulse envia una de SUS cuentas de cobro por
 //      el mismo link — queda enlazada de los dos lados.
 //
 //  Igual que billingDocs: metadata en JSON, binarios en disco aparte
@@ -119,7 +119,7 @@ export function createIncoming(igUserId, payload, source = "link") {
     source,
     sourceIgUserId: source === "instapulse" ? String(payload.sourceIgUserId || "").slice(0, 40) : null,
     sourceInvoiceId: source === "instapulse" ? String(payload.sourceInvoiceId || "").slice(0, 60) : null,
-    events: [{ at: new Date().toISOString(), type: "recibida", actor: from.name, note: source === "instapulse" ? "Enviada desde InstaPulse" : "Enviada por link" }],
+    events: [{ at: new Date().toISOString(), type: "recibida", actor: from.name, note: source === "instapulse" ? "Enviada desde Creator Pulse" : "Enviada por link" }],
     receivedAt: new Date().toISOString(),
   };
 

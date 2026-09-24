@@ -1,5 +1,5 @@
 // ============================================================
-//  InstaPulse - Backend (Express)
+//  Creator Pulse - Backend (Express)
 //  Actua como proxy hacia la Instagram Graph API.
 //  Multi-cuenta: cada request manda su propio Access Token + IG User ID
 //  por headers (X-IG-Access-Token / X-IG-User-Id); el backend nunca los
@@ -2894,7 +2894,7 @@ app.get("/api/billing-request/:token", (req, res) => {
 });
 
 // Envio de una cuenta de cobro a la bandeja del receptor. Sirve para el
-// tercero sin cuenta (source=link) y para otro usuario de InstaPulse
+// tercero sin cuenta (source=link) y para otro usuario de Creator Pulse
 // (source=instapulse, detectado por los headers de auth opcionales).
 app.post("/api/billing-request/:token", async (req, res) => {
   const entry = resolveShare(req.params.token);
@@ -2902,7 +2902,7 @@ app.post("/api/billing-request/:token", async (req, res) => {
     return sendError(res, { details: { status: 404, type: "share", message: "Este enlace no existe o fue desactivado.", hint: "" } });
   }
   try {
-    // El emisor solo cuenta como cuenta InstaPulse si su token lo demuestra;
+    // El emisor solo cuenta como cuenta Creator Pulse si su token lo demuestra;
     // si no, el envio sigue, pero como anonimo (link).
     let senderIg = null;
     const hdrIg = String(req.headers["x-ig-user-id"] || "");
@@ -2924,14 +2924,14 @@ app.post("/api/billing-request/:token", async (req, res) => {
       },
       isInstaPulse ? "instapulse" : "link"
     );
-    // Si vino de otra cuenta InstaPulse y trae el id de la cuenta origen,
+    // Si vino de otra cuenta Creator Pulse y trae el id de la cuenta origen,
     // dejamos rastro tambien del lado del emisor: los eventos quedan
     // enlazados de las dos puntas.
     if (isInstaPulse && req.body?.sourceInvoiceId) {
       addInvoiceEvent(senderIg, req.body.sourceInvoiceId, {
         type: "enviada",
         actor: "vos",
-        note: `Enviada por InstaPulse a ${inboxRecipientName(entry.igUserId)}`,
+        note: `Enviada por Creator Pulse a ${inboxRecipientName(entry.igUserId)}`,
       });
     }
     console.log(`\n[/api/billing-request] Cuenta recibida en bandeja de ${entry.igUserId} (de "${record.from.name}", ${record.source}).`);
@@ -2956,7 +2956,7 @@ app.get("*", (req, res) => {
   }
   res.json({
     ok: true,
-    service: "InstaPulse - API",
+    service: "Creator Pulse - API",
     endpoints: ["/api/health", "/api/account", "/api/media?limit=50", "/api/report?limit=50"],
     note: "Frontend sin compilar (modo dev). Multi-cuenta: mandá X-IG-Access-Token y X-IG-User-Id.",
   });
@@ -2987,7 +2987,7 @@ app.use((err, req, res, next) => {
 
 app.listen(PORT, () => {
   console.log("============================================================");
-  console.log(" InstaPulse - backend en marcha");
+  console.log(" Creator Pulse - backend en marcha");
   console.log(` Escuchando en: http://localhost:${PORT}`);
   console.log(` Graph API:     ${GRAPH_API_VERSION}`);
   console.log(` Prueba salud:  http://localhost:${PORT}/api/health (requiere headers X-IG-Access-Token / X-IG-User-Id)`);

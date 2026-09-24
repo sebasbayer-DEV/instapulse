@@ -23,7 +23,7 @@ export default function Step5Account({ data, setData }) {
   return (
     <div className="space-y-6">
       <div>
-        <h3 className="font-semibold text-slate-900 mb-2">Crear tu cuenta InstaPulse</h3>
+        <h3 className="font-semibold text-slate-900 mb-2">Crear tu cuenta Creator Pulse</h3>
         <p className="text-sm text-slate-600">
           Con esta cuenta podrás gestionar tus cuentas de cobro, ver historial de envíos y controlar acceso.
         </p>

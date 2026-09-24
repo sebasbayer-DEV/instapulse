@@ -143,7 +143,7 @@ export const fetchBillingRequestInfo = async (token) => {
   if (!res.ok || !body.ok) throw new Error(body?.error?.message || "Este enlace no está disponible.");
   return body; // { recipientName }
 };
-// Si hay sesion InstaPulse, se mandan los headers para que quede enlazado
+// Si hay sesion Creator Pulse, se mandan los headers para que quede enlazado
 // del lado del emisor; si no, va anonimo.
 export const submitBillingRequest = async (token, payload) => {
   const res = await fetch(apiUrl(`/api/billing-request/${encodeURIComponent(token)}`), {

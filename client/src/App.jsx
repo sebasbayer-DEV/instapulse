@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from "react";
+import { useLang } from "./lib/i18n.js";
 import { RefreshCw } from "lucide-react";
 import { fetchReport, transcribeReels, categorizeContent, generateIdeas, analyzeSentiment, completeOAuthLogin, getPlan, addPlanItem } from "./lib/api.js";
 import { MOCK_REPORT } from "./lib/mock.js";
@@ -74,6 +75,8 @@ function dateRangeLabel(posts) {
 const NAV_LABELS = Object.fromEntries(NAV_ITEMS.map((n) => [n.id, n.label]));
 
 export default function App() {
+  // Re-render de toda la app al cambiar de idioma (los textos usan tx()).
+  useLang();
   const [authed, setAuthed] = useState(() => !!getStoredAuth());
   const [oauthResult, setOauthResult] = useState(null); // {accessToken, pages} tras login con Facebook
   const [oauthError, setOauthError] = useState(null);
@@ -209,7 +212,7 @@ export default function App() {
   }, [authed, demo]);
   useEffect(() => {
     const name = branding?.agencyName?.trim();
-    document.title = name ? `${name} · InstaPulse by Sebas Bayer` : "InstaPulse · Sebas Bayer";
+    document.title = name ? `${name} · Creator Pulse by Sebas Bayer` : "Creator Pulse · Sebas Bayer";
   }, [branding]);
 
   // Carga inicial: solo si ya hay una sesion guardada (si no, se muestra el login).
@@ -527,7 +530,7 @@ export default function App() {
           ideating={ideating}
           onIdeas={handleIdeas}
           onPrint={handlePrint}
-          page={PAGES[tab] || { title: NAV_LABELS[tab] || "InstaPulse" }}
+          page={PAGES[tab] || { title: NAV_LABELS[tab] || "Creator Pulse" }}
           banner={
             aiJob?.phase === "running" && !aiModalOpen ? (
               <AiRunningBanner job={aiJob} onOpen={() => setAiModalOpen(true)} />
@@ -782,7 +785,7 @@ export default function App() {
               )}
 
               <footer className="pb-6 text-center text-xs text-slate-600 no-print">
-                <p>Generado {new Date(report.generatedAt).toLocaleString("es")} · InstaPulse</p>
+                <p>Generado {new Date(report.generatedAt).toLocaleString("es")} · Creator Pulse</p>
                 <p className="mt-2 flex flex-wrap justify-center gap-x-4 gap-y-1">
                   <a href={appUrl("/privacidad")} className="font-semibold text-slate-500 hover:text-slate-900 hover:underline">Política de privacidad</a>
                   <a href={appUrl("/terminos")} className="font-semibold text-slate-500 hover:text-slate-900 hover:underline">Términos de servicio</a>

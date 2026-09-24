@@ -4,7 +4,7 @@
 // Dos caras segun quien la abra:
 //  - Sin sesion (un tercero cualquiera): formulario para tipear concepto,
 //    monto y subir sus documentos.
-//  - Con sesion InstaPulse: ademas puede elegir una de SUS cuentas de cobro
+//  - Con sesion Creator Pulse: ademas puede elegir una de SUS cuentas de cobro
 //    ya hechas y mandarla con un click (queda enlazada de los dos lados).
 import { useEffect, useMemo, useState } from "react";
 import { Loader2, Send, Upload, FileText, Check, Building2, X } from "lucide-react";
@@ -74,7 +74,7 @@ export default function BillingRequestPage({ token }) {
         {loggedIn
           ? <InstaPulseSender token={token} recipientName={state.recipientName} onDone={() => setDone(true)} />
           : <ManualForm token={token} onDone={() => setDone(true)} />}
-        <p className="mt-4 text-center text-[10px] text-slate-400">Enviado de forma segura con InstaPulse</p>
+        <p className="mt-4 text-center text-[10px] text-slate-400">Enviado de forma segura con Creator Pulse</p>
       </div>
     </div>
   );

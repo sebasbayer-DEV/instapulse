@@ -1,8 +1,9 @@
-// Landing de InstaPulse: vende la suite completa (análisis + reportes +
+// Landing de Creator Pulse: vende la suite completa (análisis + reportes +
 // propuestas + cobros + tarifas) y mantiene el login con Facebook y el
 // modo demo. Tono: español latinoamericano neutro (tú). El login entra
 // directo al panel; STEP.CHOOSE solo aparece si la cuenta de Facebook
 // tiene varias páginas de Instagram vinculadas.
+import LangToggle from "../Shared/LangToggle.jsx";
 import { useState, useEffect } from "react";
 import {
   ChevronRight, ChevronDown, Loader2, ShieldCheck, HelpCircle, ArrowLeft,
@@ -61,7 +62,7 @@ const FOR_AGENCIES = [
 
 const HOW_IT_WORKS = [
   { icon: Plug, title: "Conecta tu Instagram", text: "Inicia sesión con Facebook. Sin tokens, sin configuración técnica." },
-  { icon: BarChart3, title: "InstaPulse analiza", text: "Salud de la cuenta, formatos, horarios, audiencia y contenido que funciona." },
+  { icon: BarChart3, title: "Creator Pulse analiza", text: "Salud de la cuenta, formatos, horarios, audiencia y contenido que funciona." },
   { icon: Send, title: "Genera y envía", text: "Reportes, propuestas y cuentas de cobro con tu marca, en PDF o por link." },
 ];
 
@@ -72,11 +73,11 @@ const FAQ = [
   },
   {
     q: "¿Pueden ver mis mensajes o mis datos privados?",
-    a: "No. InstaPulse solo lee las métricas y publicaciones que Instagram expone por su API oficial: alcance, interacciones, audiencia. Nunca vemos tus mensajes ni tu contraseña.",
+    a: "No. Creator Pulse solo lee las métricas y publicaciones que Instagram expone por su API oficial: alcance, interacciones, audiencia. Nunca vemos tus mensajes ni tu contraseña.",
   },
   {
     q: "¿Publican algo en mi nombre?",
-    a: "Nunca. InstaPulse es de solo lectura: analiza y genera documentos. No puede publicar, comentar ni seguir a nadie desde tu cuenta.",
+    a: "Nunca. Creator Pulse es de solo lectura: analiza y genera documentos. No puede publicar, comentar ni seguir a nadie desde tu cuenta.",
   },
   {
     q: "¿Funciona en mi país?",
@@ -182,7 +183,7 @@ function DashboardPreview() {
 
       <div className="relative rotate-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl transition hover:rotate-0">
         <div className="mb-3 flex items-center justify-between">
-          <span className="text-xs font-extrabold tracking-wide text-carbon">InstaPulse</span>
+          <span className="text-xs font-extrabold tracking-wide text-carbon">Creator Pulse</span>
           <span className="h-2 w-2 rounded-full bg-sana" />
         </div>
         <div className="grid grid-cols-3 gap-2">
@@ -361,12 +362,15 @@ export default function LoginPage({ onLogin, onDemo, oauthResult, oauthError, en
         <div className="flex items-center gap-2.5">
           <img src={lockup} alt="Sebas Bayer" className="h-7 w-auto" />
         </div>
+        <div className="flex items-center gap-2">
+        <LangToggle />
         <a
           href="mailto:hola@sebasbayer.com"
           className="flex items-center gap-1.5 rounded-full border border-accent/30 bg-accent/10 px-3.5 py-1.5 text-xs font-semibold text-accent-light hover:bg-accent/15"
         >
           <HelpCircle size={14} /> ¿Necesitas ayuda?
         </a>
+        </div>
       </header>
 
       <main className="mx-auto max-w-6xl px-6 pb-16 lg:px-10">
@@ -381,7 +385,7 @@ export default function LoginPage({ onLogin, onDemo, oauthResult, oauthError, en
               </span>
             </h1>
             <p className="mt-4 max-w-md text-sm text-slate-600 sm:text-base">
-              InstaPulse analiza tu Instagram, te dice qué funciona, y te genera los reportes, propuestas y cuentas de cobro que tu trabajo merece.
+              Creator Pulse analiza tu Instagram, te dice qué funciona, y te genera los reportes, propuestas y cuentas de cobro que tu trabajo merece.
             </p>
             <div className="mt-6 flex flex-col gap-3 sm:flex-row">
               <LoginButton />
@@ -532,7 +536,7 @@ export default function LoginPage({ onLogin, onDemo, oauthResult, oauthError, en
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 sm:flex-row">
           <div className="flex items-center gap-2">
             <img src={monograma} alt="" className="h-6 w-6 rounded" />
-            <span className="text-xs font-bold tracking-marca text-carbon/70">INSTAPULSE</span>
+            <span className="text-xs font-bold tracking-marca text-carbon/70">CREATOR PULSE</span>
           </div>
           <div className="flex gap-5 text-xs text-slate-500">
             <a href={appUrl("/privacidad")} className="hover:text-slate-700">Política de privacidad</a>

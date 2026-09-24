@@ -1,7 +1,7 @@
 // Términos recomendados para ESTA cuenta.
 //
 // No son sugerencias genéricas: salen de las categorías, hooks y hashtags
-// que InstaPulse ya midió como los que mejor rinden. Cada chip explica en
+// que Creator Pulse ya midió como los que mejor rinden. Cada chip explica en
 // una línea de dónde sale, para que la recomendación no sea un oráculo.
 import { useEffect, useState } from "react";
 import { Sparkles, RefreshCw, Plus, Check, Loader2, Hash } from "lucide-react";

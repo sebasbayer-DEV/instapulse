@@ -1,3 +1,4 @@
+import { getLang } from "./i18n.js";
 // Credenciales de Instagram del usuario, guardadas SOLO en el navegador.
 // El backend nunca las persiste: viajan en cada request por headers.
 const KEY = "termometro_auth";
@@ -25,6 +26,8 @@ export function clearStoredAuth() {
 // Headers listos para adjuntar a un fetch autenticado.
 export function authHeaders() {
   const auth = getStoredAuth();
-  if (!auth) return {};
-  return { "X-IG-Access-Token": auth.accessToken, "X-IG-User-Id": auth.igUserId };
+  // X-Lang: el backend redacta en este idioma los textos del analisis y la IA.
+  const lang = { "X-Lang": getLang() };
+  if (!auth) return lang;
+  return { ...lang, "X-IG-Access-Token": auth.accessToken, "X-IG-User-Id": auth.igUserId };
 }

@@ -472,7 +472,7 @@ export default function ReportsWizardStep4({ initialData, onBack, onFinish, load
               )}
               <div className="text-right text-[9px] font-bold uppercase leading-tight tracking-widest text-white/60">
                 SEBASBAYER<br />
-                <span className="font-normal normal-case tracking-normal">InstaPulse</span>
+                <span className="font-normal normal-case tracking-normal">Creator Pulse</span>
               </div>
             </div>
             <div className="p-5 pt-4 text-white">
