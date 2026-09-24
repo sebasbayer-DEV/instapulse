@@ -231,7 +231,33 @@ function DashboardPreview() {
   );
 }
 
-export default function LoginPage({ onLogin, onDemo, oauthResult, oauthError }) {
+// Pantalla de transicion al volver de Facebook: sin esto se veia la landing
+// unos segundos mientras se verificaba la cuenta, y parecia que el login
+// habia fallado.
+const ENTERING_STEPS = ["Conectando con Instagram…", "Verificando tu cuenta…", "Preparando tu panel…"];
+
+function EnteringScreen() {
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setI((v) => Math.min(v + 1, ENTERING_STEPS.length - 1)), 1600);
+    return () => clearInterval(id);
+  }, []);
+  return (
+    <div role="status" className="flex min-h-screen flex-col items-center justify-center gap-5 bg-marfil px-4 text-center">
+      <div className="relative">
+        <span className="absolute inset-0 animate-ping rounded-2xl bg-ambar/30" />
+        <img src={monograma} alt="" className="relative h-16 w-16 rounded-2xl shadow-lg" />
+      </div>
+      <div>
+        <p className="text-xl font-extrabold text-carbon">Entrando a tu cuenta</p>
+        <p key={i} className="mt-1 animate-fadein text-sm text-slate-500">{ENTERING_STEPS[i]}</p>
+      </div>
+      <Loader2 size={20} className="animate-spin text-ambar-dark" />
+    </div>
+  );
+}
+
+export default function LoginPage({ onLogin, onDemo, oauthResult, oauthError, entering = false }) {
   const [step, setStep] = useState(STEP.HOME);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(oauthError || null);
@@ -265,6 +291,12 @@ export default function LoginPage({ onLogin, onDemo, oauthResult, oauthError }) 
   useEffect(() => {
     if (oauthError) setError(oauthError);
   }, [oauthError]);
+
+  // Mientras llega la respuesta de Facebook, o se verifica la unica cuenta,
+  // se muestra la transicion. Con varias cuentas sigue el selector normal.
+  const waitingOAuth = entering && !oauthResult && !error;
+  const verifyingSingle = !!oauthResult && oauthResult.pages.length === 1 && !error;
+  if (waitingOAuth || verifyingSingle) return <EnteringScreen />;
 
   const LoginButton = ({ className = "", label = "Conectar mi Instagram gratis" }) => (
     <a

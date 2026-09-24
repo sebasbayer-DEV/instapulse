@@ -159,29 +159,32 @@ function MiniGauge({ value = 0 }) {
 function HealthDetail({ health, onDiagnosis }) {
   const factors = Object.entries(health?.breakdown || {}).sort((x, y) => y[1].contribution - x[1].contribution);
   const zoneOf = (score) => (score <= 33 ? HEALTH.verde : score <= 66 ? HEALTH.amarillo : HEALTH.rojo);
+  // El termometro manda: centrado y grande; los factores van debajo, compactos.
   return (
-    <div className="grid items-start gap-6 md:grid-cols-[minmax(0,260px)_1fr]">
-      <Gauge value={health?.burnIndex ?? 0} zone={health?.zone} diagnosis={health?.diagnosis} compact />
-      <div>
-        <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">Qué lo está moviendo</p>
-        <ul className="space-y-3">
-          {factors.map(([key, f]) => {
-            const z = zoneOf(f.score);
-            return (
-              <li key={key}>
-                <div className="flex items-baseline justify-between gap-2 text-sm">
-                  <span className="font-semibold text-slate-800">{FACTORS[key] || key}</span>
-                  <span className={`text-xs font-bold ${z.text}`}>{z.label}</span>
-                </div>
-                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100">
-                  <div className={`h-full rounded-full ${z.bar}`} style={{ width: `${Math.max(4, f.score)}%` }} />
-                </div>
-                {f.explanation && <p className="mt-1 text-xs leading-snug text-slate-500">{f.explanation}</p>}
-              </li>
-            );
-          })}
-        </ul>
-        <button onClick={onDiagnosis} className="mt-4 flex items-center gap-2 rounded-lg bg-ambar px-4 py-2 text-sm font-extrabold text-carbon hover:brightness-95 no-print">
+    <div>
+      <div className="mx-auto max-w-md">
+        <Gauge value={health?.burnIndex ?? 0} zone={health?.zone} diagnosis={health?.diagnosis} />
+      </div>
+      <p className="mb-2 mt-6 text-[11px] font-bold uppercase tracking-wide text-slate-400">Qué lo está moviendo</p>
+      <ul className="grid gap-x-5 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+        {factors.map(([key, f]) => {
+          const z = zoneOf(f.score);
+          return (
+            <li key={key}>
+              <div className="flex items-baseline justify-between gap-2 text-xs">
+                <span className="font-semibold text-slate-700">{FACTORS[key] || key}</span>
+                <span className={`text-[11px] font-bold ${z.text}`}>{z.label}</span>
+              </div>
+              <div className="mt-1 h-1 overflow-hidden rounded-full bg-slate-100">
+                <div className={`h-full rounded-full ${z.bar}`} style={{ width: `${Math.max(4, f.score)}%` }} />
+              </div>
+              {f.explanation && <p className="mt-1 text-[11px] leading-snug text-slate-500">{f.explanation}</p>}
+            </li>
+          );
+        })}
+      </ul>
+      <div className="mt-5 flex justify-center no-print">
+        <button onClick={onDiagnosis} className="flex items-center gap-2 rounded-lg bg-ambar px-4 py-2 text-sm font-extrabold text-carbon hover:brightness-95">
           Ver diagnóstico completo <ArrowRight size={15} />
         </button>
       </div>
@@ -438,7 +441,7 @@ function TopContent({ posts, meanReach, onAll }) {
 
 // ---------- Página ----------
 export default function HomePage({ a, profile, isDemo, running, onTranscribe, onAnalyze, setTab }) {
-  const [metric, setMetric] = useState("seguidores");
+  const [metric, setMetric] = useState("salud");
   const categorization = a.contentIntelligence?.categorization;
   const diagnostico = categorization?.diagnostico;
   const momentum = weeklyMomentum(a.posts, categorization, a.stats.meanReach);

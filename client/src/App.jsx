@@ -77,6 +77,12 @@ export default function App() {
   const [authed, setAuthed] = useState(() => !!getStoredAuth());
   const [oauthResult, setOauthResult] = useState(null); // {accessToken, pages} tras login con Facebook
   const [oauthError, setOauthError] = useState(null);
+  // Volviendo de Facebook (?code&state): se captura al montar, antes de que
+  // el efecto de abajo limpie la URL, para mostrar "Entrando a tu cuenta".
+  const [oauthPending] = useState(() => {
+    const p = new URLSearchParams(window.location.search);
+    return !!(p.get("code") && p.get("state"));
+  });
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -435,6 +441,7 @@ export default function App() {
         onDemo={handleDemoFromLogin}
         oauthResult={oauthResult}
         oauthError={oauthError}
+        entering={oauthPending}
       />
     );
   }
