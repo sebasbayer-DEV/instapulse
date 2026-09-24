@@ -1,5 +1,6 @@
 // Sidebar fija de navegacion (solo visible en lg+, ver App.jsx para el layout responsive).
-import { Home, Sparkles, ListChecks, FolderOpen, Magnet, FlaskConical, Compass, CalendarCheck, Users, LayoutGrid, LogOut, FileText, Receipt, FileSignature, Calculator, Radar, Palette, ChevronsLeft, ChevronsRight } from "lucide-react";
+import { Home, Sparkles, ListChecks, FolderOpen, Magnet, FlaskConical, Compass, CalendarCheck, Users, LayoutGrid, LogOut, FileText, Receipt, FileSignature, Calculator, Radar, Palette, ChevronsLeft, ChevronsRight, ShieldCheck } from "lucide-react";
+import { appUrl } from "../../lib/basePath.js";
 import monogramaBlanco from "../../assets/monograma-blanco.png";
 import { BrandMark, PoweredBy } from "../Settings/CustomizePage.jsx";
 
@@ -138,6 +139,23 @@ export default function Sidebar({ activeTab, onTabChange, username, onLogout, br
           >
             <LogOut size={14} /> {!collapsed && "Cerrar sesión / cambiar de cuenta"}
           </button>
+        )}
+        {/* Paginas legales (Meta las revisa; el usuario tiene que poder llegar
+            a borrar sus datos desde adentro de la app). */}
+        {collapsed ? (
+          <a
+            href={appUrl("/privacidad")}
+            title="Privacidad, términos y eliminar mis datos"
+            className="mt-1 flex w-full justify-center rounded-lg py-2 text-marfil/35 transition hover:bg-white/5 hover:text-marfil"
+          >
+            <ShieldCheck size={14} />
+          </a>
+        ) : (
+          <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 px-2 text-[10px] text-marfil/35">
+            <a href={appUrl("/privacidad")} className="hover:text-marfil">Privacidad</a>
+            <a href={appUrl("/terminos")} className="hover:text-marfil">Términos</a>
+            <a href={appUrl("/eliminar-datos")} className="hover:text-marfil">Eliminar mis datos</a>
+          </div>
         )}
       </div>
     </aside>

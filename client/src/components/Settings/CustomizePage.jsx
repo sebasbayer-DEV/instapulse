@@ -3,7 +3,8 @@
 // comparten el mismo branding). La firma "InstaPulse by Sebas Bayer" no se
 // puede quitar: va fija en el menú.
 import { useEffect, useState } from "react";
-import { Upload, X, Check, RotateCcw, Home, Sparkles, ListChecks } from "lucide-react";
+import { Upload, X, Check, RotateCcw, Home, Sparkles, ListChecks, ShieldCheck } from "lucide-react";
+import { appUrl } from "../../lib/basePath.js";
 import { saveBranding } from "../../lib/suiteApi.js";
 import { applyTheme, isDarkEnough, DEFAULT_ACCENT, DEFAULT_MENU } from "../../lib/theme.js";
 import lockupBlanco from "../../assets/lockup-blanco.png";
@@ -244,6 +245,16 @@ export default function CustomizePage({ branding, onSaved, isDemo }) {
           )}
           {isDemo && <span className="text-xs text-slate-500">En modo demo no se guarda.</span>}
         </div>
+
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900"><ShieldCheck size={17} /> Tus datos</h2>
+          <p className="mt-1 text-sm text-slate-600">Qué datos usamos, cómo los cuidamos y cómo borrarlos cuando quieras.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <a href={appUrl("/privacidad")} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Política de privacidad</a>
+            <a href={appUrl("/terminos")} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Términos de servicio</a>
+            <a href={appUrl("/eliminar-datos")} className="rounded-lg border border-quemada/40 px-3 py-2 text-sm font-semibold text-quemada hover:bg-red-50">Eliminar mis datos</a>
+          </div>
+        </section>
       </div>
 
       <aside className="lg:sticky lg:top-24 lg:self-start">
