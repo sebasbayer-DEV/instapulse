@@ -39,7 +39,7 @@ export default function Gauge({ value = 0, zone = "verde", diagnosis = "", compa
 
   return (
     <div className="flex flex-col items-center">
-      <svg viewBox="0 0 300 205" className={`w-full overflow-visible ${compact ? "max-w-[220px]" : "max-w-md"}`}>
+      <svg viewBox="0 0 300 205" className={`w-full overflow-visible ${compact ? "max-w-[240px]" : "max-w-md"}`}>
         {/* Zonas */}
         <path d={arcPath(0, 33)} fill="none" stroke="#ef4444" strokeWidth="22" strokeLinecap="round" />
         <path d={arcPath(34, 66)} fill="none" stroke="#f59e0b" strokeWidth="22" />

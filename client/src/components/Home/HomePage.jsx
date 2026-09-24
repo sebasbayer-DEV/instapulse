@@ -91,9 +91,9 @@ function MomentumBanner({ momentum, onDiagnosis, onPlan }) {
 // es la que muestra la gráfica grande de abajo.
 // Estado en una palabra, mismo lenguaje en todas las tarjetas.
 const STATUS_CLS = {
-  bueno: "text-sana",
-  medio: "text-alerta",
-  malo: "text-quemada",
+  bueno: "bg-sana/15 text-sana",
+  medio: "bg-alerta/15 text-alerta",
+  malo: "bg-quemada/10 text-quemada",
 };
 
 function InfoTip({ text, selected }) {
@@ -123,12 +123,16 @@ function Stat({ icon: Icon, tone, label, value, delta, deltaLabel, spark, color,
       }`}
     >
       <div className="min-w-0 flex-1">
+        {status && (
+          <span className={`mb-1.5 inline-block rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide ${STATUS_CLS[status.tone]}`}>
+            {status.label}
+          </span>
+        )}
         <p className={`flex items-center gap-1.5 text-xs font-semibold ${selected ? "text-white/70" : "text-slate-600"}`}>
           <span className={`flex h-6 w-6 items-center justify-center rounded-md ${selected ? "bg-ambar text-carbon" : tone}`}><Icon size={14} /></span>
           {label}
         </p>
         <p className={`mt-1 text-[26px] font-extrabold leading-none tracking-tight ${selected ? "text-white" : "text-slate-900"}`}>{value}</p>
-        {status && <p className={`mt-1 text-xs font-extrabold ${STATUS_CLS[status.tone]}`}>{status.label}</p>}
         {delta != null ? (
           <p className={`mt-1 flex items-center gap-1 text-xs font-bold ${delta >= 0 ? "text-sana" : "text-quemada"}`}>
             <TrendingUp size={12} className={delta < 0 ? "rotate-180" : ""} /> {delta >= 0 ? "+" : ""}{deltaLabel ?? `${delta}%`}
@@ -194,8 +198,9 @@ function HealthDetail({ health, onDiagnosis }) {
   // El termometro manda: centrado y grande; los factores van debajo, compactos.
   return (
     <div>
-      <div className="mx-auto max-w-md">
-        <Gauge value={healthScore(health?.burnIndex)} zone={health?.zone} diagnosis={health?.diagnosis} />
+      {/* Del mismo alto que las demas graficas de esta tarjeta (~240px). */}
+      <div className="mx-auto max-w-[300px]">
+        <Gauge value={healthScore(health?.burnIndex)} zone={health?.zone} diagnosis={health?.diagnosis} compact />
       </div>
       <p className="mb-2 mt-6 text-[11px] font-bold uppercase tracking-wide text-slate-400">Qué lo está moviendo</p>
       <ul className="grid gap-x-5 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -669,7 +674,7 @@ export default function HomePage({ a, profile, isDemo, running, onTranscribe, on
       <AiActionsBar aiStatus={a.aiStatus} isDemo={isDemo} running={running} onTranscribe={onTranscribe} onAnalyze={onAnalyze} />
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        <Stat selected={metric === "salud"} onSelect={() => setMetric("salud")} icon={Activity} tone={a.zone === "verde" ? "bg-sana/15 text-sana" : a.zone === "rojo" ? "bg-quemada/10 text-quemada" : "bg-ambar/20 text-ambar-dark"} label="Salud de la cuenta" value={<>{healthScore(a.burnIndex)}<span className={`text-sm font-bold ${metric === "salud" ? "text-white/50" : "text-slate-400"}`}>/100</span></>} sub={(HEALTH[a.zone] || HEALTH.amarillo).label} subClass={`font-extrabold ${(HEALTH[a.zone] || HEALTH.amarillo).text}`} visual={<span className={metric === "salud" ? "text-white" : "text-slate-800"}><MiniGauge value={healthScore(a.burnIndex)} info="Resume en un número de 0 a 100 cómo está tu cuenta: tendencia y tasa de alcance, engagement, guardados y compartidos, constancia al publicar y hashtags. 100 = muy sana; menos de 34 = quemada." /></span>} />
+        <Stat selected={metric === "salud"} onSelect={() => setMetric("salud")} icon={Activity} tone={a.zone === "verde" ? "bg-sana/15 text-sana" : a.zone === "rojo" ? "bg-quemada/10 text-quemada" : "bg-ambar/20 text-ambar-dark"} label="Salud de la cuenta" value={<>{healthScore(a.burnIndex)}<span className={`text-sm font-bold ${metric === "salud" ? "text-white/50" : "text-slate-400"}`}>/100</span></>} status={{ label: (HEALTH[a.zone] || HEALTH.amarillo).label, tone: a.zone === "verde" ? "bueno" : a.zone === "rojo" ? "malo" : "medio" }} visual={<span className={metric === "salud" ? "text-white" : "text-slate-800"}><MiniGauge value={healthScore(a.burnIndex)} info="Resume en un número de 0 a 100 cómo está tu cuenta: tendencia y tasa de alcance, engagement, guardados y compartidos, constancia al publicar y hashtags. 100 = muy sana; menos de 34 = quemada." /></span>} />
         <Stat selected={metric === "seguidores"} onSelect={() => setMetric("seguidores")} icon={Users} tone="bg-blue-50 text-blue-600" label="Seguidores" value={fmtInt(profile?.followersCount)} delta={last30 != null ? last30 : null} deltaLabel={last30 != null ? `${fmtInt(Math.abs(last30))} en 30 días` : null} spark={followersSpark.length > 1 ? followersSpark : ordered.map((p) => p.insights.reach)} color="#2563EB" status={seguidoresStatus} info="Tus seguidores hoy y cuántos ganaste o perdiste en los últimos 30 días." />
         <Stat selected={metric === "engagement"} onSelect={() => setMetric("engagement")} icon={Heart} tone="bg-red-50 text-red-500" label="Engagement" value={fmtPct(a.stats.avgEngagementRate)} delta={erIndicator?.trendPct} spark={ordered.map((p) => p.engagementRate ?? 0)} color="#2563EB" status={RANGE_STATUS[erIndicator?.status]} info={`De las personas que vieron tus publicaciones, qué porcentaje interactuó (me gusta, comentarios, guardados o compartidos).${rangeTxt(erIndicator)}`} />
         <Stat selected={metric === "reach_rate"} onSelect={() => setMetric("reach_rate")} icon={BarChart3} tone="bg-blue-50 text-blue-600" label="Reach rate" value={fmtPct(a.stats.reachRate * 100)} delta={reachIndicator?.trendPct} spark={profile?.followersCount ? ordered.map((p) => (p.insights.reach / profile.followersCount) * 100) : []} color="#2563EB" status={RANGE_STATUS[reachIndicator?.status]} info={`Qué porcentaje de tus seguidores alcanza, en promedio, cada publicación.${rangeTxt(reachIndicator)}`} />
@@ -683,9 +688,13 @@ export default function HomePage({ a, profile, isDemo, running, onTranscribe, on
         </div>
         {sideOpen ? (
           <div className="space-y-5 xl:col-span-2">
-            <div className="hidden justify-end xl:flex no-print">
-              <button onClick={() => toggleSide(false)} className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold text-slate-500 hover:bg-slate-100 hover:text-slate-800">
-                Ocultar panel <ChevronsRight size={15} />
+            <div className="hidden items-center justify-between rounded-2xl bg-carbon px-4 py-2.5 text-white xl:flex no-print">
+              <span className="text-xs font-bold uppercase tracking-wide text-white/60">Panel lateral</span>
+              <button
+                onClick={() => toggleSide(false)}
+                className="flex items-center gap-1.5 rounded-full bg-ambar px-3.5 py-1.5 text-xs font-extrabold text-carbon transition hover:brightness-105"
+              >
+                Ocultar y ampliar gráficas <ChevronsRight size={15} />
               </button>
             </div>
             {sideCards}
