@@ -32,7 +32,7 @@ export async function apiFetch(path, options = {}) {
 
 // Dispara la transcripcion de los Reels (Deepgram). Devuelve un resumen.
 export async function transcribeReels({ limit = 50 } = {}) {
-  const res = await apiFetch(`/api/transcribe?limit=${limit}`, { method: "POST" });
+  const res = await apiFetch(`/api/transcribe?range=${limit}`, { method: "POST" });
   const body = await res.json().catch(() => ({}));
   if (!res.ok || !body.ok) {
     const err = new Error(body?.error?.message || "Error al transcribir.");
@@ -44,7 +44,7 @@ export async function transcribeReels({ limit = 50 } = {}) {
 
 // Dispara la categorizacion con IA (OpenAI). Devuelve categorias + hooks.
 export async function categorizeContent({ limit = 50, force = false } = {}) {
-  const res = await apiFetch(`/api/categorize?limit=${limit}${force ? "&force=1" : ""}`, { method: "POST" });
+  const res = await apiFetch(`/api/categorize?range=${limit}${force ? "&force=1" : ""}`, { method: "POST" });
   const body = await res.json().catch(() => ({}));
   if (!res.ok || (!body.ok && body.error)) {
     const err = new Error(body?.error?.message || "Error al categorizar.");
@@ -56,7 +56,7 @@ export async function categorizeContent({ limit = 50, force = false } = {}) {
 
 // Genera ideas de contenido para 2 semanas (IA).
 export async function generateIdeas({ limit = 50 } = {}) {
-  const res = await apiFetch(`/api/ideas?limit=${limit}`, { method: "POST" });
+  const res = await apiFetch(`/api/ideas?range=${limit}`, { method: "POST" });
   const body = await res.json().catch(() => ({}));
   if (!res.ok || (!body.ok && body.error)) {
     const err = new Error(body?.error?.message || "Error al generar ideas.");
@@ -357,7 +357,8 @@ export async function completeOAuthLogin(code, state) {
 
 // Llama al backend. En dev, Vite hace proxy de /api al servidor Express.
 export async function fetchReport({ limit = 50, refresh = false, stale = false } = {}) {
-  const params = new URLSearchParams({ limit: String(limit) });
+  // limit: 50 (ultimas N publicaciones) o "30d" | "90d" | "180d" | "365d".
+  const params = new URLSearchParams({ range: String(limit) });
   if (refresh) params.set("refresh", "1");
   // stale: aceptar los datos de la ultima vez aunque tengan mas de 24h
   // (la respuesta trae stale:true y App.jsx actualiza por detras).

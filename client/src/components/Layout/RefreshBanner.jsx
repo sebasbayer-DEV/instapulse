@@ -5,7 +5,7 @@
 import { Loader2 } from "lucide-react";
 import { useElapsed, mmss } from "../AI/AiRunModal.jsx";
 
-export default function RefreshBanner({ startedAt }) {
+export default function RefreshBanner({ startedAt, label }) {
   const secs = useElapsed(true, startedAt);
 
   return (
@@ -15,7 +15,7 @@ export default function RefreshBanner({ startedAt }) {
     >
       <Loader2 size={16} className="shrink-0 animate-spin text-ambar" />
       <span className="min-w-0 flex-1 truncate text-sm">
-        <strong className="font-extrabold">Actualizando tus datos</strong>
+        <strong className="font-extrabold">{label || "Actualizando tus datos"}</strong>
         <span className="text-white/60"> · puedes seguir usando InstaPulse, ves los de la última vez</span>
       </span>
       <span className="shrink-0 text-xs font-semibold tabular-nums text-white/60">{mmss(secs)}</span>

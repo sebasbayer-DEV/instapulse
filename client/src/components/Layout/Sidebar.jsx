@@ -54,7 +54,7 @@ export default function Sidebar({ activeTab, onTabChange, username, onLogout, br
 
   return (
     <aside
-      className={`no-print fixed inset-y-0 left-0 z-20 hidden flex-col border-r border-white/10 bg-menu transition-[width] duration-200 lg:flex ${collapsed ? "w-16" : "w-60"}`}
+      className={`no-print fixed inset-y-0 left-0 z-40 hidden flex-col border-r border-white/10 bg-menu transition-[width] duration-200 lg:flex ${collapsed ? "w-16" : "w-60"}`}
     >
       {/* Recoger / abrir el menu: boton ambar en el borde, siempre visible. */}
       {onToggle && (

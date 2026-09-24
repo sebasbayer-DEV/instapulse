@@ -274,51 +274,106 @@ async function getAccountData(refresh, ig, allowStale = false) {
   }, 24 * 60 * 60 * 1000, { allowStale });
 }
 
-async function getMediaData(limit, refresh, ig, allowStale = false) {
-  // 24h por la misma razon: los insights de cada post (hasta 100 llamadas
-  // a la Graph API) no hace falta repetirlos en cada F5 de la pagina.
-  return withCache(`media:${ig.igUserId}:${limit}`, refresh, async () => {
-    // 1) Lista de medias con campos basicos.
-    const list = await graphGet({
+// Periodo de analisis que elige el usuario en el selector de fechas:
+//  - "50" (por defecto, recomendado): las ultimas N publicaciones (max 100).
+//  - "30d" | "90d" | "180d" | "365d": todas las publicaciones de ese rango.
+// Se acepta ?range= (nuevo) o ?limit= (compatibilidad).
+const RANGE_DAYS = new Set([30, 90, 180, 365]);
+const MAX_RANGE_POSTS = 400; // tope de seguridad para cuentas que publican muchisimo
+
+function rangeSpec(query = {}) {
+  const r = String(query.range || "");
+  const m = /^(\d+)d$/.exec(r);
+  if (m && RANGE_DAYS.has(Number(m[1]))) return `${m[1]}d`;
+  const n = parseInt(r || query.limit, 10);
+  return Math.min(Number.isFinite(n) && n > 0 ? n : 50, 100);
+}
+
+// Ejecuta fn sobre items con concurrencia limitada (para no disparar cientos
+// de llamadas a Instagram a la vez en rangos largos).
+async function mapLimit(items, limit, fn) {
+  const out = new Array(items.length);
+  let i = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, async () => {
+      while (i < items.length) {
+        const idx = i++;
+        out[idx] = await fn(items[idx]);
+      }
+    })
+  );
+  return out;
+}
+
+const MEDIA_FIELDS = "id,media_type,media_product_type,timestamp,caption,like_count,comments_count,permalink,thumbnail_url,media_url";
+
+async function listMedia(spec, ig) {
+  const days = typeof spec === "string" ? parseInt(spec, 10) : null;
+  if (!days) {
+    const list = await graphGet({ version: GRAPH_API_VERSION, path: `${ig.igUserId}/media`, params: { fields: MEDIA_FIELDS, limit: spec }, token: ig.accessToken });
+    return list.data || [];
+  }
+  // Rango por fechas: se pagina hasta pasar el corte (los posts vienen del mas nuevo al mas viejo).
+  const since = Date.now() - days * 24 * 60 * 60 * 1000;
+  const out = [];
+  let after;
+  while (out.length < MAX_RANGE_POSTS) {
+    const page = await graphGet({
       version: GRAPH_API_VERSION,
       path: `${ig.igUserId}/media`,
-      params: {
-        fields:
-          "id,media_type,media_product_type,timestamp,caption,like_count,comments_count,permalink,thumbnail_url,media_url",
-        limit,
-      },
+      params: { fields: MEDIA_FIELDS, limit: 100, after },
       token: ig.accessToken,
     });
+    const items = page.data || [];
+    let reachedCutoff = false;
+    for (const m of items) {
+      if (Date.parse(m.timestamp) < since) {
+        reachedCutoff = true;
+        break;
+      }
+      out.push(m);
+    }
+    after = page.paging?.cursors?.after;
+    if (reachedCutoff || !page.paging?.next || !items.length) break;
+  }
+  return out.slice(0, MAX_RANGE_POSTS);
+}
 
-    // 2) Insights por cada media (en paralelo, con degradacion).
-    const medias = await Promise.all(
-      (list.data || []).map(async (m) => {
-        const ins = await fetchMediaInsights({
-          version: GRAPH_API_VERSION,
-          mediaId: m.id,
-          mediaProductType: m.media_product_type,
-          token: ig.accessToken,
-        });
-        return {
-          id: m.id,
-          mediaType: m.media_type,
-          mediaProductType: m.media_product_type,
-          timestamp: m.timestamp,
-          caption: m.caption || "",
-          likeCount: m.like_count,
-          commentsCount: m.comments_count,
-          permalink: m.permalink,
-          thumbnailUrl: m.thumbnail_url || null,
-          mediaUrl: m.media_url || null, // URL del video (para transcribir); expira
-          transcript: transcriptText(getCachedTranscript(ig.igUserId, m.id)), // voz, o descripcion visual si no hay
-          insights: ins.values,
-          insightsUsedMetrics: ins.usedMetrics,
-          insightsError: ins.error,
-        };
-      })
-    );
+async function getMediaData(limit, refresh, ig, allowStale = false) {
+  // 24h por la misma razon: los insights de cada post (una llamada por post
+  // a la Graph API) no hace falta repetirlos en cada F5 de la pagina.
+  const spec = typeof limit === "string" ? limit : rangeSpec({ limit });
+  return withCache(`media:${ig.igUserId}:${spec}`, refresh, async () => {
+    // 1) Lista de medias con campos basicos (N ultimas o todo el rango).
+    const list = await listMedia(spec, ig);
 
-    return { ok: true, count: medias.length, media: medias };
+    // 2) Insights por cada media (con concurrencia limitada y degradacion).
+    const medias = await mapLimit(list, 8, async (m) => {
+      const ins = await fetchMediaInsights({
+        version: GRAPH_API_VERSION,
+        mediaId: m.id,
+        mediaProductType: m.media_product_type,
+        token: ig.accessToken,
+      });
+      return {
+        id: m.id,
+        mediaType: m.media_type,
+        mediaProductType: m.media_product_type,
+        timestamp: m.timestamp,
+        caption: m.caption || "",
+        likeCount: m.like_count,
+        commentsCount: m.comments_count,
+        permalink: m.permalink,
+        thumbnailUrl: m.thumbnail_url || null,
+        mediaUrl: m.media_url || null, // URL del video (para transcribir); expira
+        transcript: transcriptText(getCachedTranscript(ig.igUserId, m.id)), // voz, o descripcion visual si no hay
+        insights: ins.values,
+        insightsUsedMetrics: ins.usedMetrics,
+        insightsError: ins.error,
+      };
+    });
+
+    return { ok: true, count: medias.length, range: spec, media: medias };
   }, 24 * 60 * 60 * 1000, { allowStale });
 }
 
@@ -341,7 +396,7 @@ app.get("/api/account", requireIgAuth, async (req, res) => {
 // ------------------------------------------------------------
 app.get("/api/media", requireIgAuth, async (req, res) => {
   const refresh = req.query.refresh === "1" || req.query.refresh === "true";
-  const limit = Math.min(parseInt(req.query.limit, 10) || 50, 100);
+  const limit = rangeSpec(req.query);
   try {
     const result = await getMediaData(limit, refresh, req.ig);
     res.json(result);
@@ -361,7 +416,7 @@ app.get("/api/report", requireIgAuth, async (req, res) => {
   // ultima vez (marcados stale) en vez de hacer esperar al usuario. El
   // frontend los muestra al instante y pide la version fresca por detras.
   const allowStale = req.query.stale === "1";
-  const limit = Math.min(parseInt(req.query.limit, 10) || 50, 100);
+  const limit = rangeSpec(req.query);
   const ig = req.ig;
 
   try {
@@ -457,7 +512,7 @@ app.post("/api/transcribe", requireIgAuth, quota("transcripcion"), async (req, r
     });
   }
   const force = req.query.force === "1" || req.query.force === "true";
-  const limit = Math.min(parseInt(req.query.limit, 10) || 50, 100);
+  const limit = rangeSpec(req.query);
 
   try {
     // Usa URLs frescas (las media_url expiran): refresco forzado del listado.
@@ -537,7 +592,7 @@ app.post("/api/categorize", requireIgAuth, quota("analisis"), async (req, res) =
     });
   }
   const force = req.query.force === "1" || req.query.force === "true";
-  const limit = Math.min(parseInt(req.query.limit, 10) || 50, 100);
+  const limit = rangeSpec(req.query);
 
   try {
     const [account, mediaData] = await Promise.all([
@@ -595,7 +650,7 @@ app.post("/api/ideas", requireIgAuth, quota("analisis"), async (req, res) => {
     });
   }
   const force = req.query.force === "1" || req.query.force === "true";
-  const limit = Math.min(parseInt(req.query.limit, 10) || 50, 100);
+  const limit = rangeSpec(req.query);
   const ig = req.ig;
 
   try {

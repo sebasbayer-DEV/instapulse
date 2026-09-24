@@ -98,7 +98,7 @@ const STATUS_CLS = {
 function InfoTip({ text, selected }) {
   if (!text) return null;
   return (
-    <span className="group/info absolute right-2.5 top-2.5 z-20 no-print" onClick={(e) => e.stopPropagation()}>
+    <span className="group/info absolute right-2.5 top-2.5 z-10 no-print" onClick={(e) => e.stopPropagation()}>
       <span
         tabIndex={0}
         aria-label={text}

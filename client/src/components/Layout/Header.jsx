@@ -1,7 +1,70 @@
 // Header del dashboard. Cada pestaña le pasa su `page` (título, subtítulo,
 // segmentos, acción principal); si no, muestra la identidad de la cuenta.
-import { useState } from "react";
-import { Calendar, RefreshCw, MoreHorizontal, Mic, Sparkles, Lightbulb, Download, Loader2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Calendar, RefreshCw, MoreHorizontal, Mic, Sparkles, Lightbulb, Download, Loader2, ChevronDown, Check } from "lucide-react";
+
+// Periodo que se analiza. "Ultimas 50" es lo recomendado (lo que la IA
+// analiza mejor); los rangos por fecha traen todas las publicaciones del periodo.
+export const RANGES = [
+  { id: "50", label: "Últimas 50 publicaciones", hint: "Recomendado" },
+  { id: "30d", label: "Últimos 30 días" },
+  { id: "90d", label: "Últimos 90 días" },
+  { id: "180d", label: "Últimos 6 meses" },
+  { id: "365d", label: "Último año" },
+];
+
+function RangePicker({ range, onChange, dates, postCount, disabled }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e) => !ref.current?.contains(e.target) && setOpen(false);
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [open]);
+  const current = RANGES.find((r) => r.id === String(range)) || RANGES[0];
+  return (
+    <div ref={ref} className="relative hidden sm:block">
+      <button
+        onClick={() => setOpen((o) => !o)}
+        disabled={disabled}
+        className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:opacity-60"
+        title={current.label}
+      >
+        <Calendar size={15} className="text-slate-500" />
+        {dates}
+        <ChevronDown size={14} className={`text-slate-400 transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && (
+        <div className="absolute left-0 top-full z-40 mt-1.5 w-72 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl animate-fadein">
+          <p className="px-3 pb-1 pt-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-400">Periodo a analizar</p>
+          {RANGES.map((r) => {
+            const active = r.id === current.id;
+            return (
+              <button
+                key={r.id}
+                onClick={() => {
+                  setOpen(false);
+                  onChange?.(r.id, r.label);
+                }}
+                className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm ${active ? "bg-slate-100 font-bold text-slate-900" : "text-slate-700 hover:bg-slate-50"}`}
+              >
+                <span>
+                  {r.label}
+                  {r.hint && <span className="ml-1.5 rounded-full bg-ambar/20 px-1.5 py-0.5 text-[10px] font-extrabold text-ambar-dark">{r.hint}</span>}
+                </span>
+                {active && <Check size={15} className="text-ambar-dark" />}
+              </button>
+            );
+          })}
+          <p className="border-t border-slate-100 px-3 pb-1.5 pt-2 text-[11px] leading-snug text-slate-500">
+            {postCount ? `Ahora: ${postCount} publicaciones analizadas. ` : ""}Los análisis con IA funcionan mejor con las últimas 50. Los seguidores día a día van hasta 30 días (límite de Instagram).
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
 
 function MenuItem({ icon: Icon, label, onClick, disabled, tone = "text-slate-700" }) {
   return (
@@ -13,7 +76,7 @@ function MenuItem({ icon: Icon, label, onClick, disabled, tone = "text-slate-700
 }
 
 export default function Header({
-  profile, isDemo, dateRangeLabel, loading, onRefresh, demoChecked, onToggleDemo,
+  profile, isDemo, dateRangeLabel, loading, onRefresh, demoChecked, onToggleDemo, range, onRangeChange, postCount,
   transcribing, onTranscribe, categorizing, onCategorize, ideating, onIdeas, onPrint, banner,
   page = {},
 }) {
@@ -23,7 +86,7 @@ export default function Header({
   const PIcon = primary.icon || RefreshCw;
 
   return (
-    <header className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white/90 px-4 py-3 backdrop-blur sm:px-6 lg:px-8 print-card">
+    <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white/90 px-4 py-3 backdrop-blur sm:px-6 lg:px-8 print-card">
       <div className="min-w-0">
         <h1 className="truncate text-xl font-extrabold text-slate-900 sm:text-2xl">{page.title || "InstaPulse"}</h1>
         {page.subtitle && <p className="text-sm text-slate-500">{page.subtitle}</p>}
@@ -46,11 +109,13 @@ export default function Header({
           </div>
         )}
 
-        {(page.date || dateRangeLabel) && (
+        {page.date ? (
           <span className="hidden items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm sm:flex">
             <Calendar size={15} className="text-slate-500" />
-            {page.date || dateRangeLabel}
+            {page.date}
           </span>
+        ) : (
+          dateRangeLabel && <RangePicker range={range} onChange={onRangeChange} dates={dateRangeLabel} postCount={postCount} disabled={loading} />
         )}
 
         <button onClick={page.onDownload || onPrint} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-800 shadow-sm transition hover:bg-slate-50" title="Descargar en PDF">

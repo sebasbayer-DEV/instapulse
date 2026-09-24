@@ -111,15 +111,32 @@ export default function App() {
   // Actualizacion en segundo plano: se muestran al instante los datos de la
   // ultima vez y, si ya pasaron las 24h, se piden los nuevos por detras con
   // un letrero en el header. La app se puede usar mientras tanto.
-  const [bgRefresh, setBgRefresh] = useState(null); // null | { startedAt }
+  const [bgRefresh, setBgRefresh] = useState(null); // null | { startedAt, label }
   const bgRunning = useRef(false);
 
-  const refreshInBackground = useCallback(async ({ force = false } = {}) => {
-    if (bgRunning.current) return;
-    bgRunning.current = true;
-    setBgRefresh({ startedAt: Date.now() });
+  // Periodo analizado (selector del calendario): 50 = ultimas 50 publicaciones
+  // (recomendado), o "30d" | "90d" | "180d" | "365d". Se recuerda por navegador.
+  const [range, setRange] = useState(() => {
     try {
-      const fresh = await fetchReport({ limit: 50, refresh: force });
+      return localStorage.getItem("ip_range") || "50";
+    } catch {
+      return "50";
+    }
+  });
+  const rangeRef = useRef(range);
+  rangeRef.current = range;
+
+  const pendingRange = useRef(null); // periodo pedido mientras otra carga seguia
+  const refreshInBackground = useCallback(async ({ force = false, label } = {}) => {
+    if (bgRunning.current) {
+      if (label) pendingRange.current = label;
+      return;
+    }
+    bgRunning.current = true;
+    setBgRefresh({ startedAt: Date.now(), label });
+    const used = rangeRef.current;
+    try {
+      const fresh = await fetchReport({ limit: used, refresh: force });
       setReport(fresh);
       setToast({ message: "Tus datos están al día" });
     } catch (err) {
@@ -127,8 +144,30 @@ export default function App() {
     } finally {
       bgRunning.current = false;
       setBgRefresh(null);
+      // Si mientras tanto eligieron otro periodo, se carga ese ahora.
+      if (rangeRef.current !== used) {
+        const label = pendingRange.current || "Cargando el periodo elegido";
+        pendingRange.current = null;
+        setTimeout(() => refreshRef.current?.({ label }), 0);
+      }
     }
   }, []);
+  const refreshRef = useRef(null);
+  refreshRef.current = refreshInBackground;
+
+  // Cambiar el periodo: se sigue viendo el anterior mientras carga el nuevo.
+  const changeRange = (next, label) => {
+    if (next === rangeRef.current) return;
+    rangeRef.current = next;
+    setRange(next);
+    try {
+      localStorage.setItem("ip_range", next);
+    } catch {
+      /* sin storage: solo no se recuerda */
+    }
+    if (demo) return;
+    refreshInBackground({ label: `Cargando ${label.toLowerCase()}` });
+  };
 
   const load = useCallback(async ({ refresh = false, useDemo = demo } = {}) => {
     setError(null);
@@ -143,7 +182,7 @@ export default function App() {
     }
     setLoading(true);
     try {
-      const data = await fetchReport({ limit: 50, refresh, stale: !refresh });
+      const data = await fetchReport({ limit: rangeRef.current, refresh, stale: !refresh });
       setReport(data);
       if (data.stale) refreshInBackground();
     } catch (err) {
@@ -245,7 +284,7 @@ export default function App() {
   const reloadWithRetry = useCallback(async () => {
     for (let i = 0; i < 3; i++) {
       try {
-        setReport(await fetchReport({ limit: 50, refresh: i === 0 }));
+        setReport(await fetchReport({ limit: rangeRef.current, refresh: i === 0 }));
         setError(null);
         return true;
       } catch {
@@ -264,7 +303,7 @@ export default function App() {
     try {
       if (kind === "transcribe" || kind === "monthly") {
         try {
-          const r = await transcribeReels({ limit: 50 });
+          const r = await transcribeReels({ limit: rangeRef.current });
           lines.push(`${r.transcritos}/${r.totalReels} Reels transcritos (${r.nuevos} nuevos)`);
         } catch (err) {
           // En el mensual, sin Deepgram igual se corre el analisis (con captions).
@@ -274,7 +313,7 @@ export default function App() {
         setAiJob((j) => ({ ...j, minStep: 1 }));
       }
       if (kind === "analysis" || kind === "monthly") {
-        const r = await categorizeContent({ limit: 50, force: true });
+        const r = await categorizeContent({ limit: rangeRef.current, force: true });
         lines.push(`${r.analyzedPosts} publicaciones analizadas con ${r.model}`);
         lines.push(`${r.categorias.length} temas y ${r.hooks.length} tipos de hook`);
         if (r.diagnostico?.recomendaciones?.length) lines.push(`${r.diagnostico.recomendaciones.length} recomendaciones priorizadas`);
@@ -319,7 +358,7 @@ export default function App() {
     setIdeating(true);
     setTranscribeMsg("💡 Generando tu plan de contenido de 2 semanas con IA…");
     try {
-      const r = await generateIdeas({ limit: 50 });
+      const r = await generateIdeas({ limit: rangeRef.current });
       setTranscribeMsg(`✅ Plan generado: ${r.calendario.length} ideas. Actualizando…`);
       await load({ refresh: true });
     } catch (err) {
@@ -474,6 +513,9 @@ export default function App() {
           profile={profile}
           isDemo={!!report?.demo}
           dateRangeLabel={dateRangeLabel(a?.posts)}
+          range={range}
+          onRangeChange={changeRange}
+          postCount={a?.posts?.length}
           loading={loading || !!bgRefresh}
           onRefresh={() => load({ refresh: true })}
           demoChecked={demo}
@@ -490,7 +532,7 @@ export default function App() {
             aiJob?.phase === "running" && !aiModalOpen ? (
               <AiRunningBanner job={aiJob} onOpen={() => setAiModalOpen(true)} />
             ) : bgRefresh ? (
-              <RefreshBanner startedAt={bgRefresh.startedAt} />
+              <RefreshBanner startedAt={bgRefresh.startedAt} label={bgRefresh.label} />
             ) : null
           }
         />
