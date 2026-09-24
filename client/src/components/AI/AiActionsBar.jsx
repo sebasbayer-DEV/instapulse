@@ -49,25 +49,38 @@ export default function AiActionsBar({ aiStatus, isDemo, running, onTranscribe, 
   };
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white shadow-sm no-print">
-      <button onClick={toggle} aria-expanded={open} className="flex w-full items-center gap-3 p-5 text-left">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-          <BrainCircuit size={22} />
+    <section className="overflow-hidden rounded-2xl border border-carbon bg-white shadow-sm no-print">
+      {/* Encabezado oscuro con brillo ambar: tiene que leerse como "aca se
+          abre algo" y "aca pasa la IA", no como una tarjeta mas. */}
+      <button
+        onClick={toggle}
+        aria-expanded={open}
+        className="group relative flex w-full items-center gap-4 overflow-hidden bg-carbon px-5 py-4 text-left text-white"
+      >
+        <span className="pointer-events-none absolute -left-10 -top-16 h-40 w-40 rounded-full bg-ambar/25 blur-3xl" />
+        <span className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-ambar text-carbon shadow-[0_0_24px_rgba(232,163,61,.45)]">
+          <BrainCircuit size={26} />
         </span>
-        <div className="min-w-0 flex-1">
-          <h2 className="text-lg font-extrabold text-slate-900">Inteligencia de tu cuenta</h2>
-          <p className="truncate text-sm text-slate-500">
+        <div className="relative min-w-0 flex-1">
+          <span className="inline-flex items-center gap-1 rounded-full bg-ambar/15 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-ambar">
+            <Sparkles size={11} /> Aquí sucede la magia
+          </span>
+          <h2 className="mt-1 text-lg font-extrabold leading-tight">Inteligencia de tu cuenta</h2>
+          <p className="truncate text-sm text-white/60">
             {open
               ? "Primero transcribe tus videos; después la IA analiza lo que dices, no solo el caption."
-              : `${total ? `${done} de ${total} Reels transcritos` : "Sin Reels transcritos"} · último análisis ${lastAnalysis}`}
+              : `La IA analiza tus videos y te dice qué hacer · ${total ? `${done}/${total} Reels transcritos` : "sin Reels transcritos"} · último análisis ${lastAnalysis}`}
           </p>
         </div>
-        {running && <Loader2 size={16} className="shrink-0 animate-spin text-ambar-dark" />}
-        <ChevronDown size={20} className={`shrink-0 text-slate-400 transition-transform ${open ? "rotate-180" : ""}`} />
+        {running && <Loader2 size={18} className="relative shrink-0 animate-spin text-ambar" />}
+        <span className="relative flex shrink-0 items-center gap-1.5 rounded-full bg-ambar px-4 py-2 text-sm font-extrabold text-carbon transition group-hover:brightness-105">
+          <span className="hidden sm:inline">{open ? "Cerrar" : "Abrir"}</span>
+          <ChevronDown size={16} className={`transition-transform ${open ? "rotate-180" : ""}`} />
+        </span>
       </button>
 
       {open && (
-      <div className="animate-fadein px-5 pb-5">
+      <div className="animate-fadein p-5">
 
       <div className="flex flex-col items-stretch gap-3 lg:flex-row lg:items-center">
         {/* Paso 1: transcribir */}
