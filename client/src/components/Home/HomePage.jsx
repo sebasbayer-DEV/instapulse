@@ -2,11 +2,11 @@
 // (plegadas), métricas clave con la salud de la cuenta primero, crecimiento,
 // la decisión que la IA recomienda, mejores horarios, avance del plan, el top
 // de contenido y, al final, el impulso de la semana.
-import { useState } from "react";
-import { AreaChart, Area, ResponsiveContainer, XAxis, YAxis, Tooltip, CartesianGrid, BarChart, Bar } from "recharts";
+import { useState, Fragment } from "react";
+import { AreaChart, Area, ResponsiveContainer, XAxis, YAxis, Tooltip, CartesianGrid, BarChart, Bar, Cell, ComposedChart, Line, ReferenceLine } from "recharts";
 import {
   Zap, ArrowRight, ListChecks, CheckCircle2, Users, Heart, BarChart3, Eye, Play, Sparkles, Clock, Star,
-  Activity, TrendingUp, FileText, Flame, MessageCircle, ThumbsUp, Bookmark,
+  Activity, TrendingUp, FileText, ChevronsRight, ChevronsLeft, Flame, MessageCircle, ThumbsUp, Bookmark,
 } from "lucide-react";
 import AiActionsBar from "../AI/AiActionsBar.jsx";
 import Gauge from "../Gauge.jsx";
@@ -201,6 +201,74 @@ const METRICS = {
   alcance: { label: "Alcance", sub: () => "Alcance de cada publicación, en orden.", tip: "Alcance", fmt: (v) => v.toLocaleString("es") },
 };
 
+// Vistas grandes de las tarjetitas de abajo (se abren al tocarlas).
+const EXTRA = {
+  ritmo: { title: "Ritmo semanal", sub: () => "Seguidores ganados (o perdidos) cada semana." },
+  proyeccion: { title: "Proyección a 30 días", sub: (g) => g?.projection?.texto || "Si mantienes tu ritmo actual." },
+  posts: { title: "Alcance por publicación", sub: (g, n) => `Tus ${n} publicaciones analizadas, en orden. En color, las que superan tu promedio.` },
+};
+
+const tooltipStyle = { background: "#fff", border: "1px solid #e2e8f0", borderRadius: 8 };
+
+function ExtraChart({ mode, growth, followersData, ordered, meanReach }) {
+  const fmtShort = (d) => new Date(d + (d.length === 10 ? "T00:00:00" : "")).toLocaleDateString("es", { day: "numeric", month: "short" });
+  if (mode === "ritmo") {
+    const data = (growth?.weekly || []).map((w) => ({ fecha: `Sem. ${fmtShort(w.weekStart)}`, v: w.net }));
+    if (data.length < 1) return <p className="py-10 text-center text-sm text-slate-500">Aún no hay semanas completas para mostrar.</p>;
+    return (
+      <ResponsiveContainer width="100%" height={240}>
+        <BarChart data={data} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="#eef2f7" vertical={false} />
+          <XAxis dataKey="fecha" stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} />
+          <YAxis stroke="#94a3b8" fontSize={11} width={44} tickLine={false} axisLine={false} />
+          <ReferenceLine y={0} stroke="#cbd5e1" />
+          <Tooltip contentStyle={tooltipStyle} formatter={(v) => [`${v >= 0 ? "+" : ""}${fmtInt(v)} seguidores`, "Neto"]} />
+          <Bar dataKey="v" radius={[6, 6, 0, 0]}>
+            {data.map((d, i) => <Cell key={i} fill={d.v >= 0 ? "#10B981" : "#EF4444"} />)}
+          </Bar>
+        </BarChart>
+      </ResponsiveContainer>
+    );
+  }
+  if (mode === "proyeccion") {
+    const perDay = growth?.avgDailyNet ?? (growth?.avgWeeklyNet ?? 0) / 7;
+    const last = followersData[followersData.length - 1]?.v ?? growth?.currentFollowers ?? 0;
+    const data = followersData.map((d, i) => ({ ...d, p: i === followersData.length - 1 ? d.v : undefined }));
+    const today = new Date();
+    for (let i = 1; i <= 30; i++) {
+      const d = new Date(today.getTime() + i * 86400000);
+      data.push({ fecha: d.toLocaleDateString("es", { day: "numeric", month: "short" }), p: Math.round(last + perDay * i) });
+    }
+    return (
+      <ResponsiveContainer width="100%" height={240}>
+        <ComposedChart data={data} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="#eef2f7" vertical={false} />
+          <XAxis dataKey="fecha" stroke="#94a3b8" fontSize={11} minTickGap={28} tickLine={false} axisLine={false} />
+          <YAxis stroke="#94a3b8" fontSize={11} width={56} tickLine={false} axisLine={false} domain={["auto", "auto"]} tickFormatter={(v) => v.toLocaleString("es")} />
+          <Tooltip contentStyle={tooltipStyle} formatter={(v, k) => [fmtInt(v), k === "p" ? "Proyección" : "Seguidores"]} />
+          <Line type="monotone" dataKey="v" stroke="#2563EB" strokeWidth={2.5} dot={false} isAnimationActive={false} />
+          <Line type="monotone" dataKey="p" stroke="#10B981" strokeWidth={2.5} strokeDasharray="6 5" dot={false} connectNulls isAnimationActive={false} />
+        </ComposedChart>
+      </ResponsiveContainer>
+    );
+  }
+  const data = ordered.map((p) => ({ fecha: new Date(p.timestamp).toLocaleDateString("es", { day: "numeric", month: "short" }), v: p.insights.reach, t: postTitle(p) }));
+  return (
+    <ResponsiveContainer width="100%" height={240}>
+      <BarChart data={data} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+        <CartesianGrid strokeDasharray="3 3" stroke="#eef2f7" vertical={false} />
+        <XAxis dataKey="fecha" stroke="#94a3b8" fontSize={11} minTickGap={20} tickLine={false} axisLine={false} />
+        <YAxis stroke="#94a3b8" fontSize={11} width={52} tickLine={false} axisLine={false} tickFormatter={(v) => fmtK(v)} />
+        <ReferenceLine y={meanReach} stroke="#94a3b8" strokeDasharray="4 4" label={{ value: "promedio", position: "insideTopRight", fontSize: 10, fill: "#94a3b8" }} />
+        <Tooltip contentStyle={tooltipStyle} formatter={(v) => [fmtInt(v), "Alcance"]} labelFormatter={(l, pl) => pl?.[0]?.payload?.t || l} />
+        <Bar dataKey="v" radius={[4, 4, 0, 0]}>
+          {data.map((d, i) => <Cell key={i} fill={d.v >= meanReach ? "#2563EB" : "#BFDBFE"} />)}
+        </Bar>
+      </BarChart>
+    </ResponsiveContainer>
+  );
+}
+
 function GrowthCard({ growth, posts, stats, profile, mode, setMode, strongest, health, onDiagnosis }) {
   const daily = growth?.daily || [];
   const netSum = daily.reduce((s, d) => s + d.net, 0);
@@ -218,6 +286,7 @@ function GrowthCard({ growth, posts, stats, profile, mode, setMode, strongest, h
     alcance: ordered.map((p) => ({ fecha: dateOf(p), v: p.insights.reach })),
   };
   const m = METRICS[mode] || METRICS.seguidores;
+  const extra = EXTRA[mode];
   const data = series[mode] || [];
   const isPct = mode === "engagement" || mode === "reach_rate";
   const weekly = (growth?.weekly || []).map((w) => w.net);
@@ -229,8 +298,8 @@ function GrowthCard({ growth, posts, stats, profile, mode, setMode, strongest, h
         <div className="flex items-center gap-2">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-blue-600">{mode === "salud" ? <Activity size={16} /> : <Users size={16} />}</span>
           <div>
-            <h2 className="text-base font-extrabold text-slate-900">{mode === "seguidores" ? "Crecimiento de la cuenta" : mode === "salud" ? "Salud de tu cuenta" : `${m.label} en detalle`}</h2>
-            <p className="text-xs text-slate-500">{m.sub(daily.length || 30, strongest)}</p>
+            <h2 className="text-base font-extrabold text-slate-900">{extra ? extra.title : mode === "seguidores" ? "Crecimiento de la cuenta" : mode === "salud" ? "Salud de tu cuenta" : `${m.label} en detalle`}</h2>
+            <p className="text-xs text-slate-500">{extra ? extra.sub(growth, ordered.length) : m.sub(daily.length || 30, strongest)}</p>
           </div>
         </div>
         <div className="flex rounded-lg bg-slate-100 p-0.5 no-print">
@@ -242,6 +311,8 @@ function GrowthCard({ growth, posts, stats, profile, mode, setMode, strongest, h
 
       {mode === "salud" ? (
         <HealthDetail health={health} onDiagnosis={onDiagnosis} />
+      ) : extra ? (
+        <ExtraChart mode={mode} growth={growth} followersData={followersData} ordered={ordered} meanReach={stats.meanReach} />
       ) : data.length >= 2 ? (
         <div className="relative">
           {mode === "seguidores" && last7 != null && (
@@ -271,17 +342,20 @@ function GrowthCard({ growth, posts, stats, profile, mode, setMode, strongest, h
       )}
 
       {mode !== "salud" && <div className="mt-4 grid gap-3 sm:grid-cols-3">
-        <MiniTile icon={BarChart3} label="Ritmo semanal" value={`${(growth?.avgWeeklyNet ?? 0) >= 0 ? "+" : ""}${fmtInt(growth?.avgWeeklyNet ?? 0)}`} sub="seguidores/semana" spark={weekly} color="#10B981" />
-        <MiniTile icon={TrendingUp} label="Proyección mensual" value={`${(growth?.projection?.monthlyRate ?? 0) >= 0 ? "+" : ""}${fmtInt(growth?.projection?.monthlyRate ?? 0)}`} sub="seguidores (estimado)" spark={weekly} color="#10B981" />
-        <MiniTile icon={FileText} label={`${stats.analyzedPosts}`} big value="posts analizados" sub="en este período" bars={chrono(posts).slice(-8).map((p) => p.insights.reach)} />
+        <MiniTile selected={mode === "ritmo"} onSelect={() => setMode("ritmo")} icon={BarChart3} label="Ritmo semanal" value={`${(growth?.avgWeeklyNet ?? 0) >= 0 ? "+" : ""}${fmtInt(growth?.avgWeeklyNet ?? 0)}`} sub="seguidores/semana" spark={weekly} color="#10B981" />
+        <MiniTile selected={mode === "proyeccion"} onSelect={() => setMode("proyeccion")} icon={TrendingUp} label="Proyección mensual" value={`${(growth?.projection?.monthlyRate ?? 0) >= 0 ? "+" : ""}${fmtInt(growth?.projection?.monthlyRate ?? 0)}`} sub="seguidores (estimado)" spark={weekly} color="#10B981" />
+        <MiniTile selected={mode === "posts"} onSelect={() => setMode("posts")} icon={FileText} label={`${stats.analyzedPosts}`} big value="posts analizados" sub="en este período" bars={chrono(posts).slice(-8).map((p) => p.insights.reach)} />
       </div>}
     </section>
   );
 }
 
-function MiniTile({ icon: Icon, label, value, sub, spark, bars, color = "#2563EB", big }) {
+function MiniTile({ icon: Icon, label, value, sub, spark, bars, color = "#2563EB", big, selected, onSelect }) {
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-slate-200 p-3">
+    <button
+      onClick={onSelect}
+      className={`flex items-center gap-3 rounded-xl border p-3 text-left transition ${selected ? "border-carbon ring-2 ring-ambar/60" : "border-slate-200 hover:-translate-y-0.5 hover:border-slate-300"}`}
+    >
       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600"><Icon size={15} /></span>
       <div className="min-w-0 flex-1">
         {big ? (
@@ -306,7 +380,7 @@ function MiniTile({ icon: Icon, label, value, sub, spark, bars, color = "#2563EB
           <Spark data={spark} color={color} height={36} />
         )}
       </div>
-    </div>
+    </button>
   );
 }
 
@@ -351,8 +425,31 @@ function DecisionCard({ diagnostico, onPlan, onRun, isDemo }) {
 }
 
 // ---------- Mejores momentos ----------
+const DAY_FULL = { lunes: "Lunes", martes: "Martes", miercoles: "Miércoles", jueves: "Jueves", viernes: "Viernes", sabado: "Sábado", domingo: "Domingo" };
+
+// Veredicto de un horario frente al engagement promedio de la cuenta.
+function slotVerdict(cell, avg) {
+  if (!cell || !cell.count) return { label: "Sin datos", tone: "bg-slate-100 text-slate-600", text: "Todavía no has publicado en este horario, así que no sabemos cómo rinde. Si quieres probarlo, hazlo con un contenido que ya te haya funcionado." };
+  const r = avg ? cell.avgER / avg : 1;
+  const unsure = cell.count < 2 ? " Ojo: es una sola publicación, tómalo como pista, no como regla." : "";
+  if (r >= 1.2) return { label: "Muy buen horario", tone: "bg-sana/15 text-sana", text: `Aquí tu contenido rinde ${Math.round((r - 1) * 100)}% más que tu promedio. Publica aquí lo más importante.${unsure}` };
+  if (r >= 0.95) return { label: "Buen horario", tone: "bg-sana/10 text-sana", text: `Rinde en línea con tu promedio. Es una opción segura.${unsure}` };
+  if (r >= 0.7) return { label: "Horario regular", tone: "bg-ambar/20 text-ambar-dark", text: `Rinde ${Math.round((1 - r) * 100)}% por debajo de tu promedio. Úsalo solo si no tienes otra opción.${unsure}` };
+  return { label: "Mal horario", tone: "bg-quemada/10 text-quemada", text: `Rinde ${Math.round((1 - r) * 100)}% menos que tu promedio. Mejor mueve tus publicaciones a otra franja.${unsure}` };
+}
+
 function BestTimesCard({ timing }) {
   const slots = bestSlots(timing, 2);
+  const [sel, setSel] = useState(null);
+  const heatmap = timing?.heatmap || [];
+  const withData = heatmap.filter((c) => c.count > 0);
+  const avg = withData.reduce((s, c) => s + c.avgER * c.count, 0) / Math.max(1, withData.reduce((s, c) => s + c.count, 0));
+  const hours = [...new Set(heatmap.map((c) => c.hourFrom))].sort((x, y) => x - y);
+  const cell = sel ? heatmap.find((c) => `${c.day}|${c.rangeId}` === sel) : null;
+  const endOf = (from) => hours.find((h) => h > from) ?? 24;
+  const hh = (h) => `${String(h).padStart(2, "0")}:00`;
+  const v = sel ? slotVerdict(cell, avg) : null;
+
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm print-card">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -360,14 +457,33 @@ function BestTimesCard({ timing }) {
         {slots.length > 0 && <p className="text-[11px] text-slate-500">{slots.map((s) => s.day).join(" y ")} de {slots[0].hours.replace(" – ", " a ")} h son tus momentos más fuertes.</p>}
       </div>
       <div className="grid gap-4 sm:grid-cols-[1.4fr_1fr]">
-        <MiniHeatmap timing={timing} />
-        <div className="rounded-xl bg-marfil/70 p-3">
-          <p className="flex items-center gap-1.5 text-xs font-bold text-slate-800"><Star size={12} className="text-ambar-dark" fill="#E8A33D" /> Mejores horarios</p>
-          {slots.length ? slots.map((s) => (
-            <p key={s.day + s.hours} className="mt-1 text-lg font-extrabold leading-tight text-slate-900">{s.day} {s.hours}</p>
-          )) : <p className="mt-1 text-sm text-slate-500">Publica más para detectarlos.</p>}
-          <p className="mt-2 text-[11px] leading-snug text-slate-500">Basado en el engagement promedio por día y franja horaria{timing?.timeZone ? ` (${timing.timeZone})` : ""}.</p>
+        <div>
+          <MiniHeatmap timing={timing} selected={sel} onSelect={setSel} />
+          <p className="mt-2 text-[10px] text-slate-400 no-print">Toca un cuadro para ver cómo rinde ese horario.</p>
         </div>
+        {sel ? (
+          <div key={sel} className="animate-fadein rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Horario seleccionado</p>
+            <p className="mt-0.5 text-lg font-extrabold leading-tight text-slate-900">{DAY_FULL[cell?.day] || ""}</p>
+            <p className="text-base font-bold text-slate-700">{cell ? `${hh(cell.hourFrom)} – ${hh(endOf(cell.hourFrom))}` : ""}</p>
+            <span className={`mt-2 inline-block rounded-full px-2.5 py-1 text-xs font-extrabold ${v.tone}`}>{v.label}</span>
+            {cell?.count > 0 && (
+              <p className="mt-2 text-xs text-slate-600">
+                Engagement <b>{fmtPct(cell.avgER)}</b> vs. tu promedio {fmtPct(avg)} · {cell.count} {cell.count === 1 ? "publicación" : "publicaciones"}
+              </p>
+            )}
+            <p className="mt-1.5 text-[11px] leading-snug text-slate-500">{v.text}</p>
+            <button onClick={() => setSel(null)} className="mt-2 text-[11px] font-bold text-slate-500 hover:text-slate-800 no-print">← Ver mejores horarios</button>
+          </div>
+        ) : (
+          <div className="rounded-xl bg-marfil/70 p-3">
+            <p className="flex items-center gap-1.5 text-xs font-bold text-slate-800"><Star size={12} className="text-ambar-dark" fill="#E8A33D" /> Mejores horarios</p>
+            {slots.length ? slots.map((s) => (
+              <p key={s.day + s.hours} className="mt-1 text-lg font-extrabold leading-tight text-slate-900">{s.day} {s.hours}</p>
+            )) : <p className="mt-1 text-sm text-slate-500">Publica más para detectarlos.</p>}
+            <p className="mt-2 text-[11px] leading-snug text-slate-500">Basado en el engagement promedio por día y franja horaria{timing?.timeZone ? ` (${timing.timeZone})` : ""}.</p>
+          </div>
+        )}
       </div>
     </section>
   );
@@ -439,6 +555,32 @@ function TopContent({ posts, meanReach, onAll }) {
   );
 }
 
+// Riel del panel lateral plegado: lo que hay adentro, y un toque lo abre.
+function SideRail({ onOpen }) {
+  const items = [
+    { icon: Sparkles, label: "Decisión recomendada por IA" },
+    { icon: Clock, label: "Mejores momentos para publicar" },
+    { icon: ListChecks, label: "Avance del plan" },
+  ];
+  return (
+    <div className="hidden xl:block no-print">
+      <button
+        onClick={onOpen}
+        title="Mostrar panel"
+        className="sticky top-24 flex w-16 flex-col items-center gap-4 rounded-2xl bg-carbon py-4 text-white shadow-sm transition hover:brightness-110"
+      >
+        <ChevronsLeft size={18} className="text-ambar" />
+        {items.map(({ icon: Icon, label }) => (
+          <span key={label} title={label} className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/10">
+            <Icon size={17} />
+          </span>
+        ))}
+        <span className="mt-1 text-[10px] font-bold tracking-wide text-white/60 [writing-mode:vertical-rl]">Mostrar panel</span>
+      </button>
+    </div>
+  );
+}
+
 // ---------- Página ----------
 export default function HomePage({ a, profile, isDemo, running, onTranscribe, onAnalyze, setTab }) {
   const [metric, setMetric] = useState("salud");
@@ -456,6 +598,31 @@ export default function HomePage({ a, profile, isDemo, running, onTranscribe, on
   })();
   const last30 = a.growth?.totals?.last30;
 
+  // Columna derecha plegable (solo en pantallas anchas): da espacio a las
+  // graficas. Se recuerda en este navegador.
+  const [sideOpen, setSideOpen] = useState(() => {
+    try {
+      return localStorage.getItem("ip_home_side") !== "0";
+    } catch {
+      return true;
+    }
+  });
+  const toggleSide = (open) => {
+    setSideOpen(open);
+    try {
+      localStorage.setItem("ip_home_side", open ? "1" : "0");
+    } catch {
+      /* sin storage: solo no se recuerda */
+    }
+  };
+  const sideCards = (
+    <>
+      <DecisionCard diagnostico={diagnostico} onPlan={() => setTab("plan")} onRun={running ? null : onAnalyze} isDemo={isDemo} />
+      <BestTimesCard timing={a.contentIntelligence?.timing} />
+      <PlanProgressCard categorization={categorization} username={profile?.username} onPlan={() => setTab("plan")} />
+    </>
+  );
+
   return (
     <div className="space-y-5">
       <AiActionsBar aiStatus={a.aiStatus} isDemo={isDemo} running={running} onTranscribe={onTranscribe} onAnalyze={onAnalyze} />
@@ -468,16 +635,27 @@ export default function HomePage({ a, profile, isDemo, running, onTranscribe, on
         <Stat selected={metric === "alcance"} onSelect={() => setMetric("alcance")} icon={Eye} tone="bg-blue-50 text-blue-600" label="Alcance medio" value={fmtInt(a.stats.meanReach)} sub="por publicación" spark={ordered.map((p) => p.insights.reach)} color="#2563EB" />
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-5">
-        <div className="space-y-5 xl:col-span-3">
+      <div className={`grid gap-5 ${sideOpen ? "xl:grid-cols-5" : "xl:grid-cols-[minmax(0,1fr)_64px]"}`}>
+        <div className={`space-y-5 ${sideOpen ? "xl:col-span-3" : ""}`}>
           <GrowthCard growth={a.growth} posts={a.posts} stats={a.stats} profile={profile} mode={metric} setMode={setMetric} strongest={strongest} health={{ burnIndex: a.burnIndex, zone: a.zone, diagnosis: a.diagnosis, breakdown: a.breakdown }} onDiagnosis={() => setTab("diagnostico_ia")} />
           <TopContent posts={a.posts} meanReach={a.stats.meanReach} onAll={() => setTab("publicaciones")} />
         </div>
-        <div className="space-y-5 xl:col-span-2">
-          <DecisionCard diagnostico={diagnostico} onPlan={() => setTab("plan")} onRun={running ? null : onAnalyze} isDemo={isDemo} />
-          <BestTimesCard timing={a.contentIntelligence?.timing} />
-          <PlanProgressCard categorization={categorization} username={profile?.username} onPlan={() => setTab("plan")} />
-        </div>
+        {sideOpen ? (
+          <div className="space-y-5 xl:col-span-2">
+            <div className="hidden justify-end xl:flex no-print">
+              <button onClick={() => toggleSide(false)} className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold text-slate-500 hover:bg-slate-100 hover:text-slate-800">
+                Ocultar panel <ChevronsRight size={15} />
+              </button>
+            </div>
+            {sideCards}
+          </div>
+        ) : (
+          <Fragment>
+            {/* En pantallas chicas las columnas se apilan: ahi no se oculta nada. */}
+            <div className="space-y-5 xl:hidden">{sideCards}</div>
+            <SideRail onOpen={() => toggleSide(true)} />
+          </Fragment>
+        )}
       </div>
 
       {/* Lectura de la semana + salud de la cuenta: al final, despues de los numeros. */}

@@ -1,11 +1,12 @@
 // Heatmap compacto día × franja horaria (violeta según engagement). Marca
 // con estrella los dos momentos más confiables. Lo usan el home y Audiencia.
+// Con onSelect, cada cuadro se puede tocar (el home muestra el detalle).
 import { Star } from "lucide-react";
 
 const DAY_ORDER = ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"];
 const DAY_LABEL = { lunes: "Lun", martes: "Mar", miercoles: "Mié", jueves: "Jue", viernes: "Vie", sabado: "Sáb", domingo: "Dom" };
 
-export default function MiniHeatmap({ timing, cell = "h-5" }) {
+export default function MiniHeatmap({ timing, cell = "h-5", selected, onSelect }) {
   const heatmap = timing?.heatmap || [];
   if (!heatmap.length) return <p className="text-xs text-slate-500">Sin datos de horarios todavía.</p>;
   const ranges = [];
@@ -24,15 +25,19 @@ export default function MiniHeatmap({ timing, cell = "h-5" }) {
           const c = byKey.get(`${d}|${r.rangeId}`);
           const t = c && c.count ? c.avgER / max : 0;
           const isBest = best.has(`${d}|${r.rangeId}`);
+          const key = `${d}|${r.rangeId}`;
+          const isSel = selected === key;
+          const Tag = onSelect ? "button" : "div";
           return (
-            <div
+            <Tag
               key={`${d}-${r.rangeId}`}
+              {...(onSelect ? { type: "button", onClick: () => onSelect(isSel ? null : key), "aria-pressed": isSel, "aria-label": `${DAY_LABEL[d]} ${r.hourFrom}h` } : {})}
               title={c && c.count ? `${DAY_LABEL[d]} ${r.hourFrom}h · engagement ${c.avgER}%` : ""}
-              className={`relative ${cell} rounded-[3px] ${isBest ? "ring-2 ring-carbon" : ""}`}
+              className={`relative ${cell} rounded-[3px] transition ${isSel ? "z-10 scale-125 ring-2 ring-ambar shadow-md" : isBest ? "ring-2 ring-carbon" : ""} ${onSelect ? "cursor-pointer hover:scale-110 hover:shadow" : ""}`}
               style={{ background: t ? `rgba(124,58,237,${0.15 + t * 0.85})` : "#F1F5F9" }}
             >
               {isBest && <Star size={9} className="absolute inset-0 m-auto text-white" fill="white" />}
-            </div>
+            </Tag>
           );
         }),
       ])}
