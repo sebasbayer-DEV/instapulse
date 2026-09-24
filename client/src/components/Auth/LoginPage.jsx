@@ -20,6 +20,7 @@ import { appUrl } from "../../lib/basePath.js";
 import { tx } from "../../lib/i18n.js";
 
 const STEP = { HOME: "home", CHOOSE: "choose", TOKEN: "token" };
+const DEV_MODE = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("dev");
 
 // lucide-react no incluye logos de marca (trademark); "f" generica.
 function FacebookGlyph({ size = 18 }) {
@@ -427,12 +428,16 @@ export default function LoginPage({ onLogin, onDemo, oauthResult, oauthError, en
                 {tx("Ver demo", "View demo")}
               </button>
             </div>
-            <button
-              onClick={() => setStep(STEP.TOKEN)}
-              className="mt-2 text-xs font-semibold text-slate-500 hover:text-slate-700"
-            >
-              {tx("¿Tenés un token? Conecta aquí", "Have a token? Connect here")}
-            </button>
+            {/* Login con token pegado a mano: solo para pruebas (?dev=1). El
+                publico entra siempre con "Conectar mi Instagram". */}
+            {DEV_MODE && (
+              <button
+                onClick={() => setStep(STEP.TOKEN)}
+                className="mt-2 text-xs font-semibold text-slate-500 hover:text-slate-700"
+              >
+                {tx("¿Tenés un token? Conecta aquí", "Have a token? Connect here")}
+              </button>
+            )}
             {error && <p className="mt-3 text-xs text-quemada">⚠️ {error}</p>}
           </div>
           <DashboardPreview />
