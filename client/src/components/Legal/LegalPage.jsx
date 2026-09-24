@@ -53,9 +53,9 @@ function Privacidad() {
           items={[
             "Tu lista de páginas de Facebook y la cuenta de Instagram profesional vinculada a cada una (nombre e identificador).",
             "Datos del perfil de Instagram: nombre de usuario, foto, número de seguidores y de publicaciones.",
-            "Tus publicaciones y reels: texto, fecha, enlace al contenido y métricas (alcance, reproducciones, me gusta, comentarios, guardados, compartidos).",
+            "Tus publicaciones y reels, y las publicaciones en las que te etiquetan: texto, fecha, enlace al contenido y métricas (alcance, reproducciones, me gusta, comentarios, guardados, compartidos).",
             "Estadísticas de la cuenta y de tu audiencia en forma agregada (por ejemplo, edades, ciudades y horas de actividad). No recibimos datos individuales de tus seguidores.",
-            "Los comentarios de tus publicaciones (texto y nombre de usuario de quien comenta), para analizar el sentimiento de tu comunidad.",
+            "Los comentarios de tus publicaciones (texto, fecha y me gusta, sin el nombre de quien comenta), para analizar el sentimiento de tu comunidad. Solo los leemos: InstaPulse no publica, responde, oculta ni borra comentarios.",
             "Los portafolios comerciales a los que tienes acceso, únicamente para encontrar la página vinculada a tu Instagram.",
           ]}
         />
