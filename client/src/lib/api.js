@@ -371,3 +371,20 @@ export async function fetchReport({ limit = 50, refresh = false } = {}) {
   }
   return body;
 }
+
+// Eliminacion de datos (/eliminar-datos). Borra en el servidor todo lo de la
+// cuenta logueada; la sesion del navegador la limpia quien llama.
+export async function deleteMyData() {
+  const res = await fetch(apiUrl("/api/account/data"), { method: "DELETE", headers: authHeaders() });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || !body.ok) throw new Error(body?.error?.message || "No se pudieron eliminar los datos.");
+  return body.code;
+}
+
+// Estado de una solicitud de eliminacion (el codigo que Meta le muestra al usuario).
+export async function getDeletionStatus(code) {
+  const res = await fetch(apiUrl(`/api/meta/data-deletion/${encodeURIComponent(code)}`));
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || !body.ok) throw new Error(body?.error?.message || "No encontramos esa solicitud.");
+  return body.request;
+}

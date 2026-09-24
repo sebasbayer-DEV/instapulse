@@ -32,6 +32,7 @@ import RatesTab from "./components/Suite/RatesTab.jsx";
 import PublicDocPage from "./components/Suite/PublicDocPage.jsx";
 import BillingRequestPage from "./components/Suite/BillingRequestPage.jsx";
 import BillingFlowPage from "./components/BillingFlow/BillingFlowPage.jsx";
+import LegalPage, { LEGAL_PATHS } from "./components/Legal/LegalPage.jsx";
 
 // Links publicos compartibles: /r/:id/:token (reporte), /p/ (propuesta),
 // /c/ (cuenta de cobro). Se detectan por pathname (la app no usa router).
@@ -349,6 +350,12 @@ export default function App() {
     },
   };
 
+  // Paginas legales publicas (/privacidad, /terminos, /eliminar-datos):
+  // Meta las pide para la revision de la app, asi que se ven sin sesion.
+  const legalPath = routePath().replace(/\/$/, "");
+  if (LEGAL_PATHS.includes(legalPath)) {
+    return <LegalPage path={legalPath} />;
+  }
   // Documento compartido publicamente (/r/, /p/, /c/): se renderiza solo,
   // sin sidebar ni auth — la validez la da el shareToken.
   const publicShare = parsePublicShare();

@@ -31,3 +31,13 @@ export function accountCacheFile(igUserId, ...segments) {
   const file = segments.pop();
   return path.join(accountCacheDir(igUserId, ...segments), file);
 }
+
+// Borra TODO lo que hay en disco de una cuenta (analisis, notas, reportes,
+// cobros, branding...). Lo usan "Eliminar mis datos" y el callback de
+// eliminacion de datos de Meta. Devuelve si habia algo que borrar.
+export function deleteAccountData(igUserId) {
+  const dir = path.join(ACCOUNTS_ROOT, safeId(igUserId));
+  if (!fs.existsSync(dir)) return false;
+  fs.rmSync(dir, { recursive: true, force: true });
+  return true;
+}

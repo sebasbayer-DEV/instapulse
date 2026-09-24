@@ -76,3 +76,17 @@ export function removeShare(token) {
     saveIndex(idx);
   }
 }
+
+/** Quita todos los links compartibles de una cuenta (al eliminar sus datos). */
+export function removeSharesFor(igUserId) {
+  const idx = loadIndex();
+  let removed = 0;
+  for (const [token, entry] of Object.entries(idx)) {
+    if (entry.igUserId === String(igUserId)) {
+      delete idx[token];
+      removed++;
+    }
+  }
+  if (removed) saveIndex(idx);
+  return removed;
+}

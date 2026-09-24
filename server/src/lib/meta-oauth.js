@@ -8,7 +8,7 @@
 const BASE = "https://graph.facebook.com";
 
 // Mismos 5 permisos que ya pide el tutorial manual (ver LoginPage.jsx).
-const SCOPES = "instagram_basic,instagram_manage_insights,instagram_manage_comments,pages_show_list,pages_read_engagement";
+const SCOPES = "instagram_basic,instagram_manage_insights,instagram_manage_comments,pages_show_list,pages_read_engagement,business_management";
 
 function buildUrl(base, path, params) {
   const url = new URL(`${base}/${path}`);

@@ -15,6 +15,7 @@ import { setStoredAuth } from "../../lib/auth.js";
 // para espacios chicos. Manual v1, p.03 y p.09.
 import lockup from "../../assets/lockup.png";
 import monograma from "../../assets/monograma.png";
+import { appUrl } from "../../lib/basePath.js";
 
 const STEP = { HOME: "home", CHOOSE: "choose", TOKEN: "token" };
 
@@ -502,8 +503,9 @@ export default function LoginPage({ onLogin, onDemo, oauthResult, oauthError }) 
             <span className="text-xs font-bold tracking-marca text-carbon/70">INSTAPULSE</span>
           </div>
           <div className="flex gap-5 text-xs text-slate-500">
-            <a href="#privacidad" className="hover:text-slate-700">Política de privacidad</a>
-            <a href="#terminos" className="hover:text-slate-700">Términos de servicio</a>
+            <a href={appUrl("/privacidad")} className="hover:text-slate-700">Política de privacidad</a>
+            <a href={appUrl("/terminos")} className="hover:text-slate-700">Términos de servicio</a>
+            <a href={appUrl("/eliminar-datos")} className="hover:text-slate-700">Eliminar mis datos</a>
             <a href="mailto:hola@sebasbayer.com" className="hover:text-slate-700">Contacto</a>
           </div>
         </div>

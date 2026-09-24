@@ -72,6 +72,7 @@ import { getProposalServices, createProposalService, updateProposalService, dupl
 import { writeProposalText, translateProposalContent, importProposalReference, suggestMainServices, suggestServicesFromFile, writeProposalEmail } from "./lib/proposalAi.js";
 import { getSuggestions, replacePendingSuggestions, setSuggestionStatus, deleteSuggestionsOfCompany } from "./lib/proposalSuggestions.js";
 import { resolveShare } from "./lib/shareIndex.js";
+import { rememberFbUser, deleteIgAccount, deleteFbUser, getDeletionRequest, parseSignedRequest } from "./lib/dataDeletion.js";
 import * as rateFormula from "./config/rateFormula.js";
 
 dotenv.config();
@@ -1392,11 +1393,84 @@ async function resolvePages(token) {
     params: { fields: "id,name,instagram_business_account" },
     token,
   });
-  return (data.data || []).map((p) => ({
+  const pages = (data.data || []).map((p) => ({
     pageId: p.id,
     pageName: p.name,
     igUserId: p.instagram_business_account?.id || null,
   }));
+  if (pages.some((p) => p.igUserId)) return pages;
+
+  // Plan B: las apps nuevas (casos de uso / Login for Business) a veces no
+  // listan en me/accounts las paginas de un portafolio comercial, aunque el
+  // usuario SI las haya autorizado. debug_token trae los IDs exactos que
+  // concedio (granular_scopes) y de ahi se consulta cada pagina directo.
+  try {
+    const fallback = await resolvePagesFromGrants(token);
+    console.log(`[resolvePages] me/accounts: ${pages.length} pagina(s) sin IG; plan B: ${fallback.length} con IG.`);
+    if (fallback.length) return fallback;
+  } catch (err) {
+    console.error("[resolvePages] plan B fallo:", err.details || err.message);
+  }
+  return pages;
+}
+
+async function resolvePagesFromGrants(token) {
+  if (!META_APP_ID || !META_APP_SECRET) return [];
+  const debug = await graphGet({
+    version: GRAPH_API_VERSION,
+    path: "debug_token",
+    params: { input_token: token },
+    token: `${META_APP_ID}|${META_APP_SECRET}`,
+  });
+  const scopes = debug.data?.granular_scopes || [];
+  const targets = (name) => scopes.find((s) => s.scope === name)?.target_ids || [];
+  const pageIds = [...new Set([...targets("pages_show_list"), ...targets("pages_read_engagement")])];
+
+  const found = [];
+  for (const id of pageIds) {
+    try {
+      const p = await graphGet({ version: GRAPH_API_VERSION, path: id, params: { fields: "id,name,instagram_business_account" }, token });
+      if (p.instagram_business_account?.id) {
+        found.push({ pageId: p.id, pageName: p.name, igUserId: p.instagram_business_account.id });
+      }
+    } catch (err) {
+      console.error(`[resolvePages] pagina ${id}:`, err.details?.raw || err.message);
+    }
+  }
+  if (found.length) return found;
+
+  // Paginas de un portafolio comercial: con business_management se leen
+  // desde me/businesses (propias y de clientes).
+  try {
+    const biz = await graphGet({
+      version: GRAPH_API_VERSION,
+      path: "me/businesses",
+      params: { fields: "name,owned_pages{id,name,instagram_business_account},client_pages{id,name,instagram_business_account}" },
+      token,
+    });
+    for (const b of biz.data || []) {
+      for (const p of [...(b.owned_pages?.data || []), ...(b.client_pages?.data || [])]) {
+        if (p.instagram_business_account?.id && !found.some((f) => f.pageId === p.id)) {
+          found.push({ pageId: p.id, pageName: p.name, igUserId: p.instagram_business_account.id });
+        }
+      }
+    }
+    console.log(`[resolvePages] me/businesses: ${(biz.data || []).length} portafolio(s), ${found.length} pagina(s) con IG.`);
+  } catch (err) {
+    console.error("[resolvePages] me/businesses:", err.details?.raw || err.message);
+  }
+  if (found.length) return found;
+
+  // Ultimo recurso: la cuenta de IG concedida directamente en instagram_basic.
+  for (const id of targets("instagram_basic")) {
+    try {
+      const ig = await graphGet({ version: GRAPH_API_VERSION, path: id, params: { fields: "id,username" }, token });
+      found.push({ pageId: null, pageName: ig.username ? `@${ig.username}` : "Instagram", igUserId: ig.id });
+    } catch (err) {
+      console.error(`[resolvePages] IG ${id}:`, err.details?.raw || err.message);
+    }
+  }
+  return found;
 }
 
 // ------------------------------------------------------------
@@ -1492,11 +1566,67 @@ app.get("/api/auth/complete", async (req, res) => {
       });
     }
 
+    // Se anota que cuentas de IG conecto este usuario de Facebook: si despues
+    // pide a Meta borrar sus datos, el callback solo trae su id de Facebook.
+    try {
+      const me = await graphGet({ version: GRAPH_API_VERSION, path: "me", params: { fields: "id" }, token: longToken });
+      rememberFbUser(me.id, pages.filter((p) => p.igUserId).map((p) => p.igUserId));
+    } catch (err) {
+      console.error("[/api/auth/complete] no se pudo anotar el usuario de Facebook:", err.details?.raw || err.message);
+    }
+
     res.json({ ok: true, accessToken: longToken, pages });
   } catch (err) {
     console.error("\n[/api/auth/complete] ERROR:", err.details || err.message, "\n");
     sendError(res, err);
   }
+});
+
+// ------------------------------------------------------------
+//  Eliminacion de datos (requisito de Meta para la revision de la app).
+//
+//  DELETE /api/account/data            -> el usuario borra sus datos desde la app
+//  POST   /api/meta/data-deletion      -> callback de Meta (signed_request)
+//  POST   /api/meta/deauthorize        -> Meta avisa que quitaron la app
+//  GET    /api/meta/data-deletion/:code -> estado de una solicitud
+// ------------------------------------------------------------
+app.delete("/api/account/data", requireIgAuth, async (req, res) => {
+  try {
+    // requireIgAuth no valida que el token sea de esa cuenta: antes de borrar,
+    // se confirma con Meta que este token si puede leer ese igUserId.
+    await graphGet({ version: GRAPH_API_VERSION, path: req.ig.igUserId, params: { fields: "id" }, token: req.ig.accessToken });
+    const code = deleteIgAccount(req.ig.igUserId, "usuario");
+    console.log(`[/api/account/data] Datos eliminados a pedido del usuario (codigo ${code}).`);
+    res.json({ ok: true, code });
+  } catch (err) {
+    console.error("[/api/account/data] ERROR:", err.details || err.message);
+    sendError(res, err);
+  }
+});
+
+const PUBLIC_APP_URL = (process.env.PUBLIC_APP_URL || META_OAUTH_REDIRECT_URI).replace(/\/$/, "");
+
+app.post("/api/meta/data-deletion", express.urlencoded({ extended: false }), (req, res) => {
+  const data = parseSignedRequest(req.body?.signed_request, META_APP_SECRET);
+  if (!data?.user_id) return res.status(400).json({ error: "signed_request invalido" });
+  const code = deleteFbUser(data.user_id);
+  console.log(`[/api/meta/data-deletion] Solicitud de Meta procesada (codigo ${code}).`);
+  res.json({ url: `${PUBLIC_APP_URL}/eliminar-datos?codigo=${code}`, confirmation_code: code });
+});
+
+app.post("/api/meta/deauthorize", express.urlencoded({ extended: false }), (req, res) => {
+  const data = parseSignedRequest(req.body?.signed_request, META_APP_SECRET);
+  if (!data?.user_id) return res.status(400).json({ error: "signed_request invalido" });
+  // Quitar la app no borra datos por si sola (para eso esta el callback de
+  // arriba); el token del usuario deja de servir y ya no se lee nada mas.
+  console.log("[/api/meta/deauthorize] Un usuario quito la app desde Facebook.");
+  res.json({ ok: true });
+});
+
+app.get("/api/meta/data-deletion/:code", (req, res) => {
+  const request = getDeletionRequest(req.params.code);
+  if (!request) return res.status(404).json({ ok: false, error: { message: "No encontramos una solicitud con ese código." } });
+  res.json({ ok: true, request: { status: request.status, at: request.at } });
 });
 
 // ============================================================
