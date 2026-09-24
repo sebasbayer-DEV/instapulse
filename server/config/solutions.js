@@ -14,7 +14,7 @@ const pct = (x, d = 1) => (typeof x === "number" ? `${x.toFixed(d)}%` : "-");
 export const SOLUTIONS = {
   reachTrend: (detail, ctx) => ({
     what: "Tu alcance viene cayendo publicacion tras publicacion.",
-    why: `Tu alcance reciente ${detail.changePct < 0 ? "cayo" : "cambio"} ${Math.abs(
+    why: `Tu alcance reciente ${detail.changePct < 0 ? "cayó" : "cambió"} ${Math.abs(
       detail.changePct ?? 0
     )}% frente a tus posts anteriores (de ~${detail.olderMean ?? "?"} a ~${detail.newerMean ?? "?"} cuentas alcanzadas).`,
     actions: [

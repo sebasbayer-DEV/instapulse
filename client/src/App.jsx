@@ -217,9 +217,10 @@ export default function App() {
   // Menu negro de la izquierda recogible (solo iconos). Se recuerda por navegador.
   const [navCollapsed, setNavCollapsed] = useState(() => {
     try {
-      return localStorage.getItem("ip_nav_collapsed") === "1";
+      // Por defecto recogido: se ve mas limpio; quien lo abra, lo deja abierto.
+      return localStorage.getItem("ip_nav_collapsed") !== "0";
     } catch {
-      return false;
+      return true;
     }
   });
   const toggleNav = () =>

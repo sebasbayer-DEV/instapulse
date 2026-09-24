@@ -62,7 +62,7 @@ export default function Sidebar({ activeTab, onTabChange, username, onLogout, br
           onClick={onToggle}
           title={collapsed ? "Abrir menú" : "Recoger menú"}
           aria-label={collapsed ? "Abrir menú" : "Recoger menú"}
-          className="absolute -right-3.5 top-7 z-30 flex h-7 w-7 items-center justify-center rounded-full bg-ambar text-carbon shadow-md ring-4 ring-slate-50 transition hover:scale-110"
+          className="absolute -right-3.5 top-[76px] z-30 flex h-7 w-7 items-center justify-center rounded-full bg-ambar text-carbon shadow-md ring-4 ring-slate-50 transition hover:scale-110"
         >
           {collapsed ? <ChevronsRight size={15} strokeWidth={2.5} /> : <ChevronsLeft size={15} strokeWidth={2.5} />}
         </button>

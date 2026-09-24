@@ -2,7 +2,7 @@
 // (plegadas), métricas clave con la salud de la cuenta primero, crecimiento,
 // la decisión que la IA recomienda, mejores horarios, avance del plan, el top
 // de contenido y, al final, el impulso de la semana.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { AreaChart, Area, ResponsiveContainer, XAxis, YAxis, Tooltip, CartesianGrid, BarChart, Bar, Cell, ComposedChart, Line, ReferenceLine } from "recharts";
 import {
   Zap, ArrowRight, ListChecks, CheckCircle2, Users, Heart, BarChart3, Eye, Play, Sparkles, Clock, Star,
@@ -199,16 +199,28 @@ const healthColor = (h) => {
   return `hsl(${Math.round(100 + (v - 67) * 1.2)}, 62%, ${Math.round(44 - (v - 67) * 0.15)}%)`;
 };
 
-// Anillo de salud: se llena animado hasta el puntaje y cambia de tono con el estado.
+// Anillo de salud: se llena animado desde 0 hasta el puntaje; el numero sube
+// a la par y el color pasa por rojo -> ambar -> verde segun por donde va.
 function HealthRing({ value }) {
   const [shown, setShown] = useState(0);
   useEffect(() => {
-    const id = requestAnimationFrame(() => setShown(value));
-    return () => cancelAnimationFrame(id);
+    const target = Math.max(0, Math.min(100, value || 0));
+    const duration = 900 + target * 14; // mas largo cuanto mas lejos llega (hasta ~2.3 s)
+    let start;
+    let raf;
+    const tick = (t) => {
+      if (start == null) start = t;
+      const p = Math.min(1, (t - start) / duration);
+      const eased = 1 - Math.pow(1 - p, 3);
+      setShown(target * eased);
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
   }, [value]);
   const R = 42;
   const C = 2 * Math.PI * R;
-  const color = healthColor(value);
+  const color = healthColor(shown);
   return (
     <div className="relative h-28 w-28 shrink-0">
       <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
@@ -223,19 +235,56 @@ function HealthRing({ value }) {
           strokeLinecap="round"
           strokeDasharray={C}
           strokeDashoffset={C * (1 - shown / 100)}
-          style={{ transition: "stroke-dashoffset 1.3s cubic-bezier(.2,.8,.2,1)" }}
+          style={{ filter: `drop-shadow(0 0 6px ${color})` }}
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-3xl font-extrabold leading-none text-slate-900">{value}</span>
+        <span className="text-3xl font-extrabold tabular-nums leading-none" style={{ color }}>{Math.round(shown)}</span>
         <span className="text-[11px] font-semibold text-slate-400">/100</span>
       </div>
     </div>
   );
 }
 
+// "Como se calcula": mismo comportamiento que la "i" de las tarjetas
+// (pasar el cursor, enfocar o tocar), pero con la formula real y sus pesos.
+function FormulaTip({ factors, score }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="group/formula relative mt-1.5 inline-block no-print">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        onBlur={() => setOpen(false)}
+        className="flex items-center gap-1 text-xs font-bold text-slate-500 hover:text-slate-800"
+      >
+        <Info size={13} /> Cómo se calcula
+      </button>
+      <span
+        className={`absolute left-0 top-6 z-30 w-80 rounded-xl bg-carbon p-3.5 text-left text-xs leading-relaxed text-white shadow-xl ${open ? "block" : "hidden"} group-hover/formula:block`}
+      >
+        <span className="block font-bold text-ambar">Salud = 100 − índice de desgaste</span>
+        <span className="mt-1 block text-white/70">
+          Cada factor se puntúa de 0 (sano) a 100 (quemado) y pesa según su importancia. El índice es la suma de puntaje × peso.
+        </span>
+        <span className="mt-2 block space-y-1">
+          {factors.map(([key, f]) => (
+            <span key={key} className="flex justify-between gap-3">
+              <span className="text-white/80">{FACTORS[key] || key} <span className="text-white/40">× {Math.round(f.weight * 100)}%</span></span>
+              <span className="tabular-nums text-white/60">{f.contribution.toLocaleString("es")}</span>
+            </span>
+          ))}
+        </span>
+        <span className="mt-2 flex justify-between border-t border-white/15 pt-2 font-bold">
+          <span>Índice {Math.round(100 - score)} → salud</span>
+          <span className="text-ambar">{score}/100</span>
+        </span>
+      </span>
+    </span>
+  );
+}
+
 function HealthDetail({ health, onDiagnosis }) {
-  const factorsRef = useRef(null);
   const score = healthScore(health?.burnIndex);
   const zone = HEALTH[health?.zone] || HEALTH.amarillo;
   const factors = Object.entries(health?.breakdown || {}).sort((x, y) => y[1].contribution - x[1].contribution);
@@ -249,15 +298,10 @@ function HealthDetail({ health, onDiagnosis }) {
         <div className="min-w-0 flex-1">
           <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-extrabold uppercase tracking-wide ${pill}`}>{zone.label}</span>
           {health?.diagnosis && <p className="mt-2 text-sm text-slate-700">{health.diagnosis}</p>}
-          <button
-            onClick={() => factorsRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })}
-            className="mt-1.5 flex items-center gap-1 text-xs font-bold text-blue-600 hover:underline no-print"
-          >
-            Cómo se calcula <ArrowRight size={13} />
-          </button>
+          <FormulaTip factors={factors} score={score} />
         </div>
       </div>
-      <p ref={factorsRef} className="mb-2 mt-5 text-[11px] font-bold uppercase tracking-wide text-slate-400">Qué lo está moviendo</p>
+      <p className="mb-2 mt-5 text-[11px] font-bold uppercase tracking-wide text-slate-400">Qué lo está moviendo</p>
       <ul className="grid gap-x-5 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
         {factors.map(([key, f]) => {
           const h = 100 - f.score;

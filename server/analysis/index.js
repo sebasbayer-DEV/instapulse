@@ -90,8 +90,8 @@ function ruleReachTrend(reaches) {
     detail: { olderMean: Math.round(olderMean), newerMean: Math.round(newerMean), ratio, changePct },
     explanation:
       changePct < 0
-        ? `Tu alcance reciente cayo ${Math.abs(changePct)}% frente a tus posts anteriores.`
-        : `Tu alcance reciente subio ${changePct}% frente a tus posts anteriores.`,
+        ? `Tu alcance reciente cayó ${Math.abs(changePct)}% frente a tus posts anteriores.`
+        : `Tu alcance reciente subió ${changePct}% frente a tus posts anteriores.`,
   };
 }
 
@@ -113,7 +113,7 @@ function ruleEngagementRate(meanInteractions, meanReach) {
   return {
     score,
     detail: { rate, meanInteractions: Math.round(meanInteractions) },
-    explanation: `De cada cuenta alcanzada, el ${(rate * 100).toFixed(1)}% interactua con tu contenido.`,
+    explanation: `De cada cuenta alcanzada, el ${(rate * 100).toFixed(1)}% interactúa con tu contenido.`,
   };
 }
 
@@ -163,7 +163,7 @@ function rulePosting(timestampsMs) {
   return {
     score,
     detail: { postsPerWeek, cv, gapMeanDays: gapMean },
-    explanation: `${freqMsg}${cv > POSTING.cvRegular ? " Ademas tu ritmo es irregular." : ""}`,
+    explanation: `${freqMsg}${cv > POSTING.cvRegular ? " Además tu ritmo es irregular." : ""}`,
   };
 }
 
@@ -290,7 +290,7 @@ function buildRehabPlan(posts, rules, byFormat) {
   const topTags = rules.hashtagRepetition.detail.topTags || [];
   if (rules.hashtagRepetition.score > 40 && topTags.length) {
     plan.push(
-      `Rota tus hashtags: dejas de variar y repites "${topTags[0].tag}". Arma 3-4 grupos y altpernalos.`
+      `Rota tus hashtags: dejas de variar y repites "${topTags[0].tag}". Arma 3-4 grupos y altérnalos.`
     );
   }
 
@@ -455,13 +455,13 @@ export function analyze({ account, media }) {
   let zone, diagnosis;
   if (burnIndex <= GAUGE_ZONES.green) {
     zone = "verde";
-    diagnosis = "Tu cuenta esta sana. El alcance y las interacciones acompanan.";
+    diagnosis = "Tu cuenta está sana. El alcance y las interacciones acompañan.";
   } else if (burnIndex <= GAUGE_ZONES.yellow) {
     zone = "amarillo";
-    diagnosis = "Cuenta en alerta: hay senales de desgaste que conviene corregir ya.";
+    diagnosis = "Cuenta en alerta: hay señales de desgaste que conviene corregir ya.";
   } else {
     zone = "rojo";
-    diagnosis = "Cuenta quemada: el alcance esta cayendo con fuerza. Necesitas un plan de rehabilitacion.";
+    diagnosis = "Cuenta quemada: el alcance está cayendo con fuerza. Necesitas un plan de rehabilitación.";
   }
 
   // Contexto para las soluciones accionables (Fase 2).

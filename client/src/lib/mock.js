@@ -80,9 +80,9 @@ export const MOCK_REPORT = {
     insightsErrors: [],
   },
   analysis: {
-    burnIndex: 72,
-    zone: "rojo",
-    diagnosis: "Cuenta quemada: el alcance esta cayendo con fuerza. Necesitas un plan de rehabilitacion.",
+    burnIndex: 63,
+    zone: "amarillo",
+    diagnosis: "Cuenta en alerta: hay señales de desgaste que conviene corregir ya.",
     breakdown: {
       reachTrend: { score: 92, weight: 0.25, contribution: 23, explanation: "Tu alcance reciente cayo 82% frente a tus posts anteriores.", detail: { changePct: -82 } },
       reachRate: { score: 78, weight: 0.2, contribution: 15.6, explanation: "Cada post alcanza en promedio al 7.1% de tus seguidores." },
