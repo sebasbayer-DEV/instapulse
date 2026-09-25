@@ -1,80 +1,88 @@
 // Picos explicados en la gráfica de crecimiento: el servidor
 // (server/analysis/spikes.js) detecta los días/posts que se salen de lo normal
-// y su causa; aquí se arman el texto, el punto marcado en la gráfica, el
-// tooltip y la lista "Qué pasó en los picos".
-import { Zap, TrendingDown } from "lucide-react";
+// y su causa; aquí se arma una explicación corta con el enlace al video, el
+// punto marcado en la gráfica (clic = abre el video), el tooltip y la lista
+// "Qué pasó en los picos".
+import { Zap, TrendingDown, ExternalLink } from "lucide-react";
 import { tx, locale } from "../../lib/i18n.js";
 import { postTitle, fmtInt } from "../../lib/derived.js";
 
-const DRIVER = () => ({
-  compartidos: tx("los compartidos", "shares"),
-  guardados: tx("los guardados", "saves"),
-  comentarios: tx("los comentarios", "comments"),
-  retencion: tx("la retención", "retention"),
-});
-
 const signed = (n) => `${n >= 0 ? "+" : "−"}${fmtInt(Math.abs(n))}`;
 const fmtDay = (date) => new Date(`${date}T12:00:00`).toLocaleDateString(locale(), { day: "numeric", month: "short" });
+const times = (r) => (r >= 3 ? Math.round(r) : Number(r).toLocaleString(locale(), { maximumFractionDigits: 1 }));
 
-function postBits(sp, byId) {
+/** Días que cubre un pico de seguidores (uno, o varios seguidos si fue una racha). */
+export function spikeDays(sp) {
+  const out = [];
+  for (let d = sp.date; d <= (sp.dateEnd || sp.date); d = new Date(Date.parse(`${d}T12:00:00Z`) + 86400000).toISOString().slice(0, 10)) out.push(d);
+  return out;
+}
+
+/** Cuándo pasó: "6 sept" o "6–8 sept". */
+export function spikeWhen(sp, byId) {
+  if (sp.date) return sp.dateEnd && sp.dateEnd !== sp.date ? `${fmtDay(sp.date)} – ${fmtDay(sp.dateEnd)}` : fmtDay(sp.date);
   const p = byId[sp.postId];
-  const title = p ? `«${postTitle(p)}»` : tx("una publicación", "a post");
-  const d = DRIVER();
-  const drivers = (sp.drivers || []).map((x) => `${d[x.key] || x.key} (${x.ratio}x ${tx("lo normal", "normal")})`);
-  const why = drivers.length ? tx(`, empujado por ${drivers.join(" y ")}`, `, driven by ${drivers.join(" and ")}`) : "";
-  const meta = [sp.topic && tx(`Tema: ${sp.topic}`, `Topic: ${sp.topic}`), sp.hook && `Hook: ${sp.hook}`].filter(Boolean).join(" · ");
-  return { title, why, meta };
+  return p ? fmtDay(new Date(p.timestamp).toISOString().slice(0, 10)) : "";
 }
 
-/** Explicación en una o dos frases de un pico. `kind`: "followers" | "alcance" | "engagement". */
-export function spikeText(sp, byId, kind) {
+/** Post que lo explica (para el enlace), o null. */
+export function spikePost(sp, byId) {
+  const id = sp.post?.postId || sp.postId;
+  return (id && byId[id]) || null;
+}
+
+function VideoLink({ post, clickable = true }) {
+  const title = `«${postTitle(post, 48)}»`;
+  if (!clickable || !post.permalink) return <b className="text-slate-900">{title}</b>;
+  return (
+    <a href={post.permalink} target="_blank" rel="noopener noreferrer" className="inline-flex items-baseline gap-0.5 font-bold text-accent underline decoration-accent/30 underline-offset-2 hover:decoration-accent">
+      {title}
+      <ExternalLink size={11} className="self-center" />
+    </a>
+  );
+}
+
+/** Explicación corta de un pico. `kind`: "followers" | "alcance" | "engagement". */
+export function SpikeText({ sp, byId, kind, clickable = true }) {
+  const post = spikePost(sp, byId);
+  const link = post ? <VideoLink post={post} clickable={clickable} /> : null;
+
   if (kind === "followers") {
-    const head = tx(`${signed(sp.net)} seguidores (lo normal: ${signed(sp.baseline)} al día).`, `${signed(sp.net)} followers (normal: ${signed(sp.baseline)} a day).`);
-    const b = sp.post ? postBits(sp.post, byId) : null;
-    const body = {
-      post_disparado: b && tx(
-        `Esos días se disparó ${b.title}: ${sp.post.reachRatio}x tu alcance normal${b.why}.`,
-        `Around then ${b.title} took off: ${sp.post.reachRatio}x your normal reach${b.why}.`
-      ),
-      mencion: tx(
-        `${sp.mentions.map((u) => `@${u}`).join(", ")} te mencionó esos días: probablemente de ahí vino la gente.`,
-        `${sp.mentions.map((u) => `@${u}`).join(", ")} mentioned you around then: that's likely where people came from.`
-      ),
-      post_normal: b && tx(
-        `Publicaste ${b.title}, pero su alcance fue normal: el pico pudo venir de una historia, una mención o un post viejo que se reactivó.`,
-        `You posted ${b.title}, but its reach was normal: the spike may have come from a story, a mention or an old post picking up again.`
-      ),
-      sin_explicacion: tx(
-        "No publicaste esos días: pudo ser una historia, una mención o un post viejo que se reactivó.",
-        "You didn't post around then: it may have been a story, a mention or an old post picking up again."
-      ),
-      post_ese_dia: b && tx(
-        `Coincide con ${b.title}: revisa si se salía de lo que tu audiencia espera de ti.`,
-        `It coincides with ${b.title}: check whether it strayed from what your audience expects from you.`
-      ),
-      sin_post: tx(
-        "No publicaste ese día: puede ser una limpieza de cuentas inactivas de Instagram o algo que pasó en historias.",
-        "You didn't post that day: it may be Instagram removing inactive accounts or something that happened in stories."
-      ),
-    }[sp.cause];
-    const meta = sp.cause === "post_disparado" && b?.meta ? ` ${b.meta}.` : "";
-    return `${head} ${body || ""}${meta}`.trim();
+    const head = <b className="text-slate-900">{tx(`${signed(sp.net)} seguidores.`, `${signed(sp.net)} followers.`)}</b>;
+    const ratio = sp.post?.reachRatio;
+    switch (sp.cause) {
+      case "post_disparado":
+        return link ? (
+          <>{head} {tx("Lo impulsó", "Driven by")} {link}{ratio ? tx(`, que llegó a ${times(ratio)} veces más gente de lo normal.`, `, which reached ${times(ratio)}x more people than usual.`) : "."}</>
+        ) : head;
+      case "mencion":
+        return <>{head} {tx(`${sp.mentions.map((u) => `@${u}`).join(", ")} te mencionó.`, `${sp.mentions.map((u) => `@${u}`).join(", ")} mentioned you.`)}</>;
+      case "post_ese_dia":
+        return link ? <>{head} {tx("Coincide con", "Same day as")} {link}.</> : head;
+      case "sin_post":
+        return <>{head} {tx("Pudo ser Instagram limpiando cuentas inactivas.", "It may be Instagram removing inactive accounts.")}</>;
+      default: // post_normal, sin_explicacion
+        return <>{head} {tx("Ningún video tuyo lo explica: pudo ser una historia o una mención.", "None of your videos explains it: it may have been a story or a mention.")}</>;
+    }
   }
-  const b = postBits(sp, byId);
-  const what = kind === "engagement"
-    ? tx(`${sp.ratio}x tu engagement normal`, `${sp.ratio}x your normal engagement`)
-    : tx(`${sp.ratio}x tu alcance normal`, `${sp.ratio}x your normal reach`);
-  return `${tx(`${b.title} se disparó: ${what}${b.why}.`, `${b.title} took off: ${what}${b.why}.`)}${b.meta ? ` ${b.meta}.` : ""}`;
+  if (!link) return null;
+  return kind === "engagement" ? (
+    <>{link} {tx(`tuvo ${times(sp.ratio)} veces más interacción de lo normal.`, `got ${times(sp.ratio)}x more interaction than usual.`)}</>
+  ) : (
+    <>{link} {tx(`llegó a ${times(sp.ratio)} veces más gente de lo normal.`, `reached ${times(sp.ratio)}x more people than usual.`)}</>
+  );
 }
 
-/** Punto de la gráfica: solo se dibuja en los picos. */
+/** Punto de la gráfica: solo en los picos; con clic abre el video que lo explica. */
 export function SpikeDot({ cx, cy, payload }) {
   if (!payload?.spike || cx == null || cy == null) return null;
   const down = payload.spike.kind === "baja";
+  const color = down ? "#DC2626" : "#E8A33D";
+  const open = payload.link ? () => window.open(payload.link, "_blank", "noopener") : undefined;
   return (
-    <g>
-      <circle cx={cx} cy={cy} r={9} fill={down ? "#DC2626" : "#E8A33D"} opacity={0.2} />
-      <circle cx={cx} cy={cy} r={5} fill={down ? "#DC2626" : "#E8A33D"} stroke="#fff" strokeWidth={2} />
+    <g onClick={open} style={{ cursor: open ? "pointer" : "default" }}>
+      <circle cx={cx} cy={cy} r={11} fill={color} opacity={0.2} />
+      <circle cx={cx} cy={cy} r={5.5} fill={color} stroke="#fff" strokeWidth={2} />
     </g>
   );
 }
@@ -84,13 +92,13 @@ export function SpikeTooltip({ active, payload, label, fmt, name, byId, kind }) 
   if (!active || !payload?.length) return null;
   const pt = payload[0].payload;
   return (
-    <div className="max-w-[280px] rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-sm">
+    <div className="max-w-[260px] rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-sm">
       <p className="font-semibold text-slate-500">{label}</p>
       <p className="font-bold text-slate-900">{name}: {fmt(payload[0].value)}</p>
       {pt.spike && (
         <p className="mt-1.5 border-t border-slate-100 pt-1.5 leading-snug text-slate-700">
-          <span className="font-extrabold text-ambar-dark">{tx("¿Qué pasó? ", "What happened? ")}</span>
-          {spikeText(pt.spike, byId, kind)}
+          <SpikeText sp={pt.spike} byId={byId} kind={kind} clickable={false} />
+          {pt.link && <span className="mt-1 block text-[10px] font-semibold text-ambar-dark">{tx("Toca el punto para ver el video", "Tap the dot to watch the video")}</span>}
         </p>
       )}
     </div>
@@ -107,13 +115,13 @@ export function SpikeList({ spikes, byId, kind }) {
         {spikes.map((sp) => {
           const down = sp.kind === "baja";
           const Icon = down ? TrendingDown : Zap;
-          const when = sp.date ? fmtDay(sp.date) : byId[sp.postId] ? fmtDay(new Date(byId[sp.postId].timestamp).toISOString().slice(0, 10)) : "";
+          const when = spikeWhen(sp, byId);
           return (
             <li key={sp.date || sp.postId} className="flex gap-2 text-xs leading-snug text-slate-700">
               <Icon size={13} className={`mt-0.5 shrink-0 ${down ? "text-quemada" : "text-ambar-dark"}`} />
               <span>
-                {when && <b className="text-slate-900">{when}: </b>}
-                {spikeText(sp, byId, kind)}
+                {when && <span className="font-semibold text-slate-500">{when} · </span>}
+                <SpikeText sp={sp} byId={byId} kind={kind} />
               </span>
             </li>
           );

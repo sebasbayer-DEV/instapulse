@@ -3,8 +3,8 @@
 //  normal, pero no que los causo. Aca se detectan y se les busca la causa.
 //
 //  - Seguidores (serie diaria): dias con ganancia (o perdida) anormal. Se
-//    atribuyen al post publicado ese dia o los 2 anteriores que mas se salio
-//    de su alcance normal, o a una mencion de otra cuenta. Si nada lo
+//    atribuyen al post publicado ese dia o los 4 anteriores que mas se salio
+//    de lo que venia rindiendo la cuenta, o a una mencion de otra cuenta. Si nada lo
 //    explica, se dice (pudo ser una historia o un post viejo reactivado).
 //  - Alcance y engagement (un punto por post): posts que se dispararon, con
 //    lo que los empujo (compartidos, guardados, comentarios, retencion) y su
@@ -17,9 +17,10 @@
 import { median } from "./health.js";
 
 const num = (x) => (typeof x === "number" && !isNaN(x) ? x : 0);
-const MAX_PER_SERIES = 3;
-const Z_MIN = 3;
-const NEIGHBORS = 4; // posts a cada lado para medir "lo normal en ese momento"
+const MAX_PER_SERIES = 4;
+const Z_MIN = 2.5;
+const PRIOR_POSTS = 5; // "lo normal" de un post = mediana de los 5 posts ANTERIORES
+const ATTRIBUTION_DAYS = 4; // un viral trae seguidores varios dias: se mira el pico y los 4 dias previos
 
 // Dia calendario en hora Colombia (igual que el resto de la app).
 const dayCO = (t) => new Date(new Date(t).getTime() - 5 * 3600000).toISOString().slice(0, 10);
@@ -76,13 +77,17 @@ export function explainSpikes({ growthDaily = [], posts = [], categorization = n
   for (const c of categorization?.categorias || []) for (const id of c.postIds || []) topicOf[id] = c.nombre;
   for (const h of categorization?.hooks || []) for (const id of h.postIds || []) hookOf[id] = h.nombre;
 
-  // Alcance de cada post frente a lo normal en su momento (mediana de sus vecinos).
+  // Alcance de cada post frente a lo que venias haciendo JUSTO ANTES (mediana
+  // de los posts anteriores). Solo hacia atras: en una serie ("dia 1, dia 2...")
+  // los posts siguientes tambien rinden y esconderian al que la arranco.
   const byTime = [...valid].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+  const priorMedian = (list, valueOf) =>
+    list.map((_, i) => {
+      const prev = list.slice(Math.max(0, i - PRIOR_POSTS), i).map(valueOf);
+      return prev.length >= 3 ? median(prev) : null; // los primeros no tienen con que compararse
+    });
   const localReach = {};
-  byTime.forEach((p, i) => {
-    const nb = byTime.filter((_, j) => j !== i && Math.abs(j - i) <= NEIGHBORS).map((x) => num(x.insights.reach));
-    localReach[p.id] = nb.length ? median(nb) : medReach;
-  });
+  priorMedian(byTime, (x) => num(x.insights.reach)).forEach((m, i) => (localReach[byTime[i].id] = m ?? medReach));
   const reachRatioOf = (p) => (localReach[p.id] > 0 ? num(p.insights.reach) / localReach[p.id] : 0);
 
   const describePost = (p) => ({
@@ -95,17 +100,18 @@ export function explainSpikes({ growthDaily = [], posts = [], categorization = n
   });
 
   // ---- Posts que se dispararon (alcance y engagement) ----
-  // Cada post se compara con lo NORMAL EN SU MOMENTO (mediana de sus vecinos
-  // en el tiempo), no con la de todo el periodo: en una cuenta que viene
-  // cayendo, los posts viejos no son "picos", solo son de cuando rendia mas.
+  // Cada post se compara con lo que venia rindiendo la cuenta antes de el, no
+  // con la mediana de todo el periodo: en una cuenta que viene cayendo, los
+  // posts viejos no son "picos", solo son de cuando rendia mas.
   const postSpikes = (valueOf, { log, minRatio }) => {
-    const pts = byTime.map((p) => ({ p, v: valueOf(p) })).filter((x) => x.v != null && x.v > 0);
-    if (pts.length < 6) return [];
-    const local = pts.map((_, i) => median(pts.filter((__, j) => j !== i && Math.abs(j - i) <= NEIGHBORS).map((x) => x.v)));
-    const resid = pts.map((x, i) => (log ? Math.log(x.v / local[i]) : x.v - local[i]));
+    const all = byTime.map((p) => ({ p, v: valueOf(p) })).filter((x) => x.v != null && x.v > 0);
+    const local = priorMedian(all, (x) => x.v);
+    const pts = all.map((x, i) => ({ ...x, local: local[i] })).filter((x) => x.local > 0);
+    if (pts.length < 5) return [];
+    const resid = pts.map((x) => (log ? Math.log(x.v / x.local) : x.v - x.local));
     const { z } = robustZ(resid, log ? 0.15 : 0.1 * median(pts.map((x) => x.v)) || 0.1);
     return pts
-      .map((x, i) => ({ ...x, z: z[i], ratio: local[i] > 0 ? x.v / local[i] : 0 }))
+      .map((x, i) => ({ ...x, z: z[i], ratio: x.v / x.local }))
       .filter((x) => x.z >= Z_MIN && x.ratio >= minRatio)
       .sort((a, b) => b.z - a.z)
       .slice(0, MAX_PER_SERIES)
@@ -131,7 +137,7 @@ export function explainSpikes({ growthDaily = [], posts = [], categorization = n
       .slice(0, MAX_PER_SERIES);
 
     for (const d of candidates) {
-      const days = [addDays(d.date, -2), addDays(d.date, -1), d.date];
+      const days = Array.from({ length: ATTRIBUTION_DAYS + 1 }, (_, k) => addDays(d.date, k - ATTRIBUTION_DAYS));
       const near = days.flatMap((day) => byDay[day] || []);
       const mentions = [...new Set(days.flatMap((day) => mentionsByDay[day] || []).filter(Boolean))];
       const best = near.sort((a, b) => reachRatioOf(b) - reachRatioOf(a))[0];
@@ -154,6 +160,19 @@ export function explainSpikes({ growthDaily = [], posts = [], categorization = n
     }
     followers.sort((a, b) => a.date.localeCompare(b.date));
   }
+
+  // Dias seguidos causados por el mismo post (un viral trae gente varios
+  // dias) se juntan en un solo pico: "+790 seguidores del 6 al 8 de sept".
+  const merged = [];
+  for (const f of followers) {
+    const last = merged[merged.length - 1];
+    if (last && f.cause === "post_disparado" && last.cause === "post_disparado" && last.post?.postId === f.post?.postId && addDays(last.dateEnd || last.date, 1) === f.date) {
+      last.net += f.net;
+      last.dateEnd = f.date;
+    } else merged.push({ ...f });
+  }
+  followers.length = 0;
+  followers.push(...merged);
 
   return { followers, alcance, engagement };
 }

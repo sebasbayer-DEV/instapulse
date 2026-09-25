@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import AiActionsBar from "../AI/AiActionsBar.jsx";
 import MiniHeatmap from "../Shared/MiniHeatmap.jsx";
-import { SpikeDot, SpikeTooltip, SpikeList } from "./Spikes.jsx";
+import { SpikeDot, SpikeTooltip, SpikeList, spikeDays, spikePost } from "./Spikes.jsx";
 import { readPlanProgress } from "../../lib/planState.js";
 import { tx, locale } from "../../lib/i18n.js";
 import { weeklyMomentum, topRecentPosts, bestSlots, chrono, fmtInt, fmtK, fmtPct, postTitle, thumbOf, views, likes, comments } from "../../lib/derived.js";
@@ -433,22 +433,24 @@ function GrowthCard({ growth, posts, stats, profile, mode, setMode, strongest, h
   const netSum = daily.reduce((s, d) => s + d.net, 0);
   let running = (growth?.currentFollowers || 0) - netSum;
   // Picos explicados (server/analysis/spikes.js): se marcan en la gráfica.
-  const followerSpike = Object.fromEntries((spikes?.followers || []).map((sp) => [sp.date, sp]));
+  // Una racha de varios días (un viral trae gente varios días) marca cada día.
+  const followerSpike = Object.fromEntries((spikes?.followers || []).flatMap((sp) => spikeDays(sp).map((d) => [d, sp])));
   const postSpike = (list) => Object.fromEntries((list || []).map((sp) => [sp.postId, sp]));
   const reachSpike = postSpike(spikes?.alcance);
   const erSpike = postSpike(spikes?.engagement);
   const byId = Object.fromEntries((posts || []).map((p) => [p.id, p]));
+  const linkOf = (sp) => (sp ? spikePost(sp, byId)?.permalink || null : null);
   const followersData = daily.map((d) => {
     running += d.net;
-    return { fecha: new Date(d.date + "T00:00:00").toLocaleDateString(locale(), { day: "numeric", month: "short" }), v: running, spike: followerSpike[d.date] };
+    return { fecha: new Date(d.date + "T00:00:00").toLocaleDateString(locale(), { day: "numeric", month: "short" }), v: running, spike: followerSpike[d.date], link: linkOf(followerSpike[d.date]) };
   });
   const ordered = chrono(posts);
   const dateOf = (p) => new Date(p.timestamp).toLocaleDateString(locale(), { day: "numeric", month: "short" });
   const series = {
     seguidores: followersData,
-    engagement: ordered.map((p) => ({ fecha: dateOf(p), v: p.engagementRate ?? 0, spike: erSpike[p.id] })),
-    reach_rate: profile?.followersCount ? ordered.map((p) => ({ fecha: dateOf(p), v: (p.insights.reach / profile.followersCount) * 100, spike: reachSpike[p.id] })) : [],
-    alcance: ordered.map((p) => ({ fecha: dateOf(p), v: p.insights.reach, spike: reachSpike[p.id] })),
+    engagement: ordered.map((p) => ({ fecha: dateOf(p), v: p.engagementRate ?? 0, spike: erSpike[p.id], link: erSpike[p.id] ? p.permalink : null })),
+    reach_rate: profile?.followersCount ? ordered.map((p) => ({ fecha: dateOf(p), v: (p.insights.reach / profile.followersCount) * 100, spike: reachSpike[p.id], link: reachSpike[p.id] ? p.permalink : null })) : [],
+    alcance: ordered.map((p) => ({ fecha: dateOf(p), v: p.insights.reach, spike: reachSpike[p.id], link: reachSpike[p.id] ? p.permalink : null })),
   };
   const spikeKind = mode === "seguidores" ? "followers" : mode === "engagement" ? "engagement" : "alcance";
   const spikeList = mode === "seguidores" ? spikes?.followers : mode === "engagement" ? spikes?.engagement : mode === "alcance" || mode === "reach_rate" ? spikes?.alcance : null;

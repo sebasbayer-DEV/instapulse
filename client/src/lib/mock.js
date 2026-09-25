@@ -498,7 +498,7 @@ export function getMockReport() {
       // Picos explicados (misma forma que server/analysis/spikes.js).
       spikes: {
         followers: [
-          { date: daysAgo(8).slice(0, 10), net: 46, baseline: 6, kind: "alza", cause: "mencion", post: null, mentions: ["revista_local"] },
+          { date: daysAgo(8).slice(0, 10), net: 46, baseline: 6, kind: "alza", cause: "post_disparado", post: { postId: "demo-9", reachRatio: 3.4, drivers: [], topic: null, hook: null, follows: null }, mentions: [] },
         ],
         alcance: [
           { postId: "demo-0", ratio: 4.7, reachRatio: 4.7, drivers: [{ key: "compartidos", ratio: 2.6 }], topic: catPolitica, hook: hookNegacion, follows: null },
