@@ -166,6 +166,8 @@ const FACTORS = () => ({
   engagementRate: "Engagement",
   savesShares: tx("Guardados y compartidos", "Saves and shares"),
   reelsRetention: tx("Retención de Reels", "Reels retention"),
+  contentFatigue: tx("Temas gastados", "Worn-out topics"),
+  contentRepetition: tx("Te estás repitiendo", "Repeating yourself"),
   followBalance: tx("Seguidores ganados vs. perdidos", "Followers gained vs. lost"),
   postingRegularity: tx("Constancia al publicar", "Posting consistency"),
   hashtagRepetition: tx("Hashtags repetidos", "Repeated hashtags"),

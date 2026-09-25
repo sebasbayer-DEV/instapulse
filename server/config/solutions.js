@@ -292,6 +292,57 @@ export const SOLUTIONS = {
       time: tx(lang, "2 a 3 semanas.", "2 to 3 weeks."),
     };
   },
+
+  contentFatigue: (detail, ctx) => {
+    const lang = L(ctx);
+    const t = detail.topic;
+    return {
+      what: tx(lang, "Un tema que publicas mucho ya no rinde como antes.", "A topic you post a lot no longer performs like it used to."),
+      why: t
+        ? tx(lang, `«${t.nombre}» rinde ${Math.abs(t.changePct)}% menos que antes y es el ${Math.round(t.recentShare * 100)}% de lo que publicas.`, `«${t.nombre}» performs ${Math.abs(t.changePct)}% worse than before and is ${Math.round(t.recentShare * 100)}% of what you post.`)
+        : tx(lang, "Uno de tus arranques de siempre perdió fuerza.", "One of your usual openings has lost strength."),
+      actions:
+        lang === "en"
+          ? [
+              "Cut that topic to 1 in every 4 posts for the next three weeks.",
+              "Give it a new angle instead of dropping it: a different format, a guest, the opposite opinion.",
+              "Fill the space with your second-best topic and compare after 3 weeks.",
+            ]
+          : [
+              "Baja ese tema a 1 de cada 4 publicaciones durante las próximas tres semanas.",
+              "Dale un ángulo nuevo en vez de abandonarlo: otro formato, un invitado, la opinión contraria.",
+              "Llena ese espacio con tu segundo mejor tema y compara a las 3 semanas.",
+            ],
+      impact: tx(lang, "Recuperar el alcance del tema cuando vuelva, y no desgastar a la audiencia.", "Win back the topic's reach when it returns, without wearing out your audience."),
+      time: tx(lang, "2 a 4 semanas.", "2 to 4 weeks."),
+    };
+  },
+
+  contentRepetition: (detail, ctx) => {
+    const lang = L(ctx);
+    return {
+      what: tx(lang, "Tus Reels recientes se parecen demasiado entre sí.", "Your recent Reels are too similar to each other."),
+      why: tx(
+        lang,
+        `El ${Math.round((detail.recentIdeaShare ?? 0) * 100)}% repite casi la misma idea de otro reciente${detail.recentHookShare ? ` y el ${Math.round(detail.recentHookShare * 100)}% arranca casi igual` : ""}. La audiencia que ya lo vio pasa de largo.`,
+        `${Math.round((detail.recentIdeaShare ?? 0) * 100)}% repeat almost the same idea as another recent one${detail.recentHookShare ? ` and ${Math.round(detail.recentHookShare * 100)}% open almost the same way` : ""}. People who already saw it scroll past.`
+      ),
+      actions:
+        lang === "en"
+          ? [
+              "Before recording, check your last 5 Reels: if the new one says the same thing, change the angle or the example.",
+              "Rotate at least 3 types of opening (question, striking fact, story) instead of always the same one.",
+              "If it's a series, make each episode deliver something new in the first 3 seconds.",
+            ]
+          : [
+              "Antes de grabar, mira tus últimos 5 Reels: si el nuevo dice lo mismo, cambia el ángulo o el ejemplo.",
+              "Rota al menos 3 tipos de arranque (pregunta, dato fuerte, historia) en vez de usar siempre el mismo.",
+              "Si es una serie, que cada capítulo traiga algo nuevo en los primeros 3 segundos.",
+            ],
+      impact: tx(lang, "Más retención y menos gente pasando de largo.", "Higher retention and fewer people scrolling past."),
+      time: tx(lang, "Desde el próximo Reel.", "From your next Reel."),
+    };
+  },
 };
 
 // Construye la solucion enriquecida para una regla.

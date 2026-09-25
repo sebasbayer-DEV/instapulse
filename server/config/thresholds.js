@@ -2,7 +2,7 @@
 //  Umbrales y pesos del "indice de quemado" (0 = sana, 100 = quemada).
 //  TODO es configurable aqui. Cada regla produce un sub-puntaje 0-100
 //  (donde MAS alto = PEOR / mas quemada) y se pondera con su peso.
-//  Los pesos deben sumar 1.0.
+//  Los pesos son relativos: se reescalan entre las reglas que tienen datos.
 // ============================================================
 
 export const WEIGHTS = {
@@ -12,6 +12,8 @@ export const WEIGHTS = {
   engagementRate: 0.1, // interacciones / alcance, contra la banda de su tamano
   savesShares: 0.15, // guardados+compartidos / alcance (senales fuertes de distribucion)
   reelsRetention: 0.1, // que porcentaje de cada Reel se ve, contra tu propia base
+  contentFatigue: 0.08, // un tema u hook que publicas mucho y cada vez rinde menos (requiere analisis con IA)
+  contentRepetition: 0.05, // Reels recientes que repiten la idea o el arranque de otro (requiere analisis con IA)
   followBalance: 0.08, // seguidores perdidos por cada seguidor ganado
   postingRegularity: 0.06, // frecuencia y regularidad de publicacion reciente
   hashtagRepetition: 0.02, // repetir los mismos hashtags (hoy casi no mueve la distribucion)
@@ -125,6 +127,22 @@ export const FOLLOW_BALANCE = {
   ok: 0.5, // pierdes 1 por cada 2 que ganas o menos -> 0 pts
   bad: 1.2, // pierdes mas de los que ganas -> 100 pts
   minFollows: 20, // con menos movimiento no se evalua
+};
+
+// --- Repeticion de contenido (lib/repetition.js) ---
+// Que parte de tus Reels recientes repite la idea o el arranque de otro reciente.
+export const CONTENT_REPETITION = {
+  ok: 0.15, // hasta 15% de Reels "repetidos" es normal (series, formatos fijos)
+  bad: 0.6, // 60% o mas: te estas repitiendo
+  hookFactor: 0.8, // repetir el arranque pesa un poco menos que repetir la idea
+};
+
+// --- Sub-indices: agrupan las reglas en 4 preguntas ---
+export const SUB_INDICES = {
+  distribucion: ["reachTrend", "nonFollowerReach", "reachRate"], // ¿el algoritmo te esta empujando?
+  audiencia: ["engagementRate", "savesShares", "followBalance"], // ¿tus seguidores responden?
+  contenido: ["reelsRetention", "contentFatigue", "contentRepetition", "hashtagRepetition"], // ¿te repites o se agoto el tema?
+  constancia: ["postingRegularity"], // ¿tu ritmo como creador?
 };
 
 // --- Regla 5: regularidad de publicacion ---

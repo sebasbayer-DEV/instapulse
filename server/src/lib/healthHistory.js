@@ -42,6 +42,7 @@ export function saveHealthSnapshot(igUserId, analysis, followers) {
           .filter(([, b]) => !b.insuficiente)
           .map(([k, b]) => [k, 100 - b.score])
       ),
+      areas: Object.fromEntries((analysis.healthSubIndices || []).filter((x) => x.health != null).map((x) => [x.key, x.health])),
       alerts: (analysis.healthAlerts || []).map((a) => a.type),
     };
     const list = getHealthHistory(igUserId).filter((e) => e.date !== entry.date);

@@ -21,6 +21,8 @@ import { withCache } from "./lib/cache.js";
 import { fetchAccountInsights, fetchMediaInsights } from "./lib/insights.js";
 import { analyze } from "../analysis/index.js";
 import { explainSpikes } from "../analysis/spikes.js";
+import { computeContentSignals } from "../analysis/contentSignals.js";
+import { computeRepetition, getCachedRepetition } from "./lib/repetition.js";
 import { HEALTH_WINDOW } from "../config/thresholds.js";
 import { saveHealthSnapshot, getHealthHistory } from "./lib/healthHistory.js";
 import { transcribeMediaBatch, transcribeMedia, getCachedTranscript, transcriptText, deepgramTranscribe, getTranscribeMeta, saveTranscribeMeta } from "./lib/transcribe.js";
@@ -475,13 +477,21 @@ app.get("/api/report", requireIgAuth, async (req, res) => {
     ]);
     const healthData = sameWindow ? media : healthMedia;
 
+    // Fatiga tematica y repeticion (usan el ultimo analisis con IA guardado).
+    const contentSignals = computeContentSignals({
+      media: healthData?.media || media.media,
+      categorization: getCachedCategorization(ig.igUserId),
+      repetition: getCachedRepetition(ig.igUserId),
+    });
     const analysis = analyze({
       account: account.profile,
       media: media.media,
       lang: req.lang,
       healthMedia: healthData?.media || null,
       signals,
+      contentSignals,
     });
+    analysis.contentSignals = contentSignals;
 
     // Foto diaria del indice (solo con datos frescos, para no guardar el de ayer como de hoy).
     if (healthData && !account.stale && !healthData.stale) saveHealthSnapshot(ig.igUserId, analysis, account.profile.followersCount);
@@ -679,12 +689,23 @@ app.post("/api/categorize", requireIgAuth, quota("analisis"), async (req, res) =
   const limit = rangeSpec(req.query);
 
   try {
-    const [account, mediaData] = await Promise.all([
+    const signal = abortOnDisconnect(res);
+    const [account, mediaData, signals] = await Promise.all([
       getAccountData(false, req.ig),
       getMediaData(limit, false, req.ig), // usa transcripciones cacheadas
+      getAudienceSignals(req.ig, false, true),
     ]);
+    // "Te estas repitiendo": embeddings de las transcripciones (cada Reel se
+    // paga una vez). Va antes del modelo para que el diagnostico lo use.
+    const repetition = await computeRepetition(req.ig.igUserId, mediaData.media, { apiKey: OPENAI_API_KEY, signal }).catch((err) => {
+      if (!signal.aborted) console.error("[/api/categorize] repetición falló:", err.message);
+      return null;
+    });
+    if (signal.aborted) return;
+    // Fatiga con las categorias del analisis anterior (las nuevas salen de esta corrida).
+    const contentSignals = computeContentSignals({ media: mediaData.media, categorization: getCachedCategorization(req.ig.igUserId), repetition });
     // Contexto numerico de la cuenta: el modelo compara cada post contra esto.
-    const analysis = analyze({ account: account.profile, media: mediaData.media });
+    const analysis = analyze({ account: account.profile, media: mediaData.media, signals, contentSignals, lang: req.lang });
     const context = {
       username: account.profile.username,
       seguidores: account.profile.followersCount,
@@ -699,8 +720,13 @@ app.post("/api/categorize", requireIgAuth, quota("analisis"), async (req, res) =
       mejoresHorarios: analysis.contentIntelligence?.timing?.recommendation || null,
       captions: analysis.deepContent?.captions?.insights || [],
       hashtags: analysis.deepContent?.hashtags?.recomendacion || "",
+      // Salud por area (100 = sano) con su causa principal, y señales de contenido.
+      saludPorArea: (analysis.healthSubIndices || []).filter((x) => x.health != null).map((x) => ({ area: x.key, salud: x.health, causa: x.mainCause?.text || null })),
+      alertas: analysis.healthAlerts || [],
+      temasGastados: contentSignals.topicFatigue.filter((f) => f.fatigued).map((f) => ({ tema: f.nombre, cambioPct: f.changePct, partDeLoQuePublica: f.recentShare })),
+      retencionPorHook: contentSignals.hookRetention,
+      reelsQueSeRepiten: repetition?.ok ? repetition.pairs : [],
     };
-    const signal = abortOnDisconnect(res);
     const result = await categorizeContent(req.ig.igUserId, mediaData.media, { apiKey: OPENAI_API_KEY, force, context, lang: req.lang, signal });
     if (!result.ok) {
       return sendError(res, {
@@ -935,7 +961,8 @@ app.patch("/api/chat/messages/:id", requireIgAuth, (req, res) => {
 // piezas). Usa las caches; no dispara llamadas nuevas a Instagram.
 async function buildStrategistContext(ig) {
   const [account, media, signals] = await Promise.all([getAccountData(false, ig), getMediaData(50, false, ig), getAudienceSignals(ig, false, true)]);
-  const analysis = analyze({ account: account.profile, media: media.media, signals });
+  const contentSignals = computeContentSignals({ media: media.media, categorization: getCachedCategorization(ig.igUserId), repetition: getCachedRepetition(ig.igUserId) });
+  const analysis = analyze({ account: account.profile, media: media.media, signals, contentSignals });
   const categorization = getCachedCategorization(ig.igUserId);
 
   const demographics = await withCache(`demographics:${ig.igUserId}`, false, () =>
@@ -976,6 +1003,8 @@ async function buildStrategistContext(ig) {
       confianza: analysis.healthConfidence?.text || null,
       alertas: analysis.healthAlerts || [],
       historial: getHealthHistory(ig.igUserId).slice(-60).map((h) => ({ fecha: h.date, salud: h.health })),
+      areas: (analysis.healthSubIndices || []).filter((x) => x.health != null).map((x) => ({ area: x.key, salud: x.health, causa: x.mainCause?.text || null })),
+      retencionPorHook: contentSignals.hookRetention,
     },
     winningFormula: analysis.winningFormula,
     abTests: analysis.abTests,

@@ -233,10 +233,11 @@ function buildDeepAnalysis(chrono, followers, band, lang = "es") {
  * @param {string} [input.lang]   "es" (default) | "en": idioma de los textos para el usuario
  * @param {array}  [input.healthMedia] posts para el indice de quemado (por defecto, `media`)
  * @param {object} [input.signals] señales de cuenta para el indice (alcance a no seguidores, follows/unfollows)
+ * @param {object} [input.contentSignals] fatiga tematica y repeticion (analysis/contentSignals.js)
  * @returns objeto con burnIndex, zona, desglose por regla, posts etiquetados,
  *          problemas y plan de rehabilitacion.
  */
-export function analyze({ account, media, lang = "es", healthMedia = null, signals = null }) {
+export function analyze({ account, media, lang = "es", healthMedia = null, signals = null, contentSignals = null }) {
   lang = lang === "en" ? "en" : "es";
   const followers = num(account?.followersCount);
 
@@ -268,7 +269,7 @@ export function analyze({ account, media, lang = "es", healthMedia = null, signa
 
   // Indice de quemado v2. Se calcula sobre `healthMedia` (las ultimas 50
   // publicaciones) cuando viene, para que no cambie con el rango en pantalla.
-  const health = computeHealth({ followers, media: healthMedia || media, signals, lang });
+  const health = computeHealth({ followers, media: healthMedia || media, signals, contentSignals, lang });
   const { burnIndex, zone, diagnosis, breakdown, rules } = health;
 
   // Contexto para las soluciones accionables (Fase 2).
@@ -322,6 +323,7 @@ export function analyze({ account, media, lang = "es", healthMedia = null, signa
     healthConfidence: health.confidence, // { level: baja|media|alta, posts, text }
     healthAlerts: health.alerts, // [{ type: "caida_brusca", since, dropPct, postsAfter }]
     healthWindows: health.windows,
+    healthSubIndices: health.subIndices, // [{ key: distribucion|audiencia|contenido|constancia, health, zone, mainCause }]
     deepAnalysis,
     contentIntelligence,
     deepContent,

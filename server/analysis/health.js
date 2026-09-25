@@ -35,6 +35,8 @@ import {
   REELS_RETENTION,
   FOLLOW_BALANCE,
   WORST_FACTORS,
+  CONTENT_REPETITION,
+  SUB_INDICES,
 } from "../config/thresholds.js";
 import { getBenchmark } from "../config/benchmarks.js";
 import { tx } from "../src/lib/lang.js";
@@ -96,7 +98,7 @@ const fmtDate = (ms, lang) =>
  * de su formato. Asi un Reel y un carrusel se comparan cada uno contra su
  * propio rendimiento normal. Formatos con menos de 3 posts usan la mediana general.
  */
-function formatResiduals(chrono) {
+export function formatResiduals(chrono) {
   const logs = chrono.map((m) => Math.log1p(num(m.insights.reach)));
   const overall = median(logs);
   const byFmt = {};
@@ -381,6 +383,68 @@ function ruleFollowBalance(signals, lang) {
   };
 }
 
+// Fatiga: el tema (o hook) que mas pesa en lo que publicas y cada vez rinde menos.
+function ruleContentFatigue(cs, lang) {
+  if (!cs?.hasAi) {
+    return { score: 0, detail: { insuficiente: true }, explanation: tx(lang, "Corre el análisis con IA para medir el desgaste de tus temas.", "Run the AI analysis to measure topic fatigue.") };
+  }
+  const topic = cs.topicFatigue.find((f) => f.fatigued);
+  const hook = cs.hookFatigue.find((f) => f.fatigued);
+  const topicScore = topic?.severity || 0;
+  const hookScore = (hook?.severity || 0) * 0.7; // un hook gastado pesa menos que un tema gastado
+  const score = Math.max(topicScore, hookScore);
+  const parts = [];
+  if (topic) {
+    parts.push(
+      tx(
+        lang,
+        `Tus videos de «${topic.nombre}» rinden ${Math.abs(topic.changePct)}% menos que antes y son el ${Math.round(topic.recentShare * 100)}% de lo que publicas: la audiencia se está cansando de ese tema, no de ti.`,
+        `Your «${topic.nombre}» videos perform ${Math.abs(topic.changePct)}% worse than before and make up ${Math.round(topic.recentShare * 100)}% of what you post: your audience is tiring of that topic, not of you.`
+      )
+    );
+  }
+  if (hook && hookScore >= 20) {
+    parts.push(
+      tx(
+        lang,
+        `El arranque «${hook.nombre}» también se gastó (${Math.abs(hook.changePct)}% menos).`,
+        `The «${hook.nombre}» opening is also worn out (${Math.abs(hook.changePct)}% less).`
+      )
+    );
+  }
+  return {
+    score,
+    detail: { topic: topic || null, hook: hook || null },
+    explanation: parts.length ? parts.join(" ") : tx(lang, "Ninguno de tus temas muestra desgaste.", "None of your topics shows fatigue."),
+  };
+}
+
+// Repeticion: que parte de tus Reels recientes repite la idea o el arranque de otro.
+function ruleContentRepetition(cs, lang) {
+  const r = cs?.repetition;
+  if (!r || r.recentIdeaShare == null) {
+    return { score: 0, detail: { insuficiente: true }, explanation: tx(lang, "Faltan Reels transcritos con voz para medir si te repites.", "Not enough transcribed Reels with voice to check for repetition.") };
+  }
+  const idea = scoreHigherWorse(r.recentIdeaShare, CONTENT_REPETITION.ok, CONTENT_REPETITION.bad);
+  const hook = scoreHigherWorse(r.recentHookShare ?? 0, CONTENT_REPETITION.ok, CONTENT_REPETITION.bad) * CONTENT_REPETITION.hookFactor;
+  const score = Math.max(idea, hook);
+  const nIdea = Math.round(r.recentIdeaShare * r.recentReels);
+  const nHook = Math.round((r.recentHookShare ?? 0) * r.recentReels);
+  let explanation;
+  if (!nIdea && !nHook) {
+    explanation = tx(lang, `Tus ${r.recentReels} Reels recientes cuentan ideas distintas entre sí.`, `Your ${r.recentReels} recent Reels tell different ideas.`);
+  } else {
+    const bits = [];
+    if (nIdea) bits.push(tx(lang, `${nIdea} repiten casi la misma idea de otro reciente`, `${nIdea} repeat almost the same idea as another recent one`));
+    if (nHook) bits.push(tx(lang, `${nHook} arrancan casi igual que otro`, `${nHook} open almost the same way as another`));
+    explanation = tx(lang, `De tus ${r.recentReels} Reels recientes, ${bits.join(" y ")}.`, `Of your ${r.recentReels} recent Reels, ${bits.join(" and ")}.`);
+    if (r.baseIdeaShare != null && r.recentIdeaShare > r.baseIdeaShare + 0.1) {
+      explanation += tx(lang, " Antes te repetías menos.", " You used to repeat yourself less.");
+    }
+  }
+  return { score, detail: { recentIdeaShare: r.recentIdeaShare, recentHookShare: r.recentHookShare, pairs: r.pairs }, explanation };
+}
+
 // ---------- caida brusca ----------
 // Punto de corte con la caida mas fuerte que ademas se sostiene hasta hoy.
 function detectReachDrop(chrono, resid) {
@@ -430,10 +494,11 @@ function confidenceOf(n, lang) {
  * @param {number} p.followers
  * @param {array}  p.media  posts con .insights, .timestamp, .caption, .mediaProductType (.durationSec en Reels transcritos)
  * @param {object} [p.signals] señales de cuenta (lib/audienceSignals.js)
+ * @param {object} [p.contentSignals] fatiga y repeticion (analysis/contentSignals.js)
  * @param {string} [p.lang]
  * @param {number} [p.now]  para pruebas
  */
-export function computeHealth({ followers, media, signals = null, lang = "es", now = Date.now() }) {
+export function computeHealth({ followers, media, signals = null, contentSignals = null, lang = "es", now = Date.now() }) {
   const band = getBenchmark(followers);
   const valid = media.filter((m) => m.insights && typeof m.insights.reach === "number" && !m.insightsError && !isNaN(ts(m)));
   const chrono = [...valid].sort((a, b) => ts(a) - ts(b));
@@ -449,6 +514,8 @@ export function computeHealth({ followers, media, signals = null, lang = "es", n
     savesShares: ruleSavesShares(win.recent, band, lang),
     reelsRetention: ruleReelsRetention(chrono, win, lang),
     followBalance: ruleFollowBalance(signals, lang),
+    contentFatigue: ruleContentFatigue(contentSignals, lang),
+    contentRepetition: ruleContentRepetition(contentSignals, lang),
     postingRegularity: rulePosting(media, now, lang),
     hashtagRepetition: ruleHashtags(media.map((m) => m.caption || ""), lang),
   };
@@ -495,12 +562,30 @@ export function computeHealth({ followers, media, signals = null, lang = "es", n
     diagnosis = tx(lang, "Cuenta quemada: el alcance está cayendo con fuerza. Necesitas un plan de rehabilitación.", "Burned-out account: reach is dropping hard. You need a recovery plan.");
   }
 
+  // Sub-indices: salud (100 = sano) de cada grupo y su causa principal.
+  const subIndices = Object.entries(SUB_INDICES).map(([key, members]) => {
+    const act = members.filter((k) => active.includes(k));
+    if (!act.length) return { key, health: null, rules: members, mainCause: null };
+    const w = act.reduce((s, k) => s + WEIGHTS[k], 0);
+    const burn = act.reduce((s, k) => s + rules[k].score * WEIGHTS[k], 0) / w;
+    const worstKey = [...act].sort((a, b) => rules[b].score * WEIGHTS[b] - rules[a].score * WEIGHTS[a])[0];
+    const health = Math.round(100 - burn);
+    return {
+      key,
+      health,
+      zone: health >= 100 - GAUGE_ZONES.green ? "verde" : health >= 100 - GAUGE_ZONES.yellow ? "amarillo" : "rojo",
+      rules: act,
+      mainCause: rules[worstKey].score >= 20 ? { rule: worstKey, text: rules[worstKey].explanation } : null,
+    };
+  });
+
   return {
     burnIndex,
     zone,
     diagnosis,
     breakdown,
     rules,
+    subIndices,
     band,
     confidence: confidenceOf(chrono.length, lang),
     windows: {

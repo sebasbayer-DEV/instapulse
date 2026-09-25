@@ -252,6 +252,9 @@ function accountDataLines(ctx, L) {
     if (sa.confianza) L.push(`Confianza del índice: ${sa.confianza}`);
     for (const f of sa.factores || []) L.push(`- ${f}`);
     for (const al of sa.alertas || []) if (al.type === "caida_brusca") L.push(`ALERTA: caída brusca de alcance (${al.dropPct}%) desde ${al.since.slice(0, 10)}, ${al.postsAfter} publicaciones afectadas.`);
+    const AREA = { distribucion: "Distribución (el algoritmo te empuja)", audiencia: "Audiencia (tus seguidores responden)", contenido: "Contenido (retención, desgaste, repetición)", constancia: "Constancia" };
+    for (const ar of sa.areas || []) L.push(`Área ${AREA[ar.area] || ar.area}: ${ar.salud}/100${ar.causa ? ` — ${ar.causa}` : ""}`);
+    if (sa.retencionPorHook?.length) L.push(`Retención por tipo de arranque (hook): ${sa.retencionPorHook.map((h) => `${h.nombre} ${Math.round(h.watchShare * 100)}% (${h.reels} Reels)`).join("; ")}`);
     const hist = sa.historial || [];
     if (hist.length >= 2) L.push(`Historial de salud (fecha: puntaje): ${hist.filter((_, i) => i % Math.ceil(hist.length / 12) === 0 || i === hist.length - 1).map((h) => `${h.fecha}: ${h.salud}`).join(", ")}`);
   }
