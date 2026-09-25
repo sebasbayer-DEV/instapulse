@@ -31,6 +31,10 @@ import {
   POSTING,
   HASHTAGS,
   GAUGE_ZONES,
+  NON_FOLLOWER,
+  REELS_RETENTION,
+  FOLLOW_BALANCE,
+  WORST_FACTORS,
 } from "../config/thresholds.js";
 import { getBenchmark } from "../config/benchmarks.js";
 import { tx } from "../src/lib/lang.js";
@@ -141,9 +145,11 @@ function ruleReachTrend(chrono, resid, win, drop, lang) {
   const formatMixEffect = !drop && Math.abs(rawChangePct - Math.round((windowRatio - 1) * 100)) >= 10;
 
   let explanation =
-    changePct < 0
-      ? tx(lang, `Tu alcance reciente cayó ${Math.abs(changePct)}% frente a tu base anterior.`, `Your recent reach dropped ${Math.abs(changePct)}% compared to your earlier baseline.`)
-      : tx(lang, `Tu alcance reciente subió ${changePct}% frente a tu base anterior.`, `Your recent reach rose ${changePct}% compared to your earlier baseline.`);
+    Math.abs(changePct) < 3
+      ? tx(lang, "Tu alcance reciente se mantiene estable frente a tu base anterior.", "Your recent reach is holding steady versus your earlier baseline.")
+      : changePct < 0
+        ? tx(lang, `Tu alcance reciente cayó ${Math.abs(changePct)}% frente a tu base anterior.`, `Your recent reach dropped ${Math.abs(changePct)}% compared to your earlier baseline.`)
+        : tx(lang, `Tu alcance reciente subió ${changePct}% frente a tu base anterior.`, `Your recent reach rose ${changePct}% compared to your earlier baseline.`);
   if (formatMixEffect) {
     explanation += tx(
       lang,
@@ -293,6 +299,88 @@ function ruleHashtags(captions, lang) {
   };
 }
 
+// Alcance a no seguidores: nivel + tendencia (ultimos 28 dias vs anteriores).
+function ruleNonFollowerReach(signals, lang) {
+  const cur = signals?.current?.nonFollowerShare;
+  if (cur == null) {
+    return { score: 0, detail: { insuficiente: true }, explanation: tx(lang, "Instagram no entregó el alcance a no seguidores.", "Instagram didn't provide non-follower reach.") };
+  }
+  const prev = signals?.previous?.nonFollowerShare;
+  const level = scoreHigherBetter(cur, NON_FOLLOWER.shareGood, NON_FOLLOWER.shareBad);
+  const trendRatio = prev ? cur / prev : null;
+  const trend = trendRatio == null ? level : scoreHigherBetter(trendRatio, NON_FOLLOWER.trendFlat, NON_FOLLOWER.trendSevere);
+  const score = NON_FOLLOWER.levelWeight * level + (1 - NON_FOLLOWER.levelWeight) * trend;
+  const pctNow = Math.round(cur * 100);
+  let explanation = tx(
+    lang,
+    `El ${pctNow}% de tu alcance del último mes fue gente que no te sigue.`,
+    `${pctNow}% of your reach last month came from people who don't follow you.`
+  );
+  if (prev) {
+    const pctPrev = Math.round(prev * 100);
+    explanation +=
+      pctNow < pctPrev - 2
+        ? tx(lang, ` Venía de ${pctPrev}%: el algoritmo te está mostrando menos fuera de tu burbuja.`, ` It was ${pctPrev}%: the algorithm is showing you less outside your bubble.`)
+        : pctNow > pctPrev + 2
+          ? tx(lang, ` Subió desde ${pctPrev}%: estás llegando a más gente nueva.`, ` Up from ${pctPrev}%: you're reaching more new people.`)
+          : tx(lang, ` Estable frente al mes anterior (${pctPrev}%).`, ` Steady versus the previous month (${pctPrev}%).`);
+  }
+  return { score, detail: { share: cur, previousShare: prev ?? null, trendRatio }, explanation };
+}
+
+// Retencion: que porcentaje de cada Reel se ve, en nivel y contra tus Reels anteriores.
+function ruleReelsRetention(chrono, win, lang) {
+  const recentIds = new Set(win.recent.map((m) => m.id));
+  const reels = chrono
+    .filter((m) => m.mediaProductType === "REELS" && num(m.insights.ig_reels_avg_watch_time) > 0 && num(m.durationSec) > 0)
+    .map((m) => ({ id: m.id, ratio: Math.min(1.5, num(m.insights.ig_reels_avg_watch_time) / 1000 / num(m.durationSec)) }));
+  if (reels.length < REELS_RETENTION.minReels) {
+    return {
+      score: 0,
+      detail: { insuficiente: true, reels: reels.length },
+      explanation: tx(lang, "Faltan Reels transcritos con tiempo de reproducción para medir retención.", "Not enough transcribed Reels with watch time to measure retention."),
+    };
+  }
+  let recent = reels.filter((r) => recentIds.has(r.id));
+  let base = reels.filter((r) => !recentIds.has(r.id));
+  if (recent.length < 2) recent = reels.slice(-Math.ceil(reels.length / 2));
+  if (base.length < 2) base = reels.slice(0, reels.length - recent.length);
+  const medRecent = median(recent.map((r) => r.ratio));
+  const level = scoreHigherBetter(medRecent, REELS_RETENTION.good, REELS_RETENTION.bad);
+  const trendRatio = base.length >= 2 && median(base.map((r) => r.ratio)) > 0 ? medRecent / median(base.map((r) => r.ratio)) : null;
+  const trend = trendRatio == null ? level : scoreHigherBetter(trendRatio, REELS_RETENTION.trendFlat, REELS_RETENTION.trendSevere);
+  const score = REELS_RETENTION.levelWeight * level + (1 - REELS_RETENTION.levelWeight) * trend;
+  const pct = Math.round(medRecent * 100);
+  let explanation = tx(lang, `En tus Reels recientes la gente ve en promedio el ${pct}% del video.`, `On your recent Reels people watch ${pct}% of the video on average.`);
+  if (trendRatio != null && Math.abs(trendRatio - 1) >= 0.08) {
+    const d = Math.round(Math.abs(trendRatio - 1) * 100);
+    explanation += trendRatio < 1
+      ? tx(lang, ` Es ${d}% menos que en tus Reels anteriores: se están yendo antes.`, ` That's ${d}% less than your earlier Reels: people are leaving sooner.`)
+      : tx(lang, ` Es ${d}% más que en tus Reels anteriores.`, ` That's ${d}% more than your earlier Reels.`);
+  }
+  return { score, detail: { watchShare: medRecent, trendRatio, reels: reels.length }, explanation };
+}
+
+// Seguidores perdidos por cada seguidor ganado en el ultimo mes.
+function ruleFollowBalance(signals, lang) {
+  const f = signals?.current?.follows;
+  const u = signals?.current?.unfollows;
+  if (f == null || u == null || f + u < FOLLOW_BALANCE.minFollows) {
+    return { score: 0, detail: { insuficiente: true }, explanation: tx(lang, "Poco movimiento de seguidores para evaluar.", "Too little follower movement to evaluate.") };
+  }
+  const ratio = f > 0 ? u / f : 2;
+  const score = scoreHigherWorse(ratio, FOLLOW_BALANCE.ok, FOLLOW_BALANCE.bad);
+  return {
+    score,
+    detail: { follows: f, unfollows: u, ratio },
+    explanation: tx(
+      lang,
+      `En el último mes ganaste ${f.toLocaleString("es-CO")} seguidores y perdiste ${u.toLocaleString("es-CO")} (${ratio.toFixed(2)} perdidos por cada ganado).`,
+      `Last month you gained ${f.toLocaleString("en-US")} followers and lost ${u.toLocaleString("en-US")} (${ratio.toFixed(2)} lost per one gained).`
+    ),
+  };
+}
+
 // ---------- caida brusca ----------
 // Punto de corte con la caida mas fuerte que ademas se sostiene hasta hoy.
 function detectReachDrop(chrono, resid) {
@@ -340,11 +428,12 @@ function confidenceOf(n, lang) {
 /**
  * @param {object} p
  * @param {number} p.followers
- * @param {array}  p.media  posts con .insights, .timestamp, .caption, .mediaProductType
+ * @param {array}  p.media  posts con .insights, .timestamp, .caption, .mediaProductType (.durationSec en Reels transcritos)
+ * @param {object} [p.signals] señales de cuenta (lib/audienceSignals.js)
  * @param {string} [p.lang]
  * @param {number} [p.now]  para pruebas
  */
-export function computeHealth({ followers, media, lang = "es", now = Date.now() }) {
+export function computeHealth({ followers, media, signals = null, lang = "es", now = Date.now() }) {
   const band = getBenchmark(followers);
   const valid = media.filter((m) => m.insights && typeof m.insights.reach === "number" && !m.insightsError && !isNaN(ts(m)));
   const chrono = [...valid].sort((a, b) => ts(a) - ts(b));
@@ -354,9 +443,12 @@ export function computeHealth({ followers, media, lang = "es", now = Date.now() 
 
   const rules = {
     reachTrend: ruleReachTrend(chrono, resid, win, drop, lang),
+    nonFollowerReach: ruleNonFollowerReach(signals, lang),
     reachRate: ruleReachRate(win.recent, followers, band, lang),
     engagementRate: ruleEngagementRate(win.recent, band, lang),
     savesShares: ruleSavesShares(win.recent, band, lang),
+    reelsRetention: ruleReelsRetention(chrono, win, lang),
+    followBalance: ruleFollowBalance(signals, lang),
     postingRegularity: rulePosting(media, now, lang),
     hashtagRepetition: ruleHashtags(media.map((m) => m.caption || ""), lang),
   };
@@ -381,6 +473,14 @@ export function computeHealth({ followers, media, lang = "es", now = Date.now() 
       ...(r.detail?.insuficiente ? { insuficiente: true } : {}),
     };
   }
+  // Los peores factores empujan el indice (ver WORST_FACTORS).
+  const worst = active
+    .filter((k) => WEIGHTS[k] >= WORST_FACTORS.minWeight)
+    .map((k) => rules[k].score)
+    .sort((a, b) => b - a)
+    .slice(0, WORST_FACTORS.count);
+  const weighted = burnIndex;
+  if (worst.length) burnIndex = (1 - WORST_FACTORS.blend) * weighted + WORST_FACTORS.blend * mean(worst);
   burnIndex = Math.round(clamp(burnIndex));
 
   let zone, diagnosis;

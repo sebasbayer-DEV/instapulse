@@ -36,6 +36,18 @@ export const MEDIA_METRICS_BY_TYPE = {
   DEFAULT: ["reach", "saved", "shares", "total_interactions"],
 };
 
+// Metricas extra para el indice de salud (retencion y conversion). Se piden
+// JUNTO con el set del tipo; si la API las rechaza, se reintenta sin ellas
+// y el indice simplemente no usa esas reglas.
+//  - ig_reels_avg_watch_time: ms promedio que se ve el Reel (retencion).
+//  - follows / profile_visits: seguidores y visitas al perfil que genero el
+//    post (Meta solo las da para FEED e historias, no para Reels).
+//  - reposts: veces que lo repostearon.
+export const MEDIA_METRICS_EXTRA = {
+  REELS: ["ig_reels_avg_watch_time", "reposts"],
+  FEED: ["follows", "profile_visits", "reposts"],
+};
+
 // Cadena de "planes B": si el set completo falla, se prueban estos en orden
 // hasta que uno funcione. Asi siempre obtenemos al menos el alcance.
 export const MEDIA_METRICS_FALLBACKS = [
@@ -45,6 +57,10 @@ export const MEDIA_METRICS_FALLBACKS = [
 ];
 
 // Devuelve el set de metricas segun el tipo de media.
+export function extraMetricsForMedia(mediaProductType) {
+  return MEDIA_METRICS_EXTRA[mediaProductType] || [];
+}
+
 export function metricsForMedia(mediaProductType) {
   return (
     MEDIA_METRICS_BY_TYPE[mediaProductType] || MEDIA_METRICS_BY_TYPE.DEFAULT

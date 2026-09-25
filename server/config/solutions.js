@@ -211,6 +211,87 @@ export const SOLUTIONS = {
       time: "Inmediato.",
     };
   },
+
+  nonFollowerReach: (detail, ctx) => {
+    const lang = L(ctx);
+    const now = Math.round((detail.share ?? 0) * 100);
+    const prev = detail.previousShare != null ? Math.round(detail.previousShare * 100) : null;
+    return {
+      what: tx(lang, "Instagram te está mostrando poco a gente que no te sigue.", "Instagram is showing you little to people who don't follow you."),
+      why: tx(
+        lang,
+        `Solo el ${now}% de tu alcance del último mes fue de no seguidores${prev != null ? ` (venías de ${prev}%)` : ""}. Sin gente nueva, la cuenta deja de crecer aunque tus seguidores sigan respondiendo.`,
+        `Only ${now}% of your reach last month came from non-followers${prev != null ? ` (it was ${prev}%)` : ""}. Without new people the account stops growing even if your followers keep responding.`
+      ),
+      actions:
+        lang === "en"
+          ? [
+              "Make Reels for someone who has never heard of you: open with the problem or the promise, not with 'hi guys' or context only followers understand.",
+              "Push shareable pieces (a strong opinion, a useful list, something people send to a friend): shares are how you reach non-followers.",
+              "Do 1-2 collabs (Collab post) with accounts from your niche this month: you appear directly in front of their audience.",
+            ]
+          : [
+              "Haz Reels pensados para alguien que nunca te ha visto: arranca con el problema o la promesa, no con 'hola, chicos' ni con contexto que solo entienden tus seguidores.",
+              "Empuja piezas compartibles (una opinión fuerte, una lista útil, algo que la gente le manda a un amigo): los compartidos son la puerta a los no seguidores.",
+              "Haz 1-2 colaboraciones (post Collab) con cuentas de tu nicho este mes: apareces directo frente a su audiencia.",
+            ],
+      impact: tx(lang, "Más alcance nuevo y más seguidores por publicación.", "More new reach and more followers per post."),
+      time: tx(lang, "2 a 4 semanas.", "2 to 4 weeks."),
+    };
+  },
+
+  reelsRetention: (detail, ctx) => {
+    const lang = L(ctx);
+    const w = Math.round((detail.watchShare ?? 0) * 100);
+    return {
+      what: tx(lang, "La gente se va de tus Reels antes de tiempo.", "People leave your Reels too early."),
+      why: tx(
+        lang,
+        `En promedio ven el ${w}% de cada Reel. El algoritmo mide cuánto retienes para decidir a cuánta gente más mostrarlo.`,
+        `On average they watch ${w}% of each Reel. The algorithm measures retention to decide how many more people to show it to.`
+      ),
+      actions:
+        lang === "en"
+          ? [
+              "Cut the first 2 seconds to the bone: start with the most interesting sentence or image, never with an introduction.",
+              "Make them shorter: if your idea fits in 20 seconds, don't stretch it to 45.",
+              "Change something every 3-4 seconds (cut, text on screen, angle) and leave the answer or payoff for the end.",
+            ]
+          : [
+              "Recorta al hueso los primeros 2 segundos: arranca con la frase o imagen más interesante, nunca con una introducción.",
+              "Hazlos más cortos: si la idea cabe en 20 segundos, no la estires a 45.",
+              "Cambia algo cada 3-4 segundos (corte, texto en pantalla, ángulo) y deja la respuesta o el remate para el final.",
+            ],
+      impact: tx(lang, "Más retención y más distribución de cada Reel.", "Higher retention and more distribution for each Reel."),
+      time: tx(lang, "Desde el próximo Reel.", "From your next Reel."),
+    };
+  },
+
+  followBalance: (detail, ctx) => {
+    const lang = L(ctx);
+    return {
+      what: tx(lang, "Estás perdiendo casi tantos seguidores como los que ganas.", "You're losing almost as many followers as you gain."),
+      why: tx(
+        lang,
+        `En el último mes ganaste ${detail.follows ?? "?"} y perdiste ${detail.unfollows ?? "?"}. Suele pasar cuando el contenido se aleja de lo que hizo que te siguieran, o cuando publicas algo que no es para ellos.`,
+        `Last month you gained ${detail.follows ?? "?"} and lost ${detail.unfollows ?? "?"}. It usually happens when your content drifts from what made people follow you, or when you post things that aren't for them.`
+      ),
+      actions:
+        lang === "en"
+          ? [
+              "Check which posts from the last month are off your usual topics: those are the likely cause of unfollows.",
+              "Go back to your 2-3 best-performing topics for the next two weeks.",
+              "If you're pushing promotions or ads, space them out: no more than 1 in every 4 posts.",
+            ]
+          : [
+              "Revisa qué publicaciones del último mes se salen de tus temas de siempre: ahí suele estar la causa de las bajas.",
+              "Vuelve a tus 2-3 temas que mejor rinden durante las próximas dos semanas.",
+              "Si estás metiendo promociones o pauta, espácialas: no más de 1 de cada 4 publicaciones.",
+            ],
+      impact: tx(lang, "Menos bajas y crecimiento neto más alto.", "Fewer unfollows and higher net growth."),
+      time: tx(lang, "2 a 3 semanas.", "2 to 3 weeks."),
+    };
+  },
 };
 
 // Construye la solucion enriquecida para una regla.

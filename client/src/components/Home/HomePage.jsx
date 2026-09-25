@@ -160,9 +160,12 @@ export const HEALTH = {
 // Factores del indice (server/analysis: reglas ponderadas, 0 = sano).
 const FACTORS = () => ({
   reachTrend: tx("Tendencia del alcance", "Reach trend"),
+  nonFollowerReach: tx("Alcance a no seguidores", "Non-follower reach"),
   reachRate: tx("Alcance vs. seguidores", "Reach vs. followers"),
   engagementRate: "Engagement",
   savesShares: tx("Guardados y compartidos", "Saves and shares"),
+  reelsRetention: tx("Retención de Reels", "Reels retention"),
+  followBalance: tx("Seguidores ganados vs. perdidos", "Followers gained vs. lost"),
   postingRegularity: tx("Constancia al publicar", "Posting consistency"),
   hashtagRepetition: tx("Hashtags repetidos", "Repeated hashtags"),
 });
@@ -294,7 +297,8 @@ function FormulaTip({ factors, score }) {
 function HealthDetail({ health, onDiagnosis }) {
   const score = healthScore(health?.burnIndex);
   const zone = HEALTH[health?.zone] || HEALTH.amarillo;
-  const factors = Object.entries(health?.breakdown || {}).sort((x, y) => y[1].contribution - x[1].contribution);
+  // Los factores sin datos (ej. Meta no entregó la métrica) no entran al índice: no se muestran.
+  const factors = Object.entries(health?.breakdown || {}).filter(([, f]) => !f.insuficiente).sort((x, y) => y[1].contribution - x[1].contribution);
   // Cada factor tambien en escala de salud: 100 = sano.
   const zoneOf = (h) => (h >= 67 ? HEALTH.verde : h >= 34 ? HEALTH.amarillo : HEALTH.rojo);
   const pill = health?.zone === "verde" ? "bg-sana/15 text-sana" : health?.zone === "rojo" ? "bg-quemada/10 text-quemada" : "bg-alerta/15 text-alerta";

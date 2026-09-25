@@ -29,6 +29,7 @@ import { getNotes, addNote, deleteNote } from "./lib/post-notes.js";
 import { generateIdeas, getCachedIdeas } from "./lib/ideas.js";
 import { getChanges, addChange, deleteChange } from "./lib/changes.js";
 import { fetchGrowth } from "./lib/growth.js";
+import { fetchAudienceSignals } from "./lib/audienceSignals.js";
 import { fetchDemographics } from "./lib/demographics.js";
 import { fetchComments } from "./lib/comments.js";
 import { analyzeSentiment, getCachedSentiment } from "./lib/sentiment.js";
@@ -257,6 +258,14 @@ app.get("/api/health", requireIgAuth, async (req, res) => {
 
 // ---- Helpers reutilizables (los usan las rutas y /api/report) ----
 
+// Alcance a no seguidores y follows/unfollows (indice de salud). 6h de cache;
+// si falla, el indice sigue sin esas reglas.
+function getAudienceSignals(ig, refresh, allowStale = false) {
+  return withCache(`signals:${ig.igUserId}`, refresh, () =>
+    fetchAudienceSignals({ version: GRAPH_API_VERSION, igUserId: ig.igUserId, token: ig.accessToken }), 6 * 60 * 60 * 1000, { allowStale }
+  ).catch(() => null);
+}
+
 async function getAccountData(refresh, ig, allowStale = false) {
   // 24h: el perfil/insights de cuenta se traen 1 vez al dia, no en cada
   // visita al dashboard — "Actualizar datos" sigue forzando refresh al toque.
@@ -387,6 +396,7 @@ async function getMediaData(limit, refresh, ig, allowStale = false) {
         mediaProductType: m.media_product_type,
         token: ig.accessToken,
       });
+      const cachedT = getCachedTranscript(ig.igUserId, m.id);
       return {
         id: m.id,
         mediaType: m.media_type,
@@ -398,7 +408,8 @@ async function getMediaData(limit, refresh, ig, allowStale = false) {
         permalink: m.permalink,
         thumbnailUrl: m.thumbnail_url || null,
         mediaUrl: m.media_url || null, // URL del video (para transcribir); expira
-        transcript: transcriptText(getCachedTranscript(ig.igUserId, m.id)), // voz, o descripcion visual si no hay
+        transcript: transcriptText(cachedT), // voz, o descripcion visual si no hay
+        durationSec: cachedT?.duration ?? null, // largo del Reel (lo mide Deepgram al transcribir)
         insights: ins.values,
         insightsUsedMetrics: ins.usedMetrics,
         insightsError: ins.error,
@@ -455,10 +466,11 @@ app.get("/api/report", requireIgAuth, async (req, res) => {
     // El indice de salud usa siempre las ultimas 50 publicaciones (asi no
     // cambia con el rango que se mira); si el rango ya es ese, se reusa.
     const sameWindow = limit === HEALTH_WINDOW.posts;
-    const [account, media, healthMedia] = await Promise.all([
+    const [account, media, healthMedia, signals] = await Promise.all([
       getAccountData(refresh, ig, allowStale),
       getMediaData(limit, refresh, ig, allowStale),
       sameWindow ? null : getMediaData(HEALTH_WINDOW.posts, false, ig, true).catch(() => null),
+      getAudienceSignals(ig, refresh, allowStale),
     ]);
     const healthData = sameWindow ? media : healthMedia;
 
@@ -467,6 +479,7 @@ app.get("/api/report", requireIgAuth, async (req, res) => {
       media: media.media,
       lang: req.lang,
       healthMedia: healthData?.media || null,
+      signals,
     });
 
     // Foto diaria del indice (solo con datos frescos, para no guardar el de ayer como de hoy).
@@ -513,6 +526,7 @@ app.get("/api/report", requireIgAuth, async (req, res) => {
         ? { ...growth, daily: growth.daily.filter((d) => { const t = Date.parse(`${d.date}T12:00:00-05:00`); return t >= bounds[0] && t <= bounds[1]; }) }
         : growth;
     analysis.demographics = demographics;
+    analysis.audienceSignals = signals; // alcance a no seguidores y follows/unfollows (28 dias vs anteriores)
     if (analysis.mentions) analysis.mentions.tagged = tagged;
     analysis.sentiment = getCachedSentiment(ig.igUserId); // solo si ya se corrio /api/sentiment
 
@@ -534,7 +548,7 @@ app.get("/api/report", requireIgAuth, async (req, res) => {
       ok: true,
       generatedAt: new Date().toISOString(),
       // true si algo vino del cache vencido: el frontend dispara la actualizacion.
-      stale: !!(account.stale || media.stale || growth?.stale || demographics?.stale || tagged?.stale),
+      stale: !!(account.stale || media.stale || growth?.stale || demographics?.stale || tagged?.stale || signals?.stale),
       range: limit,
       account,
       analysis,
@@ -912,8 +926,8 @@ app.patch("/api/chat/messages/:id", requireIgAuth, (req, res) => {
 // Contexto completo de la cuenta para el estratega IA (chat y completado de
 // piezas). Usa las caches; no dispara llamadas nuevas a Instagram.
 async function buildStrategistContext(ig) {
-  const [account, media] = await Promise.all([getAccountData(false, ig), getMediaData(50, false, ig)]);
-  const analysis = analyze({ account: account.profile, media: media.media });
+  const [account, media, signals] = await Promise.all([getAccountData(false, ig), getMediaData(50, false, ig), getAudienceSignals(ig, false, true)]);
+  const analysis = analyze({ account: account.profile, media: media.media, signals });
   const categorization = getCachedCategorization(ig.igUserId);
 
   const demographics = await withCache(`demographics:${ig.igUserId}`, false, () =>

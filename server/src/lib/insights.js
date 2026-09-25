@@ -8,6 +8,7 @@ import { graphGet } from "./graph.js";
 import {
   ACCOUNT_METRICS,
   metricsForMedia,
+  extraMetricsForMedia,
   MEDIA_METRICS_FALLBACKS,
 } from "../../config/metrics.js";
 
@@ -77,6 +78,9 @@ export async function fetchAccountInsights({ version, igUserId, token }) {
   return { values, errors };
 }
 
+// Tipos de media cuyas metricas extra ya rechazo la API (ver fetchMediaInsights).
+const extraRejected = new Set();
+
 /**
  * Insights a nivel de MEDIA con cadena de fallbacks.
  * Intenta el set del tipo; si falla, prueba sets cada vez mas chicos.
@@ -88,8 +92,10 @@ export async function fetchMediaInsights({
   mediaProductType,
   token,
 }) {
-  // Orden de intentos: set del tipo primero, luego los fallbacks.
-  const attempts = [metricsForMedia(mediaProductType), ...MEDIA_METRICS_FALLBACKS];
+  // Orden de intentos: set del tipo + extras, set del tipo solo, fallbacks.
+  const base = metricsForMedia(mediaProductType);
+  const extra = extraRejected.has(mediaProductType) ? [] : extraMetricsForMedia(mediaProductType);
+  const attempts = [...(extra.length ? [[...base, ...extra]] : []), base, ...MEDIA_METRICS_FALLBACKS];
 
   let lastError = null;
   for (const metricList of attempts) {
@@ -106,6 +112,12 @@ export async function fetchMediaInsights({
       }
       return { values, usedMetrics: metricList, error: null };
     } catch (err) {
+      // La API no acepta los extras para este tipo: no se vuelven a pedir
+      // hasta el proximo deploy (si no, cada post costaria dos llamadas).
+      if (extra.length && metricList !== base && err.details?.type === "metrica_no_soportada" && !extraRejected.has(mediaProductType)) {
+        extraRejected.add(mediaProductType);
+        console.warn(`[insights] ${mediaProductType}: la API rechazó ${extra.join(", ")}; se dejan de pedir.`);
+      }
       lastError = {
         message: err.details?.message || err.message,
         hint: err.details?.hint,

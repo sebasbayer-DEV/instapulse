@@ -232,10 +232,11 @@ function buildDeepAnalysis(chrono, followers, band, lang = "es") {
  * @param {array}  input.media    posts con .insights, .timestamp, .caption, .mediaProductType
  * @param {string} [input.lang]   "es" (default) | "en": idioma de los textos para el usuario
  * @param {array}  [input.healthMedia] posts para el indice de quemado (por defecto, `media`)
+ * @param {object} [input.signals] señales de cuenta para el indice (alcance a no seguidores, follows/unfollows)
  * @returns objeto con burnIndex, zona, desglose por regla, posts etiquetados,
  *          problemas y plan de rehabilitacion.
  */
-export function analyze({ account, media, lang = "es", healthMedia = null }) {
+export function analyze({ account, media, lang = "es", healthMedia = null, signals = null }) {
   lang = lang === "en" ? "en" : "es";
   const followers = num(account?.followersCount);
 
@@ -267,7 +268,7 @@ export function analyze({ account, media, lang = "es", healthMedia = null }) {
 
   // Indice de quemado v2. Se calcula sobre `healthMedia` (las ultimas 50
   // publicaciones) cuando viene, para que no cambie con el rango en pantalla.
-  const health = computeHealth({ followers, media: healthMedia || media, lang });
+  const health = computeHealth({ followers, media: healthMedia || media, signals, lang });
   const { burnIndex, zone, diagnosis, breakdown, rules } = health;
 
   // Contexto para las soluciones accionables (Fase 2).

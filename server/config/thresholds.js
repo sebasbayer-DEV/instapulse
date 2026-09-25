@@ -6,12 +6,27 @@
 // ============================================================
 
 export const WEIGHTS = {
-  reachTrend: 0.3, // caida del alcance reciente frente a la base propia de la cuenta
-  reachRate: 0.2, // alcance / seguidores, contra la banda de su tamano
-  engagementRate: 0.15, // interacciones / alcance, contra la banda de su tamano
-  savesShares: 0.2, // guardados+compartidos / alcance (senales fuertes de distribucion)
-  postingRegularity: 0.1, // frecuencia y regularidad de publicacion reciente
-  hashtagRepetition: 0.05, // repetir los mismos hashtags (hoy casi no mueve la distribucion)
+  reachTrend: 0.22, // caida del alcance reciente frente a la base propia de la cuenta
+  nonFollowerReach: 0.15, // alcance a NO seguidores: el algoritmo te muestra fuera de tu burbuja
+  reachRate: 0.12, // alcance / seguidores, contra la banda de su tamano
+  engagementRate: 0.1, // interacciones / alcance, contra la banda de su tamano
+  savesShares: 0.15, // guardados+compartidos / alcance (senales fuertes de distribucion)
+  reelsRetention: 0.1, // que porcentaje de cada Reel se ve, contra tu propia base
+  followBalance: 0.08, // seguidores perdidos por cada seguidor ganado
+  postingRegularity: 0.06, // frecuencia y regularidad de publicacion reciente
+  hashtagRepetition: 0.02, // repetir los mismos hashtags (hoy casi no mueve la distribucion)
+};
+// Si una regla no tiene datos (ej. Meta no entrega una metrica), sale del
+// indice y su peso se reparte entre las demas.
+
+// Un promedio ponderado diluye las alarmas: una cuenta en su burbuja, con la
+// retencion cayendo y perdiendo seguidores puede salir "sana" porque el resto
+// esta bien. Por eso el indice final mezcla el promedio con los peores
+// factores: final = (1 - blend) * promedio + blend * media de los `count` peores.
+export const WORST_FACTORS = {
+  count: 2,
+  blend: 0.3,
+  minWeight: 0.05, // factores menores (hashtags) no cuentan como "peores"
 };
 
 // --- Ventanas del indice ---
@@ -43,7 +58,7 @@ export const CONFIDENCE = {
 // formato y por confianza).
 export const TREND = {
   flat: 0.92, // ratio >= flat -> 0 pts (variaciones de +-8% son ruido normal)
-  severe: 0.5, // ratio <= severe -> 100 pts (cayo a la mitad o mas)
+  severe: 0.6, // ratio <= severe -> 100 pts (perdio 40% o mas de su alcance normal)
 };
 
 // --- Caida brusca ---
@@ -81,6 +96,36 @@ export const SAVES_SHARES = {
 // Regla 2 (reach rate): "good" es el minimo sano de la banda de tamano;
 // "bad" es esta fraccion de ese minimo.
 export const REACH_RATE_BAD_FACTOR = 0.35;
+
+// --- Alcance a no seguidores (ultimos 28 dias vs los 28 anteriores) ---
+// Mezcla nivel (que parte del alcance viene de gente que no te sigue) y
+// tendencia (si esa parte se esta achicando).
+export const NON_FOLLOWER = {
+  shareGood: 0.4, // >=40% del alcance es de no seguidores -> 0 pts por nivel
+  shareBad: 0.1, // <=10% -> 100 pts por nivel
+  trendFlat: 0.9, // la proporcion se mantiene (>=90% de la anterior) -> 0 pts
+  trendSevere: 0.5, // se redujo a la mitad -> 100 pts
+  levelWeight: 0.4, // el resto es tendencia
+};
+
+// --- Retencion de Reels: tiempo promedio visto / duracion del Reel ---
+// Solo Reels con duracion conocida (los transcritos). Nivel absoluto +
+// tendencia contra los Reels anteriores de la misma cuenta.
+export const REELS_RETENTION = {
+  minReels: 4,
+  good: 0.5, // se ve en promedio la mitad del Reel o mas -> 0 pts por nivel
+  bad: 0.15, // <=15% -> 100 pts por nivel
+  trendFlat: 0.92,
+  trendSevere: 0.6,
+  levelWeight: 0.5,
+};
+
+// --- Balance de seguidores: perdidos por cada ganado (ultimos 28 dias) ---
+export const FOLLOW_BALANCE = {
+  ok: 0.5, // pierdes 1 por cada 2 que ganas o menos -> 0 pts
+  bad: 1.2, // pierdes mas de los que ganas -> 100 pts
+  minFollows: 20, // con menos movimiento no se evalua
+};
 
 // --- Regla 5: regularidad de publicacion ---
 // Banda ideal de posts por semana; fuera de la banda penaliza.
