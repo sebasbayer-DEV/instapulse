@@ -495,12 +495,22 @@ export function getMockReport() {
           ),
         },
       },
+      // Picos explicados (misma forma que server/analysis/spikes.js).
+      spikes: {
+        followers: [
+          { date: daysAgo(8).slice(0, 10), net: 46, baseline: 6, kind: "alza", cause: "mencion", post: null, mentions: ["revista_local"] },
+        ],
+        alcance: [
+          { postId: "demo-0", ratio: 4.7, reachRatio: 4.7, drivers: [{ key: "compartidos", ratio: 2.6 }], topic: catPolitica, hook: hookNegacion, follows: null },
+        ],
+        engagement: [],
+      },
       growth: {
         ok: true,
         currentFollowers: followers,
         daily: Array.from({ length: 30 }, (_, i) => ({
           date: daysAgo(29 - i).slice(0, 10),
-          net: [12, 8, 5, 3, 9, 15, 20, 7, 4, 6, 11, 18, 9, 3, 2, 5, 8, 13, 6, 4, 7, 10, 14, 5, 3, 2, 4, 6, 3, 2][i],
+          net: [12, 8, 5, 3, 9, 15, 20, 7, 4, 6, 11, 18, 9, 3, 2, 5, 8, 13, 6, 4, 7, 46, 14, 5, 3, 2, 4, 6, 3, 2][i],
         })),
         weekly: [
           { weekStart: daysAgo(28).slice(0, 10), net: 72, dias: 7 },
@@ -508,7 +518,7 @@ export function getMockReport() {
           { weekStart: daysAgo(14).slice(0, 10), net: 51, dias: 7 },
           { weekStart: daysAgo(7).slice(0, 10), net: 24, dias: 7 },
         ],
-        totals: { last7: 24, last30: 215, snapshotsDays: 30 },
+        totals: { last7: 24, last30: 260, snapshotsDays: 30 },
         avgWeeklyNet: 54,
         avgDailyNet: 7.2,
         projection: {

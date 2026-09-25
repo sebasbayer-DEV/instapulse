@@ -20,6 +20,7 @@ import { graphGet } from "./lib/graph.js";
 import { withCache } from "./lib/cache.js";
 import { fetchAccountInsights, fetchMediaInsights } from "./lib/insights.js";
 import { analyze } from "../analysis/index.js";
+import { explainSpikes } from "../analysis/spikes.js";
 import { HEALTH_WINDOW } from "../config/thresholds.js";
 import { saveHealthSnapshot, getHealthHistory } from "./lib/healthHistory.js";
 import { transcribeMediaBatch, transcribeMedia, getCachedTranscript, transcriptText, deepgramTranscribe, getTranscribeMeta, saveTranscribeMeta } from "./lib/transcribe.js";
@@ -529,6 +530,13 @@ app.get("/api/report", requireIgAuth, async (req, res) => {
     analysis.audienceSignals = signals; // alcance a no seguidores y follows/unfollows (28 dias vs anteriores)
     if (analysis.mentions) analysis.mentions.tagged = tagged;
     analysis.sentiment = getCachedSentiment(ig.igUserId); // solo si ya se corrio /api/sentiment
+    // Picos de las graficas con su causa (post disparado, mencion...).
+    analysis.spikes = explainSpikes({
+      growthDaily: Array.isArray(analysis.growth?.daily) ? analysis.growth.daily : [],
+      posts: analysis.posts,
+      categorization: analysis.contentIntelligence?.categorization,
+      tagged: tagged?.items || [],
+    });
 
     // Cuando se corrieron por ultima vez la transcripcion y el analisis con
     // IA (para el letrero del home y el aviso del analisis mensual).

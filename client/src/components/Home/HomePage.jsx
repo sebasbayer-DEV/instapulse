@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import AiActionsBar from "../AI/AiActionsBar.jsx";
 import MiniHeatmap from "../Shared/MiniHeatmap.jsx";
+import { SpikeDot, SpikeTooltip, SpikeList } from "./Spikes.jsx";
 import { readPlanProgress } from "../../lib/planState.js";
 import { tx, locale } from "../../lib/i18n.js";
 import { weeklyMomentum, topRecentPosts, bestSlots, chrono, fmtInt, fmtK, fmtPct, postTitle, thumbOf, views, likes, comments } from "../../lib/derived.js";
@@ -427,22 +428,30 @@ function rangeDays(range) {
   return d ? Number(d[1]) : null;
 }
 
-function GrowthCard({ growth, posts, stats, profile, mode, setMode, strongest, health, onDiagnosis, range }) {
+function GrowthCard({ growth, posts, stats, profile, mode, setMode, strongest, health, onDiagnosis, range, spikes }) {
   const daily = growth?.daily || [];
   const netSum = daily.reduce((s, d) => s + d.net, 0);
   let running = (growth?.currentFollowers || 0) - netSum;
+  // Picos explicados (server/analysis/spikes.js): se marcan en la gráfica.
+  const followerSpike = Object.fromEntries((spikes?.followers || []).map((sp) => [sp.date, sp]));
+  const postSpike = (list) => Object.fromEntries((list || []).map((sp) => [sp.postId, sp]));
+  const reachSpike = postSpike(spikes?.alcance);
+  const erSpike = postSpike(spikes?.engagement);
+  const byId = Object.fromEntries((posts || []).map((p) => [p.id, p]));
   const followersData = daily.map((d) => {
     running += d.net;
-    return { fecha: new Date(d.date + "T00:00:00").toLocaleDateString(locale(), { day: "numeric", month: "short" }), v: running };
+    return { fecha: new Date(d.date + "T00:00:00").toLocaleDateString(locale(), { day: "numeric", month: "short" }), v: running, spike: followerSpike[d.date] };
   });
   const ordered = chrono(posts);
   const dateOf = (p) => new Date(p.timestamp).toLocaleDateString(locale(), { day: "numeric", month: "short" });
   const series = {
     seguidores: followersData,
-    engagement: ordered.map((p) => ({ fecha: dateOf(p), v: p.engagementRate ?? 0 })),
-    reach_rate: profile?.followersCount ? ordered.map((p) => ({ fecha: dateOf(p), v: (p.insights.reach / profile.followersCount) * 100 })) : [],
-    alcance: ordered.map((p) => ({ fecha: dateOf(p), v: p.insights.reach })),
+    engagement: ordered.map((p) => ({ fecha: dateOf(p), v: p.engagementRate ?? 0, spike: erSpike[p.id] })),
+    reach_rate: profile?.followersCount ? ordered.map((p) => ({ fecha: dateOf(p), v: (p.insights.reach / profile.followersCount) * 100, spike: reachSpike[p.id] })) : [],
+    alcance: ordered.map((p) => ({ fecha: dateOf(p), v: p.insights.reach, spike: reachSpike[p.id] })),
   };
+  const spikeKind = mode === "seguidores" ? "followers" : mode === "engagement" ? "engagement" : "alcance";
+  const spikeList = mode === "seguidores" ? spikes?.followers : mode === "engagement" ? spikes?.engagement : mode === "alcance" || mode === "reach_rate" ? spikes?.alcance : null;
   const m = METRICS[mode] || METRICS.seguidores;
   const extra = EXTRA[mode];
   const fmtD = (t) => new Date(t).toLocaleDateString(locale(), { day: "numeric", month: "short" });
@@ -505,10 +514,11 @@ function GrowthCard({ growth, posts, stats, profile, mode, setMode, strongest, h
               <CartesianGrid strokeDasharray="3 3" stroke="#eef2f7" vertical={false} />
               <XAxis dataKey="fecha" stroke="#94a3b8" fontSize={11} minTickGap={24} tickLine={false} axisLine={false} />
               <YAxis stroke="#94a3b8" fontSize={11} width={52} tickLine={false} axisLine={false} domain={isPct ? [0, "auto"] : mode === "seguidores" ? ["dataMin - 50", "dataMax + 50"] : [0, "auto"]} tickFormatter={(v) => (isPct ? `${locale() === "es" ? Number(v).toFixed(1).replace(".", ",") : Number(v).toFixed(1)}%` : v.toLocaleString(locale()))} />
-              <Tooltip contentStyle={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: 8 }} formatter={(v) => [m.fmt(v), m.tip]} />
-              <Area type="monotone" dataKey="v" stroke="#2563EB" strokeWidth={2.5} fill="url(#growthBlue)" dot={false} activeDot={{ r: 5 }} />
+              <Tooltip content={<SpikeTooltip fmt={m.fmt} name={m.tip} byId={byId} kind={spikeKind} />} />
+              <Area type="monotone" dataKey="v" stroke="#2563EB" strokeWidth={2.5} fill="url(#growthBlue)" dot={<SpikeDot />} activeDot={{ r: 5 }} />
             </AreaChart>
           </ResponsiveContainer>
+          <SpikeList spikes={spikeList} byId={byId} kind={spikeKind} />
         </div>
       ) : (
         <p className="py-10 text-center text-sm text-slate-500">{tx("Aún no hay suficiente historial para graficar. Vuelve en unos días.", "Not enough history to chart yet. Check back in a few days.")}</p>
@@ -776,7 +786,7 @@ export default function HomePage({ a, profile, isDemo, running, onStop, onAnalyz
 
       <div className="grid gap-5 xl:grid-cols-5">
         <div className="space-y-5 xl:col-span-3">
-          <GrowthCard range={range} growth={a.growth} posts={a.posts} stats={a.stats} profile={profile} mode={metric} setMode={setMetric} strongest={strongest} health={{ burnIndex: a.burnIndex, zone: a.zone, diagnosis: a.diagnosis, breakdown: a.breakdown }} onDiagnosis={() => setTab("diagnostico_ia")} />
+          <GrowthCard range={range} growth={a.growth} posts={a.posts} stats={a.stats} profile={profile} mode={metric} setMode={setMetric} strongest={strongest} health={{ burnIndex: a.burnIndex, zone: a.zone, diagnosis: a.diagnosis, breakdown: a.breakdown }} spikes={a.spikes} onDiagnosis={() => setTab("diagnostico_ia")} />
           <TopContent posts={a.posts} meanReach={a.stats.meanReach} onAll={() => setTab("publicaciones")} />
         </div>
         <div className="space-y-5 xl:col-span-2">{sideCards}</div>
