@@ -2,7 +2,7 @@
 // segmentos, acción principal); si no, muestra la identidad de la cuenta.
 import LangToggle from "../Shared/LangToggle.jsx";
 import { useEffect, useRef, useState } from "react";
-import { Calendar, ChevronDown, Check } from "lucide-react";
+import { Calendar, ChevronDown, Check, RefreshCw, Loader2 } from "lucide-react";
 import { tx, locale } from "../../lib/i18n.js";
 
 // Periodo que se analiza. "Ultimas 50" es el valor por defecto (y lo que la IA
@@ -137,6 +137,18 @@ export default function Header({
           </span>
         ) : (
           dateRangeLabel && <RangePicker range={range} onChange={onRangeChange} dates={dateRangeLabel} postCount={postCount} disabled={loading} />
+        )}
+
+        {!isDemo && onRefresh && (
+          <button
+            onClick={onRefresh}
+            disabled={loading}
+            className="flex items-center gap-2 rounded-xl bg-accent px-3.5 py-2 text-sm font-bold text-white transition hover:bg-accent-dark disabled:opacity-40"
+            title={tx("Trae de Instagram tus datos más recientes", "Fetch your latest data from Instagram")}
+          >
+            {loading ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />}
+            <span className="hidden sm:inline">{loading ? tx("Actualizando…", "Updating…") : tx("Actualizar datos", "Refresh data")}</span>
+          </button>
         )}
 
         {page.chip && (
