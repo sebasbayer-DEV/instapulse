@@ -25,6 +25,7 @@ import { computeContentSignals } from "../analysis/contentSignals.js";
 import { computeRepetition, getCachedRepetition } from "./lib/repetition.js";
 import { tierOf, planInfo, createSubscription, syncSubscription, cancelSubscription, validWebhookSignature, handlePreapprovalNotice } from "./lib/billing.js";
 import { applyFreeTier, rangeAllowedFree } from "./lib/gating.js";
+import { getWhatToPost, generateWhatToPost, writeScript, ideaToPlanItem, markInPlanner, getCachedTrends, trendsFresh, saveTrendsFromSearch } from "./lib/whatToPost.js";
 import { HEALTH_WINDOW } from "../config/thresholds.js";
 import { saveHealthSnapshot, getHealthHistory } from "./lib/healthHistory.js";
 import { transcribeMediaBatch, transcribeMedia, getCachedTranscript, transcriptText, deepgramTranscribe, getTranscribeMeta, saveTranscribeMeta } from "./lib/transcribe.js";
@@ -1824,6 +1825,168 @@ app.get("/api/auth/complete", async (req, res) => {
     console.error("\n[/api/auth/complete] ERROR:", err.details || err.message, "\n");
     sendError(res, err);
   }
+});
+
+// ------------------------------------------------------------
+//  "Que publicar": ideas y guiones amarrados al diagnostico, las tendencias
+//  de la semana y la voz de la cuenta (lib/whatToPost.js).
+//  GET  /api/what-to-post                 -> ultima tanda (Free: 3 ideas, sin guiones)
+//  POST /api/what-to-post/generate        -> tanda nueva (Pro: refresca tendencias si tienen >7 dias)
+//  POST /api/what-to-post/:id/script      -> guion con la voz del creador (Pro)
+//  POST /api/what-to-post/:id/to-planner  -> al planificador
+// ------------------------------------------------------------
+const FREE_IDEAS = 3;
+const firstLine = (p) => (p.caption || p.transcript || "").split("\n")[0].replace(/#\S+/g, "").replace(/\s+/g, " ").trim().slice(0, 90);
+
+// La voz del creador: los arranques de sus Reels con mejor engagement (transcritos).
+function voiceSamples(posts, n = 5) {
+  return [...posts]
+    .filter((p) => (p.transcript || "").split(/\s+/).length >= 30 && !/^\[Video sin voz/.test(p.transcript))
+    .sort((a, b) => (b.engagementRate ?? 0) - (a.engagementRate ?? 0))
+    .slice(0, n)
+    .map((p) => p.transcript.replace(/\s+/g, " ").slice(0, 700));
+}
+
+function whatToPostView(igUserId, data) {
+  if (!data) return null;
+  if (tierOf(igUserId) === "pro") return data;
+  return {
+    ...data,
+    ideas: data.ideas.slice(0, FREE_IDEAS).map((i) => ({ ...i, guion: null })),
+    lockedIdeas: Math.max(0, data.ideas.length - FREE_IDEAS),
+  };
+}
+
+// Tendencias de la semana: los 3 mejores terminos sugeridos para el nicho,
+// buscados en TikTok (es + en, ultimos 14 dias). Queda tambien en el
+// historial de Viral Radar. Si algo falla, las ideas salen sin tendencias.
+async function refreshWeeklyTrends(ig, { account, analysis, categorization, lang }) {
+  try {
+    let sug = getCachedViralSuggestions(ig.igUserId);
+    if (!sug?.sugerencias?.length) {
+      const ejemplos = [...analysis.posts]
+        .filter((p) => p.engagementRate != null)
+        .sort((a, b) => (b.engagementRate ?? 0) - (a.engagementRate ?? 0))
+        .slice(0, 3)
+        .map((p) => (p.transcript || p.caption || "").replace(/\s+/g, " ").slice(0, 280))
+        .filter(Boolean);
+      sug = await suggestViralTerms(
+        ig.igUserId,
+        { username: account.profile.username, baselineER: categorization?.baselineER, categorizacion: categorization, hashtags: analysis.deepContent?.hashtags, ejemplos },
+        { apiKey: OPENAI_API_KEY, lang }
+      );
+    }
+    const terms = (sug?.sugerencias || []).sort((a, b) => (a.prioridad ?? 9) - (b.prioridad ?? 9)).slice(0, 3).map((x) => x.termino).filter(Boolean);
+    if (!terms.length) return null;
+    const params = { terms, platforms: ["tiktok"], langs: ["es", "en"], days: 14, mode: "normal" };
+    const result = await viralSearch(ig.igUserId, params, { openaiKey: OPENAI_API_KEY, lang });
+    recordViralSearch(ig.igUserId, { params: result.params || params, result });
+    return saveTrendsFromSearch(ig.igUserId, { terms, result });
+  } catch (err) {
+    console.error("[what-to-post] tendencias no disponibles:", err.message);
+    return null;
+  }
+}
+
+app.get("/api/what-to-post", requireIgAuth, (req, res) => {
+  const trends = getCachedTrends(req.ig.igUserId);
+  res.json({
+    ok: true,
+    data: whatToPostView(req.ig.igUserId, getWhatToPost(req.ig.igUserId)),
+    trends: trends && tierOf(req.ig.igUserId) === "pro" ? { generatedAt: trends.generatedAt, terms: trends.terms, clusters: trends.clusters } : null,
+    plan: planInfo(req.ig.igUserId),
+  });
+});
+
+app.post("/api/what-to-post/generate", requireIgAuth, quota("analisis"), async (req, res) => {
+  const ig = req.ig;
+  const signal = abortOnDisconnect(res);
+  try {
+    const categorization = getCachedCategorization(ig.igUserId);
+    if (!categorization?.categorias?.length) {
+      return sendError(res, {
+        details: { status: 400, type: "sin_analisis", message: "Primero corre «Generar análisis» en el Resumen: las ideas salen de lo que la IA aprendió de tu cuenta.", hint: "" },
+      });
+    }
+    const isPro = tierOf(ig.igUserId) === "pro";
+    const [account, media] = await Promise.all([getAccountData(false, ig, true), getMediaData(50, false, ig, true)]);
+    const contentSignals = computeContentSignals({ media: media.media, categorization, repetition: isPro ? getCachedRepetition(ig.igUserId) : null });
+    const analysis = analyze({ account: account.profile, media: media.media, contentSignals, lang: req.lang });
+
+    let trends = isPro ? getCachedTrends(ig.igUserId) : null;
+    if (isPro && !trendsFresh(trends)) trends = (await refreshWeeklyTrends(ig, { account, analysis, categorization, lang: req.lang })) || trends;
+    if (signal.aborted) return;
+
+    const byER = [...analysis.posts].filter((p) => p.engagementRate != null).sort((a, b) => b.engagementRate - a.engagementRate);
+    const brief = (p) => ({ id: p.id, titulo: firstLine(p), formato: p.mediaProductType, engagement: p.engagementRate, alcance: p.insights?.reach });
+    const d = categorization.diagnostico || {};
+    const ctx = {
+      username: account.profile.username,
+      seguidores: account.profile.followersCount,
+      diagnostico: {
+        veredicto: d.veredicto,
+        tonoYVoz: d.tonoYVoz,
+        audiencia: d.audiencia,
+        patronesGanadores: (d.patronesGanadores || []).map((x) => ({ titulo: x.titulo, detalle: x.detalle, postIds: x.postIds })),
+        debilidades: (d.debilidades || []).map((x) => ({ titulo: x.titulo, detalle: x.detalle })),
+        oportunidades: d.oportunidades || [],
+        recomendaciones: (d.recomendaciones || []).slice(0, 4).map((x) => ({ accion: x.accion, porQue: x.porQue, ejemplo: x.ejemplo })),
+      },
+      categorias: (categorization.categorias || []).map((c) => ({ nombre: c.nombre, engagement: c.avgER, vsPromedio: c.lift, posts: c.count })),
+      hooks: (categorization.hooks || []).map((h) => ({ nombre: h.nombre, engagement: h.avgER, vsPromedio: h.lift, ejemplo: h.ejemplo })),
+      temasGastados: contentSignals.topicFatigue.filter((f) => f.fatigued).map((f) => f.nombre),
+      retencionPorHook: contentSignals.hookRetention.map((h) => ({ hook: h.nombre, partQueSeVe: h.watchShare })),
+      tendencias: trends?.clusters || [],
+      tendenciasAt: trends?.generatedAt || null,
+      vozDelCreador: voiceSamples(analysis.posts, 4),
+      mejoresPosts: byER.slice(0, 10).map(brief),
+      peoresPosts: byER.slice(-3).map(brief),
+      publicacionesRecientes: [...analysis.posts].sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp)).slice(0, 15).map(firstLine).filter(Boolean),
+      yaEnElPlanificador: getPlan(ig.igUserId).filter((it) => it.estado !== "descartado").map((it) => it.titulo).slice(0, 30),
+      postsValidos: analysis.posts.map((p) => p.id),
+    };
+    const data = await generateWhatToPost(ig.igUserId, ctx, { apiKey: OPENAI_API_KEY, lang: req.lang, signal });
+    console.log(`[/api/what-to-post/generate] ${data.ideas.length} ideas (${ig.igUserId}${trends ? ", con tendencias" : ""}).`);
+    res.json({ ok: true, data: whatToPostView(ig.igUserId, data), trends: isPro && trends ? { generatedAt: trends.generatedAt, terms: trends.terms, clusters: trends.clusters } : null, plan: planInfo(ig.igUserId) });
+  } catch (err) {
+    if (res.destroyed) return console.log(`[/api/what-to-post/generate] detenido por el usuario (${ig.igUserId}).`);
+    console.error("[/api/what-to-post/generate] ERROR:", err.message);
+    sendError(res, err.details ? err : { details: { status: 500, type: "ideas", message: err.message, hint: "" } });
+  }
+});
+
+app.post("/api/what-to-post/:id/script", requireIgAuth, quota("guiones"), async (req, res) => {
+  const ig = req.ig;
+  if (tierOf(ig.igUserId) !== "pro") {
+    return sendError(res, { details: { status: 403, type: "plan_pro", message: "Los guiones son parte de Creator Pulse Pro.", hint: "" } });
+  }
+  const signal = abortOnDisconnect(res);
+  try {
+    const media = await getMediaData(50, false, ig, true);
+    const analysis = analyze({ account: { followersCount: 0 }, media: media.media, lang: req.lang });
+    const idea = await writeScript(ig.igUserId, req.params.id, {
+      voice: voiceSamples(analysis.posts, 5),
+      tonoYVoz: getCachedCategorization(ig.igUserId)?.diagnostico?.tonoYVoz || "",
+      apiKey: OPENAI_API_KEY,
+      lang: req.lang,
+      signal,
+    });
+    res.json({ ok: true, idea });
+  } catch (err) {
+    if (res.destroyed) return;
+    console.error("[/api/what-to-post/script] ERROR:", err.message);
+    sendError(res, err.details ? err : { details: { status: 500, type: "guion", message: err.message, hint: "" } });
+  }
+});
+
+app.post("/api/what-to-post/:id/to-planner", requireIgAuth, (req, res) => {
+  const ig = req.ig;
+  const data = whatToPostView(ig.igUserId, getWhatToPost(ig.igUserId));
+  const idea = data?.ideas?.find((i) => i.id === req.params.id);
+  if (!idea) return sendError(res, { details: { status: 404, type: "idea_no_existe", message: "Esa idea ya no existe: genera ideas de nuevo.", hint: "" } });
+  const item = addPlanItem(ig.igUserId, ideaToPlanItem(idea));
+  markInPlanner(ig.igUserId, idea.id);
+  res.json({ ok: true, item });
 });
 
 // ------------------------------------------------------------

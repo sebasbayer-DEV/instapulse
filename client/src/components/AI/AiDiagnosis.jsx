@@ -174,7 +174,7 @@ function EvidenceTable({ categorization, postsById, stats, deepContent, onPosts 
   );
 }
 
-export default function AiDiagnosis({ categorization, posts = [], stats, deepContent, onRun, isDemo, onGoToPlan, onGoToPosts, onAddToPlanner }) {
+export default function AiDiagnosis({ categorization, posts = [], stats, deepContent, onRun, isDemo, onGoToPlan, onGoToPosts, onAddToPlanner, onGoToIdeas }) {
   const d = categorization?.diagnostico;
   const postsById = useMemo(() => Object.fromEntries(posts.map((p) => [p.id, p])), [posts]);
 
@@ -214,7 +214,8 @@ export default function AiDiagnosis({ categorization, posts = [], stats, deepCon
             </div>
           </div>
           <div className="flex shrink-0 gap-2 no-print">
-            <button onClick={onGoToPlan} className="flex items-center gap-2 rounded-lg bg-ambar px-4 py-2.5 text-sm font-extrabold text-carbon hover:brightness-95">{tx("Crear plan de acción", "Create action plan")} <ArrowRight size={15} /></button>
+            {onGoToIdeas && <button onClick={onGoToIdeas} className="flex items-center gap-2 rounded-lg bg-ambar px-4 py-2.5 text-sm font-extrabold text-carbon hover:brightness-95"><Lightbulb size={15} /> {tx("Dame ideas con esto", "Give me ideas from this")}</button>}
+            <button onClick={onGoToPlan} className="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50">{tx("Crear plan de acción", "Create action plan")} <ArrowRight size={15} /></button>
             <button onClick={() => document.getElementById("evidencia")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50"><BarChart3 size={15} /> {tx("Ver evidencia", "See evidence")}</button>
           </div>
         </div>

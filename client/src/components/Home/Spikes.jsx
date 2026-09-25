@@ -72,7 +72,7 @@ function VideoPeek({ post }) {
   );
 }
 
-function VideoLink({ post, clickable = true }) {
+export function VideoLink({ post, clickable = true }) {
   const [open, setOpen] = useState(false);
   const title = `«${postTitle(post, 48)}»`;
   if (!clickable) return <b className="text-slate-900">{title}</b>;

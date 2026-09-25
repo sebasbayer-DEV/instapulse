@@ -39,6 +39,7 @@ import BillingRequestPage from "./components/Suite/BillingRequestPage.jsx";
 import BillingFlowPage from "./components/BillingFlow/BillingFlowPage.jsx";
 import LegalPage, { LEGAL_PATHS } from "./components/Legal/LegalPage.jsx";
 import UpgradeModal from "./components/Plans/UpgradeModal.jsx";
+import WhatToPostPage from "./components/WhatToPost/WhatToPostPage.jsx";
 import { UPGRADE_EVENT } from "./lib/upgrade.js";
 
 // Links publicos compartibles: /r/:id/:token (reporte), /p/ (propuesta),
@@ -503,6 +504,7 @@ export default function App() {
   const PAGES = {
     formula: { title: tx("Fórmula y formatos", "Formula & formats"), subtitle: tx("Lo que mejor te rinde y cómo repetirlo.", "What performs best for you and how to repeat it."), segments: OVERVIEW_SEGMENTS, activeSegment: "formula", onSegment: goTo },
     audiencia: { title: tx("Audiencia", "Audience"), subtitle: tx("Quién te sigue y cómo crear contenido para ellos.", "Who follows you and how to create content for them."), segments: OVERVIEW_SEGMENTS, activeSegment: "audiencia", onSegment: goTo },
+    que_publicar: { title: tx("Qué publicar", "What to post"), subtitle: tx("Ideas y guiones hechos con tus datos, las tendencias de tu nicho y tu voz.", "Ideas and scripts built from your data, your niche's trends and your voice.") },
     estrategia: { title: tx("Estrategia", "Strategy"), subtitle: tx("Tu copiloto de contenido, con todos tus datos a la mano.", "Your content copilot, with all your data at hand.") },
     diagnostico: {
       title: greeting(profile?.username),
@@ -677,6 +679,7 @@ export default function App() {
                   onGoToPlan={goToPlan}
                   onGoToPosts={() => goTo("publicaciones")}
                   onAddToPlanner={addToPlanner}
+                  onGoToIdeas={() => goTo("que_publicar")}
                 />
               )}
 
@@ -721,6 +724,17 @@ export default function App() {
                   onGoToPlanner={() => goTo("planificador")}
                   onGoToHooks={() => goTo("hooks")}
                   onGoToTimes={() => goTo("audiencia")}
+                />
+              )}
+
+              {/* === QUE PUBLICAR: ideas + guiones === */}
+              {tab === "que_publicar" && (
+                <WhatToPostPage
+                  posts={a.posts}
+                  isDemo={!!report.demo}
+                  hasAnalysis={!!categorization?.categorias?.length}
+                  onRunAnalysis={() => runAiJob("analysis")}
+                  onGoToPlanner={() => goTo("planificador")}
                 />
               )}
 

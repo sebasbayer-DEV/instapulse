@@ -407,3 +407,20 @@ export const getBilling = () => billingCall("/api/billing").then((d) => d.plan);
 export const subscribePro = (email) => billingCall("/api/billing/subscribe", { email }).then((d) => d.url);
 export const syncBilling = () => billingCall("/api/billing/sync", {}).then((d) => d.plan);
 export const cancelPro = () => billingCall("/api/billing/cancel", {}).then((d) => d.plan);
+
+// ---- Qué publicar (ideas + guiones) ----
+async function wtpCall(path, { method = "GET", signal } = {}) {
+  const res = await apiFetch(path, { method, signal, ...(method === "POST" ? { headers: { "Content-Type": "application/json" }, body: "{}" } : {}) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.ok) {
+    const err = new Error(data?.error?.message || tx("No se pudo completar. Intenta de nuevo.", "Couldn't complete that. Try again."));
+    err.type = data?.error?.type;
+    throw err;
+  }
+  return data;
+}
+/** Última tanda de ideas: { data, trends, plan }. */
+export const getWhatToPost = () => wtpCall("/api/what-to-post");
+export const generateWhatToPost = ({ signal } = {}) => wtpCall("/api/what-to-post/generate", { method: "POST", signal });
+export const writeIdeaScript = (id, { signal } = {}) => wtpCall(`/api/what-to-post/${encodeURIComponent(id)}/script`, { method: "POST", signal }).then((d) => d.idea);
+export const ideaToPlanner = (id) => wtpCall(`/api/what-to-post/${encodeURIComponent(id)}/to-planner`, { method: "POST" }).then((d) => d.item);

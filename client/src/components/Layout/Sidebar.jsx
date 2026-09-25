@@ -1,5 +1,5 @@
 // Sidebar fija de navegacion (solo visible en lg+, ver App.jsx para el layout responsive).
-import { Home, Sparkles, ListChecks, FolderOpen, Magnet, FlaskConical, Compass, CalendarCheck, Users, LayoutGrid, LogOut, FileText, Receipt, FileSignature, Calculator, Radar, Palette, ChevronsLeft, ChevronsRight, ShieldCheck } from "lucide-react";
+import { Home, Sparkles, ListChecks, FolderOpen, Magnet, FlaskConical, Compass, CalendarCheck, Users, LayoutGrid, LogOut, FileText, Receipt, FileSignature, Calculator, Radar, Palette, ChevronsLeft, ChevronsRight, ShieldCheck, Lightbulb } from "lucide-react";
 import { appUrl } from "../../lib/basePath.js";
 import monogramaBlanco from "../../assets/monograma-blanco.png";
 import { BrandMark, PoweredBy } from "../Settings/CustomizePage.jsx";
@@ -17,6 +17,7 @@ const CUENTA = ["Cuenta", "Account"];
 export const NAV_ITEMS = [
   item("diagnostico", "Resumen", "Overview", Home),
   item("diagnostico_ia", "Diagnóstico IA", "AI Diagnosis", Sparkles),
+  item("que_publicar", "Qué publicar", "What to post", Lightbulb),
   item("plan", "Plan de acción", "Action plan", ListChecks),
   item("categorias", "Categorías", "Categories", FolderOpen),
   item("hooks", "Hooks", "Hooks", Magnet),
