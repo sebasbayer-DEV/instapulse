@@ -1,11 +1,12 @@
 // Picos explicados en la gráfica de crecimiento: el servidor
 // (server/analysis/spikes.js) detecta los días/posts que se salen de lo normal
-// y su causa; aquí se arma una explicación corta con el enlace al video, el
-// punto marcado en la gráfica (clic = abre el video), el tooltip y la lista
-// "Qué pasó en los picos".
-import { Zap, TrendingDown, ExternalLink } from "lucide-react";
+// y su causa; aquí se arma una explicación corta con la vista previa del
+// video (al pasar el mouse por su título), el punto marcado en la gráfica, el
+// tooltip y la lista "Qué pasó en los picos".
+import { useState } from "react";
+import { Zap, TrendingDown, ExternalLink, Play } from "lucide-react";
 import { tx, locale } from "../../lib/i18n.js";
-import { postTitle, fmtInt } from "../../lib/derived.js";
+import { postTitle, fmtInt, fmtK, fmtPct, thumbOf, views } from "../../lib/derived.js";
 
 const signed = (n) => `${n >= 0 ? "+" : "−"}${fmtInt(Math.abs(n))}`;
 const fmtDay = (date) => new Date(`${date}T12:00:00`).toLocaleDateString(locale(), { day: "numeric", month: "short" });
@@ -31,14 +32,61 @@ export function spikePost(sp, byId) {
   return (id && byId[id]) || null;
 }
 
-function VideoLink({ post, clickable = true }) {
-  const title = `«${postTitle(post, 48)}»`;
-  if (!clickable || !post.permalink) return <b className="text-slate-900">{title}</b>;
+// Tarjeta de vista previa del video: aparece al pasar el mouse por el título
+// (o al tocarlo en el celular). No saca de la app; el enlace a Instagram
+// queda dentro de la tarjeta por si se quiere ver completo.
+function VideoPeek({ post }) {
+  const thumb = thumbOf(post);
+  const title = (post.caption || post.transcript || "").split("\n")[0].replace(/\s+/g, " ").trim();
+  const stat = (label, value) => (
+    <div>
+      <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">{label}</p>
+      <p className="text-sm font-extrabold text-slate-900">{value}</p>
+    </div>
+  );
   return (
-    <a href={post.permalink} target="_blank" rel="noopener noreferrer" className="inline-flex items-baseline gap-0.5 font-bold text-accent underline decoration-accent/30 underline-offset-2 hover:decoration-accent">
-      {title}
-      <ExternalLink size={11} className="self-center" />
-    </a>
+    <span className="absolute left-0 top-full z-40 block w-72 pt-2" onClick={(e) => e.stopPropagation()}>
+      <span className="flex gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left shadow-xl">
+        {thumb ? (
+          <img src={thumb} alt="" className="h-32 w-20 shrink-0 rounded-lg bg-slate-100 object-cover" />
+        ) : (
+          <span className="flex h-32 w-20 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-400"><Play size={20} /></span>
+        )}
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="line-clamp-3 text-xs font-semibold leading-snug text-slate-800">{title || postTitle(post)}</span>
+          <span className="mt-0.5 text-[10px] text-slate-500">{new Date(post.timestamp).toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" })}</span>
+          <span className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5">
+            {stat(tx("Alcance", "Reach"), fmtK(post.insights?.reach))}
+            {views(post) > 0 && stat(tx("Vistas", "Views"), fmtK(views(post)))}
+            {post.engagementRate != null && stat("Engagement", fmtPct(post.engagementRate, 1))}
+            {post.insights?.shares != null && stat(tx("Compartidos", "Shares"), fmtK(post.insights.shares))}
+          </span>
+          {post.permalink && (
+            <a href={post.permalink} target="_blank" rel="noopener noreferrer" className="mt-auto inline-flex items-center gap-1 pt-2 text-[11px] font-bold text-accent hover:underline">
+              {tx("Ver en Instagram", "View on Instagram")} <ExternalLink size={11} />
+            </a>
+          )}
+        </span>
+      </span>
+    </span>
+  );
+}
+
+function VideoLink({ post, clickable = true }) {
+  const [open, setOpen] = useState(false);
+  const title = `«${postTitle(post, 48)}»`;
+  if (!clickable) return <b className="text-slate-900">{title}</b>;
+  return (
+    <span className="relative inline-block" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="font-bold text-slate-900 underline decoration-ambar decoration-2 underline-offset-2 hover:text-ambar-dark"
+      >
+        {title}
+      </button>
+      {open && <VideoPeek post={post} />}
+    </span>
   );
 }
 
@@ -73,14 +121,13 @@ export function SpikeText({ sp, byId, kind, clickable = true }) {
   );
 }
 
-/** Punto de la gráfica: solo en los picos; con clic abre el video que lo explica. */
+/** Punto de la gráfica: solo en los picos. */
 export function SpikeDot({ cx, cy, payload }) {
   if (!payload?.spike || cx == null || cy == null) return null;
   const down = payload.spike.kind === "baja";
   const color = down ? "#DC2626" : "#E8A33D";
-  const open = payload.link ? () => window.open(payload.link, "_blank", "noopener") : undefined;
   return (
-    <g onClick={open} style={{ cursor: open ? "pointer" : "default" }}>
+    <g>
       <circle cx={cx} cy={cy} r={11} fill={color} opacity={0.2} />
       <circle cx={cx} cy={cy} r={5.5} fill={color} stroke="#fff" strokeWidth={2} />
     </g>
@@ -98,7 +145,6 @@ export function SpikeTooltip({ active, payload, label, fmt, name, byId, kind }) 
       {pt.spike && (
         <p className="mt-1.5 border-t border-slate-100 pt-1.5 leading-snug text-slate-700">
           <SpikeText sp={pt.spike} byId={byId} kind={kind} clickable={false} />
-          {pt.link && <span className="mt-1 block text-[10px] font-semibold text-ambar-dark">{tx("Toca el punto para ver el video", "Tap the dot to watch the video")}</span>}
         </p>
       )}
     </div>

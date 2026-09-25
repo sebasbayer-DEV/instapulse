@@ -16,8 +16,11 @@
 
 import { median } from "./health.js";
 
+const ts = (m) => new Date(m.timestamp).getTime();
 const num = (x) => (typeof x === "number" && !isNaN(x) ? x : 0);
-const MAX_PER_SERIES = 4;
+const MAX_PER_SERIES = 8; // posts marcados por serie (alcance / engagement)
+const MAX_FOLLOWER_DAYS = 12; // dias candidatos; los seguidos del mismo video se juntan despues
+const PRIOR_DAYS = 7; // "lo normal" de un dia = mediana de los 7 anteriores
 const Z_MIN = 2.5;
 const PRIOR_POSTS = 5; // "lo normal" de un post = mediana de los 5 posts ANTERIORES
 const ATTRIBUTION_DAYS = 4; // un viral trae seguidores varios dias: se mira el pico y los 4 dias previos
@@ -115,6 +118,7 @@ export function explainSpikes({ growthDaily = [], posts = [], categorization = n
       .filter((x) => x.z >= Z_MIN && x.ratio >= minRatio)
       .sort((a, b) => b.z - a.z)
       .slice(0, MAX_PER_SERIES)
+      .sort((a, b) => ts(a.p) - ts(b.p)) // la lista se lee en orden de fecha
       .map((x) => ({ ...describePost(x.p), ratio: Number(x.ratio.toFixed(1)) }));
   };
   const alcance = postSpikes((p) => num(p.insights.reach), { log: true, minRatio: 2 });
@@ -124,17 +128,27 @@ export function explainSpikes({ growthDaily = [], posts = [], categorization = n
   const followers = [];
   if (growthDaily.length >= 7) {
     const nets = growthDaily.map((d) => num(d.net));
-    const { med, z } = robustZ(nets, Math.max(3, 0.25 * Math.abs(median(nets))));
     const byDay = {};
     for (const p of valid) (byDay[dayCO(p.timestamp)] ||= []).push(p);
     const mentionsByDay = {};
     for (const t of tagged || []) if (t.timestamp) (mentionsByDay[dayCO(t.timestamp)] ||= []).push(t.username || null);
 
-    const candidates = growthDaily
-      .map((d, i) => ({ ...d, z: z[i] }))
-      .filter((d) => (d.z >= Z_MIN && d.net >= Math.max(10, 2 * med)) || (d.z <= -Z_MIN && d.net < 0 && Math.abs(d.net) >= 10))
+    // Cada dia contra los 7 ANTERIORES: si el mes entero viene creciendo por
+    // un viral, la mediana del mes queda alta y esconde los dias que lo
+    // arrancaron (igual que con los posts).
+    const scored = growthDaily
+      .map((d, i) => {
+        const prior = nets.slice(Math.max(0, i - PRIOR_DAYS), i);
+        if (prior.length < 4) return null;
+        const base = median(prior);
+        const scale = Math.max(1.4826 * median(prior.map((v) => Math.abs(v - base))), 0.25 * Math.abs(base), 5);
+        return { ...d, base, z: (num(d.net) - base) / scale };
+      })
+      .filter(Boolean);
+    const candidates = scored
+      .filter((d) => (d.z >= Z_MIN && d.net >= Math.max(20, 2 * d.base)) || (d.z <= -Z_MIN && d.net < 0 && Math.abs(d.net) >= 10))
       .sort((a, b) => Math.abs(b.z) - Math.abs(a.z))
-      .slice(0, MAX_PER_SERIES);
+      .slice(0, MAX_FOLLOWER_DAYS);
 
     for (const d of candidates) {
       const days = Array.from({ length: ATTRIBUTION_DAYS + 1 }, (_, k) => addDays(d.date, k - ATTRIBUTION_DAYS));
@@ -151,7 +165,7 @@ export function explainSpikes({ growthDaily = [], posts = [], categorization = n
       followers.push({
         date: d.date,
         net: d.net,
-        baseline: Math.round(med),
+        baseline: Math.round(d.base),
         kind: d.net < 0 ? "baja" : "alza",
         cause,
         post: best ? describePost(best) : null,
