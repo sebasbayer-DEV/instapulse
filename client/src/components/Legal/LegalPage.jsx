@@ -11,7 +11,7 @@ import { getStoredAuth, clearStoredAuth } from "../../lib/auth.js";
 import { deleteMyData, getDeletionStatus } from "../../lib/api.js";
 import { tx, getLang, locale } from "../../lib/i18n.js";
 
-const RESPONSABLE = "SEBAS BAYER AI";
+const RESPONSABLE = "Sebastian Bayer Cano";
 const CONTACTO = "hola@sebasbayer.com";
 const ACTUALIZADO = () => tx("24 de septiembre de 2026", "September 24, 2026");
 
