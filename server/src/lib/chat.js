@@ -246,7 +246,15 @@ function accountDataLines(ctx, L) {
   }
 
   // Misma escala que ve el usuario en el home: 100 = muy sana, 0 = quemada.
-  if (ctx.salud) L.push(`\nSalud de la cuenta: ${100 - ctx.salud.burnIndex}/100 (${ctx.salud.zone}; 100 = muy sana, 0 = quemada). ${ctx.salud.diagnosis || ""}`);
+  if (ctx.salud) {
+    const sa = ctx.salud;
+    L.push(`\nSalud de la cuenta: ${100 - sa.burnIndex}/100 (${sa.zone}; 100 = muy sana, 0 = quemada). ${sa.diagnosis || ""}`);
+    if (sa.confianza) L.push(`Confianza del índice: ${sa.confianza}`);
+    for (const f of sa.factores || []) L.push(`- ${f}`);
+    for (const al of sa.alertas || []) if (al.type === "caida_brusca") L.push(`ALERTA: caída brusca de alcance (${al.dropPct}%) desde ${al.since.slice(0, 10)}, ${al.postsAfter} publicaciones afectadas.`);
+    const hist = sa.historial || [];
+    if (hist.length >= 2) L.push(`Historial de salud (fecha: puntaje): ${hist.filter((_, i) => i % Math.ceil(hist.length / 12) === 0 || i === hist.length - 1).map((h) => `${h.fecha}: ${h.salud}`).join(", ")}`);
+  }
 
   const wf = ctx.winningFormula;
   if (wf?.ok) {

@@ -6,40 +6,81 @@
 // ============================================================
 
 export const WEIGHTS = {
-  reachTrend: 0.25, // caida sostenida del alcance post a post
-  reachRate: 0.2, // alcance / seguidores
-  engagementRate: 0.15, // interacciones / alcance
-  savesShares: 0.15, // guardados+compartidos / alcance (senales fuertes)
-  postingRegularity: 0.1, // frecuencia y regularidad de publicacion
-  hashtagRepetition: 0.15, // repetir siempre los mismos hashtags
+  reachTrend: 0.3, // caida del alcance reciente frente a la base propia de la cuenta
+  reachRate: 0.2, // alcance / seguidores, contra la banda de su tamano
+  engagementRate: 0.15, // interacciones / alcance, contra la banda de su tamano
+  savesShares: 0.2, // guardados+compartidos / alcance (senales fuertes de distribucion)
+  postingRegularity: 0.1, // frecuencia y regularidad de publicacion reciente
+  hashtagRepetition: 0.05, // repetir los mismos hashtags (hoy casi no mueve la distribucion)
+};
+
+// --- Ventanas del indice ---
+// El indice se calcula siempre sobre las ultimas 50 publicaciones, sin
+// importar el rango que el usuario mire en pantalla (si no, el numero
+// cambiaba al mover el filtro). Dentro de esas 50:
+//  - "reciente": lo que pasa hoy (ultimos recentDays, con un minimo y un
+//    maximo de posts para que no quede ni vacio ni se coma toda la base).
+//  - "base": las publicaciones anteriores, contra las que se compara.
+export const HEALTH_WINDOW = {
+  posts: 50,
+  recentDays: 30,
+  recentMinPosts: 6,
+  recentMaxShare: 0.5, // la ventana reciente nunca pasa de la mitad de los posts
+  postingDays: 60, // frecuencia/regularidad: solo los ultimos 60 dias
+};
+
+// --- Confianza ---
+// Con pocos posts cualquier diferencia puede ser ruido. La tendencia se
+// "encoge" hacia 0 segun cuantos posts la respaldan: efecto * n / (n + SHRINK_K).
+export const CONFIDENCE = {
+  shrinkK: 4,
+  lowBelow: 12, // menos de 12 posts con insights -> confianza baja
+  highFrom: 25, // 25 o mas -> confianza alta
 };
 
 // --- Regla 1: tendencia de alcance ---
-// Se compara el alcance medio de la mitad reciente vs la mitad antigua.
-// ratio = reciente/antiguo. 1.0 o mas = sin caida (0 pts).
+// ratio = alcance reciente / alcance de la base (medianas, ajustado por
+// formato y por confianza).
 export const TREND = {
-  flat: 1.0, // ratio >= flat  -> 0 pts (no hay caida)
+  flat: 0.92, // ratio >= flat -> 0 pts (variaciones de +-8% son ruido normal)
   severe: 0.5, // ratio <= severe -> 100 pts (cayo a la mitad o mas)
 };
 
-// --- Regla 2: reach rate (alcance medio / seguidores) ---
-export const REACH_RATE = {
-  good: 0.15, // >=15% de tus seguidores alcanzados -> 0 pts
-  bad: 0.03, // <=3% -> 100 pts
+// --- Caida brusca ---
+// Busca un punto a partir del cual el alcance (ya ajustado por formato) cae
+// de golpe y se queda abajo: tipico de una penalizacion o de un cambio del
+// algoritmo, distinto al desgaste lento.
+export const REACH_DROP = {
+  minPostsAfter: 3,
+  minPostsBefore: 5,
+  maxRatio: 0.55, // despues del corte, la mediana queda en <=55% de antes
+  maxShareAboveBefore: 0.2, // y casi ningun post posterior supera la mediana previa
+  // Tiene que ser un SALTO: los posts justo despues del corte ya rinden
+  // <=65% de los justo antes. Si no, es desgaste lento (lo mide la tendencia).
+  localPosts: 3,
+  maxLocalRatio: 0.65,
 };
 
-// --- Regla 3: engagement rate (interacciones medias / alcance medio) ---
-export const ENGAGEMENT_RATE = {
-  good: 0.06, // >=6% -> 0 pts
-  bad: 0.01, // <=1% -> 100 pts
+// --- Regla 3: engagement rate por ALCANCE (interacciones / cuentas alcanzadas) ---
+// Ojo: no es el engagement por seguidores que usan otras herramientas, por eso
+// tiene sus propias bandas. good = 0 pts; bad = 100 pts. Calibrable.
+export const ER_BY_REACH = {
+  nano: { good: 6, bad: 1.5 },
+  micro: { good: 5, bad: 1.2 },
+  mid: { good: 4, bad: 1 },
+  macro: { good: 3, bad: 0.7 },
 };
 
 // --- Regla 4: guardados + compartidos por alcance ---
-// Son las senales mas fuertes para el algoritmo de distribucion.
+// "good" sale de la banda de tamano (savesRate + sharesRate minimos, en %);
+// "bad" es esta fraccion de ese valor.
 export const SAVES_SHARES = {
-  good: 0.015, // >=1.5% (saves+shares)/reach -> 0 pts
-  bad: 0.001, // <=0.1% -> 100 pts
+  badFactor: 0.15,
 };
+
+// Regla 2 (reach rate): "good" es el minimo sano de la banda de tamano;
+// "bad" es esta fraccion de ese minimo.
+export const REACH_RATE_BAD_FACTOR = 0.35;
 
 // --- Regla 5: regularidad de publicacion ---
 // Banda ideal de posts por semana; fuera de la banda penaliza.

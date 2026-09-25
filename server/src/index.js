@@ -20,6 +20,8 @@ import { graphGet } from "./lib/graph.js";
 import { withCache } from "./lib/cache.js";
 import { fetchAccountInsights, fetchMediaInsights } from "./lib/insights.js";
 import { analyze } from "../analysis/index.js";
+import { HEALTH_WINDOW } from "../config/thresholds.js";
+import { saveHealthSnapshot, getHealthHistory } from "./lib/healthHistory.js";
 import { transcribeMediaBatch, transcribeMedia, getCachedTranscript, transcriptText, deepgramTranscribe, getTranscribeMeta, saveTranscribeMeta } from "./lib/transcribe.js";
 import { categorizeContent, getCachedCategorization } from "./lib/categorize.js";
 import { generatePostInsight } from "./lib/post-insight.js";
@@ -450,16 +452,26 @@ app.get("/api/report", requireIgAuth, async (req, res) => {
   const ig = req.ig;
 
   try {
-    const [account, media] = await Promise.all([
+    // El indice de salud usa siempre las ultimas 50 publicaciones (asi no
+    // cambia con el rango que se mira); si el rango ya es ese, se reusa.
+    const sameWindow = limit === HEALTH_WINDOW.posts;
+    const [account, media, healthMedia] = await Promise.all([
       getAccountData(refresh, ig, allowStale),
       getMediaData(limit, refresh, ig, allowStale),
+      sameWindow ? null : getMediaData(HEALTH_WINDOW.posts, false, ig, true).catch(() => null),
     ]);
+    const healthData = sameWindow ? media : healthMedia;
 
     const analysis = analyze({
       account: account.profile,
       media: media.media,
       lang: req.lang,
+      healthMedia: healthData?.media || null,
     });
+
+    // Foto diaria del indice (solo con datos frescos, para no guardar el de ayer como de hoy).
+    if (healthData && !account.stale && !healthData.stale) saveHealthSnapshot(ig.igUserId, analysis, account.profile.followersCount);
+    analysis.healthHistory = getHealthHistory(ig.igUserId).slice(-90);
 
     // Si ya se corrio la categorizacion / ideas con IA, se adjuntan al reporte.
     if (analysis.contentIntelligence) {
@@ -934,7 +946,15 @@ async function buildStrategistContext(ig) {
     ejemplos,
     // Insumos del análisis profundo y del resto de la app.
     diagnostico: categorization?.diagnostico || null,
-    salud: { burnIndex: analysis.burnIndex, zone: analysis.zone, diagnosis: analysis.diagnosis },
+    salud: {
+      burnIndex: analysis.burnIndex,
+      zone: analysis.zone,
+      diagnosis: analysis.diagnosis,
+      factores: Object.values(analysis.breakdown || {}).filter((f) => !f.insuficiente).map((f) => f.explanation),
+      confianza: analysis.healthConfidence?.text || null,
+      alertas: analysis.healthAlerts || [],
+      historial: getHealthHistory(ig.igUserId).slice(-60).map((h) => ({ fecha: h.date, salud: h.health })),
+    },
     winningFormula: analysis.winningFormula,
     abTests: analysis.abTests,
     growth: await withCache(`growth:${ig.igUserId}`, false, () =>
