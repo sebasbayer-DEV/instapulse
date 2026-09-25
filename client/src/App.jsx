@@ -303,40 +303,52 @@ export default function App() {
     return false;
   }, []);
 
-  // Transcribir, analizar o ambos (mensual). El modal muestra el avance;
+  // Analisis con IA (manual o mensual): siempre transcribe primero los Reels
+  // nuevos (los ya hechos salen de cache) y despues analiza, asi la IA lee lo
+  // que se dice en los videos y no solo el caption. El modal muestra el avance;
   // si el usuario lo cierra, la corrida sigue y el modal vuelve al terminar.
+  const aiAbort = useRef(null);
   const runAiJob = useCallback(async (kind) => {
+    const ac = new AbortController();
+    aiAbort.current = ac;
+    const { signal } = ac;
     setAiJob({ kind, phase: "running", minStep: 0, startedAt: Date.now() });
     setAiModalOpen(true);
     const lines = [];
     try {
-      if (kind === "transcribe" || kind === "monthly") {
-        try {
-          const r = await transcribeReels({ limit: 50 }); // la IA siempre sobre las ultimas 50 (recomendado)
-          lines.push(tx(`${r.transcritos}/${r.totalReels} Reels transcritos (${r.nuevos} nuevos)`, `${r.transcritos}/${r.totalReels} Reels transcribed (${r.nuevos} new)`));
-        } catch (err) {
-          // En el mensual, sin Deepgram igual se corre el analisis (con captions).
-          if (kind === "transcribe") throw err;
-          lines.push(tx(`Transcripción omitida: ${err.message}`, `Transcription skipped: ${err.message}`));
-        }
-        setAiJob((j) => ({ ...j, minStep: 1 }));
+      try {
+        const r = await transcribeReels({ limit: 50, signal }); // la IA siempre sobre las ultimas 50 (recomendado)
+        lines.push(tx(`${r.transcritos}/${r.totalReels} Reels transcritos (${r.nuevos} nuevos)`, `${r.transcritos}/${r.totalReels} Reels transcribed (${r.nuevos} new)`));
+      } catch (err) {
+        if (signal.aborted) throw err;
+        // Sin Deepgram igual se corre el analisis (con captions).
+        lines.push(tx(`Transcripción omitida: ${err.message}`, `Transcription skipped: ${err.message}`));
       }
-      if (kind === "analysis" || kind === "monthly") {
-        const r = await categorizeContent({ limit: 50, force: true });
-        lines.push(tx(`${r.analyzedPosts} publicaciones analizadas con ${r.model}`, `${r.analyzedPosts} posts analyzed with ${r.model}`));
-        lines.push(tx(`${r.categorias.length} temas y ${r.hooks.length} tipos de hook`, `${r.categorias.length} topics and ${r.hooks.length} hook types`));
-        if (r.diagnostico?.recomendaciones?.length) lines.push(tx(`${r.diagnostico.recomendaciones.length} recomendaciones priorizadas`, `${r.diagnostico.recomendaciones.length} prioritized recommendations`));
-      }
+      setAiJob((j) => ({ ...j, minStep: 1 }));
+      const r = await categorizeContent({ limit: 50, force: true, signal });
+      lines.push(tx(`${r.analyzedPosts} publicaciones analizadas con ${r.model}`, `${r.analyzedPosts} posts analyzed with ${r.model}`));
+      lines.push(tx(`${r.categorias.length} temas y ${r.hooks.length} tipos de hook`, `${r.categorias.length} topics and ${r.hooks.length} hook types`));
+      if (r.diagnostico?.recomendaciones?.length) lines.push(tx(`${r.diagnostico.recomendaciones.length} recomendaciones priorizadas`, `${r.diagnostico.recomendaciones.length} prioritized recommendations`));
       setAiJob((j) => ({ ...j, minStep: 99 })); // ultimo paso: actualizar el dashboard
       // El resultado ya quedo guardado en el servidor; si la recarga falla
       // (ej. un redeploy justo en ese momento) se reintenta sin refrescar Meta.
       if (!(await reloadWithRetry())) lines.push(tx("Tus resultados quedaron guardados; si no los ves, pulsa «Actualizar datos».", "Your results were saved; if you don't see them, click “Refresh data”."));
       setAiJob((j) => ({ ...j, phase: "done", result: lines }));
     } catch (err) {
+      if (signal.aborted) {
+        // Lo ya transcrito queda guardado; el analisis anterior sigue vigente.
+        setAiJob(null);
+        setAiModalOpen(false);
+        setToast({ message: tx("Proceso detenido. Lo que ya se transcribió quedó guardado.", "Process stopped. Anything already transcribed was saved.") });
+        return;
+      }
       setAiJob((j) => ({ ...j, phase: "error", error: err.message }));
+    } finally {
+      if (aiAbort.current === ac) aiAbort.current = null;
     }
     setAiModalOpen(true);
   }, [reloadWithRetry]);
+  const stopAiJob = useCallback(() => aiAbort.current?.abort(), []);
 
   // Analisis mensual: la primera vez que se abre la app en un mes sin
   // analisis, aparece el aviso con cuenta regresiva (una vez por sesion).
@@ -529,8 +541,6 @@ export default function App() {
           onRefresh={() => load({ refresh: true })}
           demoChecked={demo}
           onToggleDemo={toggleDemo}
-          transcribing={!!aiRunning}
-          onTranscribe={() => runAiJob("transcribe")}
           categorizing={!!aiRunning}
           onCategorize={() => runAiJob("analysis")}
           ideating={ideating}
@@ -539,7 +549,7 @@ export default function App() {
           page={PAGES[tab] || { title: navLabel(tab) || "Creator Pulse" }}
           banner={
             aiJob?.phase === "running" && !aiModalOpen ? (
-              <AiRunningBanner job={aiJob} onOpen={() => setAiModalOpen(true)} />
+              <AiRunningBanner job={aiJob} onOpen={() => setAiModalOpen(true)} onStop={stopAiJob} />
             ) : bgRefresh ? (
               <RefreshBanner startedAt={bgRefresh.startedAt} label={bgRefresh.label} />
             ) : null
@@ -552,8 +562,9 @@ export default function App() {
         {aiJob && aiModalOpen && (
           <AiRunModal
             job={aiJob}
-            lastRunAt={aiJob.kind === "transcribe" ? a?.aiStatus?.lastTranscribeAt : a?.aiStatus?.lastAnalysisAt}
+            lastRunAt={a?.aiStatus?.lastAnalysisAt}
             onStart={() => runAiJob(aiJob.kind)}
+            onStop={stopAiJob}
             onSnooze={() => {
               snoozeMonthly(getStoredAuth()?.igUserId);
               closeAiModal();
@@ -604,7 +615,7 @@ export default function App() {
                   profile={profile}
                   isDemo={!!report.demo}
                   running={aiRunning}
-                  onTranscribe={() => runAiJob("transcribe")}
+                  onStop={stopAiJob}
                   onAnalyze={() => runAiJob("analysis")}
                   setTab={goTo}
                   range={range}

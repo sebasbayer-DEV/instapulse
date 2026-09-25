@@ -102,7 +102,7 @@ function RangePicker({ range, onChange, dates, postCount, disabled }) {
 
 export default function Header({
   profile, isDemo, dateRangeLabel, loading, onRefresh, demoChecked, onToggleDemo, range, onRangeChange, postCount,
-  transcribing, onTranscribe, categorizing, onCategorize, ideating, onIdeas, onPrint, banner,
+  categorizing, onCategorize, ideating, onIdeas, onPrint, banner,
   page = {},
 }) {
 

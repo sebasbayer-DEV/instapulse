@@ -136,7 +136,7 @@ const SCHEMA = {
  * Llama a OpenAI: clasifica y diagnostica. Devuelve el JSON crudo del modelo
  * ({ categorias, hooks, posts, diagnostico }).
  */
-async function callModel(prepared, apiKey, context = {}, lang = "es") {
+async function callModel(prepared, apiKey, context = {}, lang = "es", signal) {
   const client = new OpenAI({ apiKey });
 
   const instructions = [
@@ -190,7 +190,7 @@ async function callModel(prepared, apiKey, context = {}, lang = "es") {
     instructions: instructionsFinal,
     input,
     text: { format: { type: "json_schema", name: "analisis_profundo", strict: true, schema: SCHEMA } },
-  });
+  }, { signal });
 
   const content = res.output_text;
   if (!content) throw new Error("El modelo no devolvio contenido.");
@@ -289,7 +289,7 @@ function aggregate(prepared, model) {
 /**
  * Punto de entrada: categoriza (con cache) y devuelve el analisis agregado.
  */
-export async function categorizeContent(igUserId, posts, { apiKey, force = false, context = {}, lang = "es" } = {}) {
+export async function categorizeContent(igUserId, posts, { apiKey, force = false, context = {}, lang = "es", signal } = {}) {
   const prepared = prepare(posts);
   if (prepared.length < 4) {
     return { ok: false, error: "Muy pocos posts con texto para categorizar." };
@@ -305,7 +305,7 @@ export async function categorizeContent(igUserId, posts, { apiKey, force = false
     return { ok: false, error: "Falta OPENAI_API_KEY en el .env." };
   }
 
-  const modelOut = await callModel(prepared, apiKey, context, lang);
+  const modelOut = await callModel(prepared, apiKey, context, lang, signal);
   const result = aggregate(prepared, modelOut);
 
   // `lang`: idioma en que se genero el texto (la cache no se invalida por idioma).

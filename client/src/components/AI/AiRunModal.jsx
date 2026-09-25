@@ -1,30 +1,20 @@
-// Modal de las corridas de IA (transcribir, análisis profundo o el paquete
-// mensual). El backend responde en una sola llamada, así que los pasos
+// Modal de las corridas de IA (análisis profundo manual o el mensual; los
+// dos transcriben primero los videos nuevos). El backend responde en una sola llamada, así que los pasos
 // avanzan por tiempo estimado y el último espera a la respuesta real;
 // `minStep` permite a quien lo abre empujar el avance cuando una etapa real
 // termina (ej. en el mensual, al acabar la transcripción).
 import { useEffect, useRef, useState } from "react";
-import { Mic, Sparkles, CalendarClock, Check, X, AlertTriangle, Loader2, Clock } from "lucide-react";
+import { Sparkles, CalendarClock, Check, X, AlertTriangle, Loader2, Clock, Square } from "lucide-react";
 import { formatLastRun, monthName } from "../../lib/aiSchedule.js";
 import { tx } from "../../lib/i18n.js";
 
 // Función (no constante) para que los textos sigan el idioma actual.
 const JOBS = () => ({
-  transcribe: {
-    icon: Mic,
-    title: tx("Transcribiendo tus videos", "Transcribing your videos"),
-    steps: [
-      { label: tx("Trayendo tus Reels con enlaces frescos", "Fetching your Reels with fresh links"), secs: 5 },
-      { label: tx("Enviando el audio a Deepgram", "Sending audio to Deepgram"), secs: 8 },
-      { label: tx("Transcribiendo (los ya hechos salen de caché)", "Transcribing (already done ones come from cache)"), secs: 60 },
-      { label: tx("Actualizando tu dashboard", "Updating your dashboard"), secs: 0 },
-    ],
-  },
   analysis: {
     icon: Sparkles,
     title: tx("Análisis profundo con IA", "Deep AI analysis"),
     steps: [
-      { label: tx("Leyendo publicaciones, métricas y transcripciones", "Reading posts, metrics and transcripts"), secs: 10 },
+      { label: tx("Transcribiendo tus videos nuevos", "Transcribing your new videos"), secs: 60 },
       { label: tx("Cruzando lo que dices con tu engagement", "Matching what you say with your engagement"), secs: 30 },
       { label: tx("La IA razona sobre temas, hooks y patrones", "AI is reasoning about topics, hooks and patterns"), secs: 120 },
       { label: tx("Armando diagnóstico y plan de acción", "Building diagnosis and action plan"), secs: 90 },
@@ -48,7 +38,8 @@ const TIPS = () => [
   tx("Los guardados y compartidos pesan más que los likes: dicen que tu contenido vale la pena.", "Saves and shares matter more than likes: they show your content is worth it."),
   tx("Los primeros 3 segundos del Reel deciden si alguien se queda. La IA revisa cómo arrancas.", "The first 3 seconds of a Reel decide whether people stay. AI checks how you open."),
   tx("Cada hallazgo del diagnóstico cita los posts que lo respaldan: puedes abrirlos y comprobarlo.", "Every finding in the diagnosis cites the posts behind it: open them and check for yourself."),
-  tx("Transcribir primero hace el análisis mucho más preciso: la IA lee lo que dices, no solo el caption.", "Transcribing first makes the analysis much more accurate: AI reads what you say, not just the caption."),
+  tx("Primero se transcriben tus videos: así la IA lee lo que dices, no solo el caption.", "Your videos are transcribed first, so AI reads what you say, not just the caption."),
+  tx("Si un video no tiene voz, la IA mira pantallazos del video para entender de qué trata.", "If a video has no voice, AI looks at screenshots from it to understand what it's about."),
 ];
 
 const COUNTDOWN = 10;
@@ -92,7 +83,7 @@ function stepFromTime(steps, secs) {
   return steps.length - 1;
 }
 
-export default function AiRunModal({ job, lastRunAt, onStart, onSnooze, onClose, onViewResults, onViewPlan }) {
+export default function AiRunModal({ job, lastRunAt, onStart, onStop, onSnooze, onClose, onViewResults, onViewPlan }) {
   const { kind, phase, minStep = 0, result, error, startedAt } = job;
   const cfg = jobInfo(kind);
   const Icon = cfg.icon;
@@ -158,7 +149,7 @@ export default function AiRunModal({ job, lastRunAt, onStart, onSnooze, onClose,
           </h3>
           <p className="mt-1 text-center text-xs text-white/60">
             {phase === "countdown" && tx("Es un mes nuevo: toca actualizar tu diagnóstico.", "It’s a new month: time to refresh your diagnosis.")}
-            {running && tx(`Tiempo transcurrido ${mmss(elapsed)} · ${kind === "transcribe" ? "suele tardar 1-3 min" : "suele tardar 3-5 min"}`, `Elapsed ${mmss(elapsed)} · ${kind === "transcribe" ? "usually takes 1-3 min" : "usually takes 3-5 min"}`)}
+            {running && tx(`Tiempo transcurrido ${mmss(elapsed)} · suele tardar 3-5 min`, `Elapsed ${mmss(elapsed)} · usually takes 3-5 min`)}
             {phase === "done" && tx(`${cfg.title} terminado`, `${cfg.title} complete`)}
             {phase === "error" && cfg.title}
           </p>
@@ -264,7 +255,7 @@ export default function AiRunModal({ job, lastRunAt, onStart, onSnooze, onClose,
               >
                 {tx("Cerrar", "Close")}
               </button>
-              {phase === "done" && kind !== "transcribe" && (
+              {phase === "done" && (
                 <>
                   <button
                     onClick={onViewResults}
@@ -292,9 +283,20 @@ export default function AiRunModal({ job, lastRunAt, onStart, onSnooze, onClose,
           )}
 
           {running && (
-            <button onClick={onClose} className="w-full text-center text-xs font-semibold text-slate-500 hover:text-slate-800">
-              {tx("Seguir en segundo plano", "Continue in background")}
-            </button>
+            <div className="flex gap-2">
+              <button
+                onClick={onStop}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-quemada/40 px-4 py-2.5 text-sm font-semibold text-quemada hover:bg-quemada/5"
+              >
+                <Square size={13} className="fill-current" /> {tx("Detener", "Stop")}
+              </button>
+              <button
+                onClick={onClose}
+                className="flex-1 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                {tx("Seguir en segundo plano", "Continue in background")}
+              </button>
+            </div>
           )}
 
           <p className="flex items-center justify-center gap-1.5 border-t border-slate-100 pt-3 text-[11px] text-slate-500">

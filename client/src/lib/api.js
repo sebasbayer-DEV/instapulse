@@ -32,8 +32,8 @@ export async function apiFetch(path, options = {}) {
 }
 
 // Dispara la transcripcion de los Reels (Deepgram). Devuelve un resumen.
-export async function transcribeReels({ limit = 50 } = {}) {
-  const res = await apiFetch(`/api/transcribe?range=${limit}`, { method: "POST" });
+export async function transcribeReels({ limit = 50, signal } = {}) {
+  const res = await apiFetch(`/api/transcribe?range=${limit}`, { method: "POST", signal });
   const body = await res.json().catch(() => ({}));
   if (!res.ok || !body.ok) {
     const err = new Error(body?.error?.message || tx("Error al transcribir.", "Transcription failed."));
@@ -44,8 +44,8 @@ export async function transcribeReels({ limit = 50 } = {}) {
 }
 
 // Dispara la categorizacion con IA (OpenAI). Devuelve categorias + hooks.
-export async function categorizeContent({ limit = 50, force = false } = {}) {
-  const res = await apiFetch(`/api/categorize?range=${limit}${force ? "&force=1" : ""}`, { method: "POST" });
+export async function categorizeContent({ limit = 50, force = false, signal } = {}) {
+  const res = await apiFetch(`/api/categorize?range=${limit}${force ? "&force=1" : ""}`, { method: "POST", signal });
   const body = await res.json().catch(() => ({}));
   if (!res.ok || (!body.ok && body.error)) {
     const err = new Error(body?.error?.message || tx("Error al categorizar.", "Categorization failed."));

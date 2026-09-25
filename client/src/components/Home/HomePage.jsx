@@ -726,7 +726,7 @@ function TopContent({ posts, meanReach, onAll }) {
 }
 
 // ---------- Página ----------
-export default function HomePage({ a, profile, isDemo, running, onTranscribe, onAnalyze, setTab, range = "50" }) {
+export default function HomePage({ a, profile, isDemo, running, onStop, onAnalyze, setTab, range = "50" }) {
   const [metric, setMetric] = useState("salud");
   const categorization = a.contentIntelligence?.categorization;
   const diagnostico = categorization?.diagnostico;
@@ -760,7 +760,7 @@ export default function HomePage({ a, profile, isDemo, running, onTranscribe, on
 
   return (
     <div className="space-y-5">
-      <AiActionsBar aiStatus={a.aiStatus} isDemo={isDemo} running={running} onTranscribe={onTranscribe} onAnalyze={onAnalyze} />
+      <AiActionsBar aiStatus={a.aiStatus} isDemo={isDemo} running={running} onStop={onStop} onAnalyze={onAnalyze} />
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <Stat selected={metric === "salud"} onSelect={() => setMetric("salud")} icon={Activity} tone={a.zone === "verde" ? "bg-sana/15 text-sana" : a.zone === "rojo" ? "bg-quemada/10 text-quemada" : "bg-ambar/20 text-ambar-dark"} label={tx("Salud de la cuenta", "Account health")} value={<>{healthScore(a.burnIndex)}<span className={`text-sm font-bold ${metric === "salud" ? "text-white/50" : "text-slate-400"}`}>/100</span></>} status={{ label: (HEALTH[a.zone] || HEALTH.amarillo).label, tone: a.zone === "verde" ? "bueno" : a.zone === "rojo" ? "malo" : "medio" }} visual={<span className={metric === "salud" ? "text-white" : "text-slate-800"}><MiniGauge value={healthScore(a.burnIndex)} info={tx("Resume en un número de 0 a 100 cómo está tu cuenta: tendencia y tasa de alcance, engagement, guardados y compartidos, constancia al publicar y hashtags. 100 = muy sana; menos de 34 = quemada.", "Sums up your account in one number from 0 to 100: reach trend and rate, engagement, saves and shares, posting consistency and hashtags. 100 = very healthy; below 34 = burned out.")} /></span>} />

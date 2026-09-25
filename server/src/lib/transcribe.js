@@ -7,39 +7,101 @@
 // ============================================================
 
 import fs from "fs";
+import os from "os";
+import path from "path";
+import { spawn } from "child_process";
 import OpenAI from "openai";
+import ffmpegPath from "ffmpeg-static";
 import { accountCacheFile } from "./accountStore.js";
 
 // ------------------------------------------------------------
 //  Plan B cuando el video no se puede transcribir (sin voz, solo musica,
-//  o Deepgram falla): la IA lee el copy y mira la portada del Reel para
-//  deducir de que trata. Se guarda como visualSummary junto al transcript.
+//  o Deepgram falla): se sacan pantallazos del video y la IA los mira junto
+//  con el copy para deducir de que trata (texto en pantalla, escenas,
+//  producto...). Si no se pueden sacar, se usa solo la portada.
+//  Se guarda como visualSummary junto al transcript.
 // ------------------------------------------------------------
 const VISUAL_MODEL = process.env.AI_VISUAL_MODEL || "gpt-4o-mini";
 const MIN_WORDS = 6; // menos que esto es musica/ruido, no un guion
+const FRAME_COUNT = 5; // un pantallazo cada FRAME_EVERY segundos desde el inicio
+const FRAME_EVERY = 5;
 
 const words = (t) => (t || "").trim().split(/\s+/).filter(Boolean).length;
 
-async function describeVisual({ caption, imageUrl, apiKey, lang = "es" }) {
-  if (!apiKey || (!caption && !imageUrl)) return null;
+/**
+ * Saca hasta FRAME_COUNT pantallazos del video (0s, 5s, 10s...) leyendo la
+ * URL directo con ffmpeg, sin descargar el archivo completo.
+ * @returns data URLs jpeg; [] si ffmpeg falla o el video no se puede leer.
+ */
+export async function extractFrames(mediaUrl, { signal } = {}) {
+  if (!ffmpegPath || !mediaUrl) return [];
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cp-frames-"));
+  try {
+    await new Promise((resolve, reject) => {
+      const proc = spawn(ffmpegPath, [
+        "-v", "error",
+        "-t", String(FRAME_COUNT * FRAME_EVERY),
+        "-i", mediaUrl,
+        "-vf", `fps=1/${FRAME_EVERY},scale=512:-2`,
+        "-frames:v", String(FRAME_COUNT),
+        "-q:v", "6",
+        path.join(dir, "f%02d.jpg"),
+      ]);
+      const kill = () => proc.kill("SIGKILL");
+      const timer = setTimeout(kill, 45000);
+      signal?.addEventListener("abort", kill, { once: true });
+      proc.on("error", reject);
+      proc.on("close", (code) => {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", kill);
+        code === 0 ? resolve() : reject(new Error(`ffmpeg salió con código ${code}`));
+      });
+    });
+    return fs
+      .readdirSync(dir)
+      .filter((f) => f.endsWith(".jpg"))
+      .sort()
+      .map((f) => `data:image/jpeg;base64,${fs.readFileSync(path.join(dir, f)).toString("base64")}`);
+  } catch (err) {
+    if (!signal?.aborted) console.error("[transcribe] no se pudieron sacar pantallazos:", err.message);
+    return [];
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+async function describeVisual({ caption, mediaUrl, imageUrl, apiKey, lang = "es", signal }) {
+  if (!apiKey) return null;
+  const frames = await extractFrames(mediaUrl, { signal });
+  if (signal?.aborted) return null;
+  const images = frames.length ? frames : imageUrl ? [imageUrl] : [];
+  if (!caption && !images.length) return null;
+  const source = frames.length ? "frames" : "cover";
   const client = new OpenAI({ apiKey });
+  const what = frames.length
+    ? `${frames.length} pantallazos del video en orden (uno cada ${FRAME_EVERY} segundos desde el inicio)`
+    : "la portada";
   const content = [
     {
       type: "text",
       text:
-        "Este Reel de Instagram no tiene voz transcribible. Con el copy y la portada, describe en 2-3 frases " +
+        `Este Reel de Instagram no tiene voz transcribible. Con el copy y ${what}, describe en 2-4 frases ` +
         (lang === "en" ? "EN INGLÉS (write the description in English) " : "en español ") +
-        "de qué trata el video: tema, formato (tutorial, humor, opinión, detrás de cámaras, producto, etc.) y el gancho " +
-        "visual o de texto que se ve. No inventes datos que no se vean.\n\n" +
+        "de qué trata el video: tema, formato (tutorial, humor, opinión, detrás de cámaras, producto, etc.), " +
+        "el texto que aparece en pantalla y el gancho del inicio. No inventes datos que no se vean.\n\n" +
         `Copy: "${(caption || "(sin copy)").replace(/\s+/g, " ").slice(0, 800)}"`,
     },
+    ...images.map((url) => ({ type: "image_url", image_url: { url, detail: "low" } })),
   ];
-  if (imageUrl) content.push({ type: "image_url", image_url: { url: imageUrl, detail: "low" } });
   try {
-    const res = await client.chat.completions.create({ model: VISUAL_MODEL, messages: [{ role: "user", content }], max_tokens: 220 });
-    return res.choices?.[0]?.message?.content?.trim() || null;
+    const res = await client.chat.completions.create(
+      { model: VISUAL_MODEL, messages: [{ role: "user", content }], max_tokens: 260 },
+      { signal }
+    );
+    const summary = res.choices?.[0]?.message?.content?.trim();
+    return summary ? { summary, source } : null;
   } catch (err) {
-    console.error("[transcribe] descripción visual falló:", err.message);
+    if (!signal?.aborted) console.error("[transcribe] descripción visual falló:", err.message);
     return null;
   }
 }
@@ -51,7 +113,10 @@ async function describeVisual({ caption, imageUrl, apiKey, lang = "es" }) {
 export function transcriptText(t) {
   if (!t) return "";
   if (words(t.transcript) >= MIN_WORDS) return t.transcript;
-  if (t.visualSummary) return `[Video sin voz transcribible — descripción por copy y portada] ${t.visualSummary}`;
+  if (t.visualSummary) {
+    const origen = t.visualSource === "frames" ? "pantallazos del video" : "portada";
+    return `[Video sin voz transcribible — descripción por copy y ${origen}] ${t.visualSummary}`;
+  }
   return t.transcript || "";
 }
 
@@ -124,11 +189,15 @@ function saveTranscript(igUserId, mediaId, data) {
  * Transcribe un Reel. Si ya esta en cache, la devuelve sin llamar a Deepgram.
  * @returns { mediaId, transcript, confidence, duration, cached, error? }
  */
-export async function transcribeMedia({ igUserId, mediaId, mediaUrl, apiKey, force = false, caption = "", thumbnailUrl = null, openaiKey = null, lang = "es" }) {
+export async function transcribeMedia({ igUserId, mediaId, mediaUrl, apiKey, force = false, caption = "", thumbnailUrl = null, openaiKey = null, lang = "es", signal }) {
   const withVisual = async (data) => {
-    if (words(data.transcript) >= MIN_WORDS || data.visualSummary || !openaiKey) return data;
-    const visualSummary = await describeVisual({ caption, imageUrl: thumbnailUrl, apiKey: openaiKey, lang });
-    return visualSummary ? { ...data, visualSummary, visualLang: lang, visualAt: new Date().toISOString() } : data;
+    if (words(data.transcript) >= MIN_WORDS || !openaiKey) return data;
+    // Ya descrito: con pantallazos, o solo portada porque no se pudieron sacar.
+    // Las descripciones viejas (sin visualSource, solo portada) se rehacen una vez.
+    if (data.visualSummary && data.visualSource) return data;
+    const visual = await describeVisual({ caption, mediaUrl, imageUrl: thumbnailUrl, apiKey: openaiKey, lang, signal });
+    if (!visual) return data.visualSummary ? { ...data, visualSource: "cover" } : data;
+    return { ...data, visualSummary: visual.summary, visualSource: visual.source, visualLang: lang, visualAt: new Date().toISOString() };
   };
 
   if (!force) {
@@ -157,6 +226,7 @@ export async function transcribeMedia({ igUserId, mediaId, mediaUrl, apiKey, for
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ url: mediaUrl }),
+      signal,
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok || body.err_code || body.error) {
@@ -173,11 +243,13 @@ export async function transcribeMedia({ igUserId, mediaId, mediaUrl, apiKey, for
       };
     }
   } catch (err) {
+    if (signal?.aborted) return { mediaId, transcript: "", error: "Detenido.", cached: false };
     dgError = `Fallo de red con Deepgram: ${err.message}`;
     data = { mediaId, transcript: "", transcribedAt: new Date().toISOString(), deepgramError: dgError };
   }
 
   data = await withVisual(data);
+  if (signal?.aborted) return { mediaId, transcript: "", error: "Detenido.", cached: false };
   // Con error de Deepgram y sin plan B no se guarda: se reintenta la proxima vez.
   if (dgError && !data.visualSummary) return { mediaId, transcript: "", error: dgError, cached: false };
   saveTranscript(igUserId, mediaId, data); // cache en disco
@@ -188,7 +260,7 @@ export async function transcribeMedia({ igUserId, mediaId, mediaUrl, apiKey, for
  * Transcribe una lista de Reels con concurrencia limitada (para no saturar).
  * Solo procesa REELS/VIDEO con media_url; el resto se ignora.
  */
-export async function transcribeMediaBatch(igUserId, mediaList, apiKey, { concurrency = 3, force = false, openaiKey = null, lang = "es" } = {}) {
+export async function transcribeMediaBatch(igUserId, mediaList, apiKey, { concurrency = 3, force = false, openaiKey = null, lang = "es", signal } = {}) {
   const targets = mediaList.filter(
     (m) => m.mediaUrl && (m.mediaProductType === "REELS" || m.mediaType === "VIDEO")
   );
@@ -197,7 +269,7 @@ export async function transcribeMediaBatch(igUserId, mediaList, apiKey, { concur
   let idx = 0;
 
   async function worker() {
-    while (idx < targets.length) {
+    while (idx < targets.length && !signal?.aborted) {
       const m = targets[idx++];
       results[m.id] = await transcribeMedia({
         igUserId,
@@ -209,6 +281,7 @@ export async function transcribeMediaBatch(igUserId, mediaList, apiKey, { concur
         thumbnailUrl: m.thumbnailUrl,
         openaiKey,
         lang,
+        signal,
       });
     }
   }

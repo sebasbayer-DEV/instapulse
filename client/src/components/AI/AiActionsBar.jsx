@@ -1,29 +1,21 @@
-// Barra del home con las dos acciones de IA, en dos pasos: transcribir los
-// videos y generar el análisis. Cada una dice en qué va (Reels transcritos,
-// último análisis) y cuándo toca el análisis automático.
+// Barra del home con la acción de IA: un solo botón que transcribe los
+// videos nuevos y después genera el análisis (transcribir por separado no
+// tiene sentido: el análisis sin transcripción solo lee captions). Dice en
+// qué va (Reels transcritos, último análisis), cuándo toca el automático y
+// permite detener la corrida.
 // Va plegada por defecto: arriba del home manda lo que la gente viene a ver
 // (las métricas); este panel se abre cuando se quiere correr la IA.
 import { useEffect, useState } from "react";
-import { Mic, Sparkles, Loader2, ArrowRight, BrainCircuit, ChevronDown } from "lucide-react";
+import { Mic, Sparkles, Loader2, ArrowRight, BrainCircuit, ChevronDown, Square } from "lucide-react";
 import { nextMonthlyRun } from "../../lib/aiSchedule.js";
 import { timeAgo } from "../../lib/timeAgo.js";
 import { tx } from "../../lib/i18n.js";
 
-function StepNumber({ n, active }) {
-  return (
-    <span className={`flex h-8 w-8 items-center justify-center rounded-full border text-sm font-extrabold ${active ? "border-ambar bg-ambar/15 text-ambar-dark" : "border-slate-200 bg-white text-slate-700"}`}>
-      {n}
-    </span>
-  );
-}
-
-export default function AiActionsBar({ aiStatus, isDemo, running, onTranscribe, onAnalyze }) {
+export default function AiActionsBar({ aiStatus, isDemo, running, onStop, onAnalyze }) {
   const s = aiStatus || {};
   const total = s.totalReels || 0;
   const done = s.transcribedReels || 0;
   const pct = total ? Math.round((done / total) * 100) : 0;
-  const busyT = running === "transcribe" || running === "monthly";
-  const busyA = running === "analysis" || running === "monthly";
   const lastAnalysis = s.lastAnalysisAt ? timeAgo(s.lastAnalysisAt).toLowerCase() : tx("nunca", "never");
 
   // Abierto/cerrado se recuerda en este navegador; si hay una corrida de IA
@@ -69,7 +61,7 @@ export default function AiActionsBar({ aiStatus, isDemo, running, onTranscribe, 
           <h2 className="mt-1 text-lg font-extrabold leading-tight">{tx("Inteligencia de tu cuenta", "Account intelligence")}</h2>
           <p className="truncate text-sm text-white/60">
             {open
-              ? tx("Primero transcribe tus videos; después la IA analiza lo que dices, no solo el caption.", "First transcribe your videos; then AI analyzes what you say, not just the caption.")
+              ? tx("La IA transcribe tus videos y analiza lo que dices, no solo el caption.", "AI transcribes your videos and analyzes what you say, not just the caption.")
               : tx(
                   `La IA analiza tus videos y te dice qué hacer · ${total ? `${done}/${total} Reels transcritos` : "sin Reels transcritos"} · último análisis ${lastAnalysis}`,
                   `AI analyzes your videos and tells you what to do · ${total ? `${done}/${total} Reels transcribed` : "no Reels transcribed"} · last analysis ${lastAnalysis}`,
@@ -84,69 +76,53 @@ export default function AiActionsBar({ aiStatus, isDemo, running, onTranscribe, 
       </button>
 
       {open && (
-      <div className="animate-fadein p-5">
-
-      <div className="flex flex-col items-stretch gap-3 lg:flex-row lg:items-center">
-        {/* Paso 1: transcribir */}
-        <div className="flex flex-1 items-center gap-4 rounded-xl border border-blue-100 bg-blue-50/60 p-4">
-          <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-600">
-            <Mic size={30} />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-lg font-extrabold text-slate-900">{tx("Transcribir videos", "Transcribe videos")}</p>
-            <p className="text-sm text-slate-600">{tx("Pasa el audio de tus Reels a texto", "Turn your Reels audio into text")}</p>
-            <div className="mt-2 flex items-center gap-3">
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-semibold text-slate-600">{total ? tx(`${done} de ${total} Reels transcritos`, `${done} of ${total} Reels transcribed`) : tx("Aún sin Reels transcritos", "No Reels transcribed yet")}</p>
-                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-blue-100">
+        <div className="animate-fadein p-5">
+          <div className="flex flex-col gap-4 rounded-xl border border-ambar/60 bg-ambar/10 p-4 sm:flex-row sm:items-center">
+            <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-ambar/25 text-ambar-dark">
+              <Sparkles size={30} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-lg font-extrabold text-slate-900">{tx("Generar análisis con IA", "Run AI analysis")}</p>
+              <p className="text-sm text-slate-600">
+                {tx(
+                  "Transcribe tus videos nuevos y descubre temas, hooks y qué hacer este mes. Si un video no tiene voz, la IA mira pantallazos para entenderlo.",
+                  "Transcribes your new videos and finds topics, hooks and what to do this month. If a video has no voice, AI looks at screenshots to understand it.",
+                )}
+              </p>
+              <div className="mt-2 flex items-center gap-3">
+                <Mic size={14} className="shrink-0 text-blue-600" />
+                <div className="h-1.5 max-w-[160px] flex-1 overflow-hidden rounded-full bg-blue-100">
                   <div className="h-full rounded-full bg-blue-600 transition-[width] duration-700" style={{ width: `${pct}%` }} />
                 </div>
+                <p className="text-xs font-semibold text-slate-600">
+                  {total ? tx(`${done} de ${total} Reels transcritos`, `${done} of ${total} Reels transcribed`) : tx("Aún sin Reels transcritos", "No Reels transcribed yet")}
+                </p>
               </div>
-              <span className="text-xs font-bold text-slate-700">{pct}%</span>
+              <p className="mt-1 text-xs font-semibold text-slate-600">
+                {tx("Último análisis", "Last analysis")}: {lastAnalysis} · {tx("Próximo automático", "Next auto run")}: {nextMonthlyRun()}
+              </p>
             </div>
+            {running ? (
+              <button
+                onClick={onStop}
+                className="flex shrink-0 items-center justify-center gap-2 rounded-xl border border-quemada/40 bg-white px-4 py-3 text-sm font-bold text-quemada transition hover:bg-quemada/5"
+              >
+                <Loader2 size={16} className="animate-spin" />
+                {tx("Detener", "Stop")}
+                <Square size={12} className="fill-current" />
+              </button>
+            ) : (
+              <button
+                onClick={onAnalyze}
+                disabled={isDemo}
+                className="flex shrink-0 items-center justify-center gap-2 rounded-xl bg-ambar px-4 py-3 text-sm font-extrabold text-carbon transition hover:brightness-95 disabled:opacity-50"
+              >
+                {tx("Generar análisis", "Run analysis")}
+                <ArrowRight size={16} />
+              </button>
+            )}
           </div>
-          <button
-            onClick={onTranscribe}
-            disabled={isDemo || !!running}
-            className="flex shrink-0 items-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-bold text-white transition hover:bg-accent-dark disabled:opacity-50"
-          >
-            {busyT ? <Loader2 size={16} className="animate-spin" /> : null}
-            {busyT ? tx("Transcribiendo…", "Transcribing…") : tx("Transcribir videos", "Transcribe videos")}
-            {!busyT && <ArrowRight size={16} />}
-          </button>
         </div>
-
-        {/* Conector */}
-        <div className="flex items-center justify-center gap-2 px-1">
-          <StepNumber n={1} />
-          <ArrowRight size={16} className="text-slate-400" />
-          <StepNumber n={2} active />
-        </div>
-
-        {/* Paso 2: analizar */}
-        <div className="flex flex-1 items-center gap-4 rounded-xl border border-ambar/60 bg-ambar/10 p-4">
-          <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-ambar/25 text-ambar-dark">
-            <Sparkles size={30} />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-lg font-extrabold text-slate-900">{tx("Generar análisis con IA", "Run AI analysis")}</p>
-            <p className="text-sm text-slate-600">{tx("Descubre temas, hooks y qué hacer este mes", "Discover topics, hooks and what to do this month")}</p>
-            <p className="mt-2 text-xs font-semibold text-slate-600">
-              {tx("Último análisis", "Last analysis")}: {lastAnalysis} · {tx("Próximo automático", "Next auto run")}: {nextMonthlyRun()}
-            </p>
-          </div>
-          <button
-            onClick={onAnalyze}
-            disabled={isDemo || !!running}
-            className="flex shrink-0 items-center gap-2 rounded-xl bg-ambar px-4 py-3 text-sm font-extrabold text-carbon transition hover:brightness-95 disabled:opacity-50"
-          >
-            {busyA ? <Loader2 size={16} className="animate-spin" /> : null}
-            {busyA ? tx("Analizando…", "Analyzing…") : tx("Generar análisis", "Run analysis")}
-            {!busyA && <ArrowRight size={16} />}
-          </button>
-        </div>
-      </div>
-      </div>
       )}
     </section>
   );

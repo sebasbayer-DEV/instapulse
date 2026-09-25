@@ -533,6 +533,16 @@ app.get("/api/report", requireIgAuth, async (req, res) => {
   }
 });
 
+// Si el usuario pulsa "Detener", el navegador corta la conexion: esta señal
+// avisa a Deepgram/OpenAI/ffmpeg para no seguir gastando en algo que nadie va a leer.
+function abortOnDisconnect(res) {
+  const ac = new AbortController();
+  res.on("close", () => {
+    if (!res.writableFinished) ac.abort();
+  });
+  return ac.signal;
+}
+
 // ------------------------------------------------------------
 //  POST /api/transcribe
 //  Transcribe (con Deepgram) el audio de todos los Reels y lo cachea
@@ -555,7 +565,9 @@ app.post("/api/transcribe", requireIgAuth, quota("transcripcion"), async (req, r
   try {
     // Usa URLs frescas (las media_url expiran): refresco forzado del listado.
     const mediaData = await getMediaData(limit, true, req.ig);
-    const results = await transcribeMediaBatch(req.ig.igUserId, mediaData.media, DEEPGRAM_API_KEY, { concurrency: 3, force, openaiKey: OPENAI_API_KEY, lang: req.lang });
+    const signal = abortOnDisconnect(res);
+    const results = await transcribeMediaBatch(req.ig.igUserId, mediaData.media, DEEPGRAM_API_KEY, { concurrency: 3, force, openaiKey: OPENAI_API_KEY, lang: req.lang, signal });
+    if (signal.aborted) return console.log(`[/api/transcribe] detenido por el usuario (${req.ig.igUserId}).`);
 
     const list = Object.values(results);
     const summary = {
@@ -654,7 +666,8 @@ app.post("/api/categorize", requireIgAuth, quota("analisis"), async (req, res) =
       captions: analysis.deepContent?.captions?.insights || [],
       hashtags: analysis.deepContent?.hashtags?.recomendacion || "",
     };
-    const result = await categorizeContent(req.ig.igUserId, mediaData.media, { apiKey: OPENAI_API_KEY, force, context, lang: req.lang });
+    const signal = abortOnDisconnect(res);
+    const result = await categorizeContent(req.ig.igUserId, mediaData.media, { apiKey: OPENAI_API_KEY, force, context, lang: req.lang, signal });
     if (!result.ok) {
       return sendError(res, {
         details: { status: 400, type: "categorizacion", message: result.error, hint: "" },
@@ -665,6 +678,7 @@ app.post("/api/categorize", requireIgAuth, quota("analisis"), async (req, res) =
     );
     res.json(result);
   } catch (err) {
+    if (res.destroyed) return console.log(`[/api/categorize] detenido por el usuario (${req.ig.igUserId}).`);
     console.error("\n[/api/categorize] ERROR:", err.message, "\n");
     sendError(res, {
       details: { status: 500, type: "categorizacion", message: err.message, hint: "Revisa la OPENAI_API_KEY y la conexion." },
