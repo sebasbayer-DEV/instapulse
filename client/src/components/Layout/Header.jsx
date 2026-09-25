@@ -2,7 +2,8 @@
 // segmentos, acción principal); si no, muestra la identidad de la cuenta.
 import LangToggle from "../Shared/LangToggle.jsx";
 import { useEffect, useRef, useState } from "react";
-import { Calendar, ChevronDown, Check, RefreshCw, Loader2 } from "lucide-react";
+import { Calendar, ChevronDown, Check, RefreshCw, Loader2, Lock } from "lucide-react";
+import { openUpgrade } from "../../lib/upgrade.js";
 import { tx, locale } from "../../lib/i18n.js";
 
 // Periodo que se analiza. "Ultimas 50" es el valor por defecto (y lo que la IA
@@ -18,7 +19,11 @@ export const RANGES = [
   { id: "365d", get label() { return tx("Último año", "Last year"); } },
 ];
 
-function RangePicker({ range, onChange, dates, postCount, disabled }) {
+// Rangos que en Free no se pueden abrir (más de 50 publicaciones).
+const PRO_RANGES = new Set(["90d", "180d", "365d"]);
+
+function RangePicker({ range, onChange, dates, postCount, disabled, plan }) {
+  const locked = plan?.enabled && plan?.tier === "free";
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   useEffect(() => {
@@ -52,11 +57,13 @@ function RangePicker({ range, onChange, dates, postCount, disabled }) {
           <p className="px-3 pb-1 pt-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-400">{tx("Periodo a analizar", "Period to analyze")}</p>
           {RANGES.map((r) => {
             const active = r.id === current.id;
+            const pro = locked && PRO_RANGES.has(r.id);
             return (
               <button
                 key={r.id}
                 onClick={() => {
                   setOpen(false);
+                  if (pro) return openUpgrade(tx(`«${r.label}» es parte de Pro.`, `“${r.label}” is part of Pro.`));
                   onChange?.(r.id, r.label);
                 }}
                 className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm ${active ? "bg-slate-100 font-bold text-slate-900" : "text-slate-700 hover:bg-slate-50"}`}
@@ -64,6 +71,7 @@ function RangePicker({ range, onChange, dates, postCount, disabled }) {
                 <span>
                   {r.label}
                   {r.hint && <span className="ml-1.5 rounded-full bg-ambar/20 px-1.5 py-0.5 text-[10px] font-extrabold text-ambar-dark">{r.hint}</span>}
+                  {pro && <span className="ml-1.5 inline-flex items-center gap-0.5 rounded-full bg-carbon px-1.5 py-0.5 text-[10px] font-extrabold text-ambar"><Lock size={9} /> Pro</span>}
                 </span>
                 {active && <Check size={15} className="text-ambar-dark" />}
               </button>
@@ -80,6 +88,7 @@ function RangePicker({ range, onChange, dates, postCount, disabled }) {
               disabled={!validCustom}
               onClick={() => {
                 setOpen(false);
+                if (locked) return openUpgrade(tx("Los periodos personalizados son parte de Pro.", "Custom periods are part of Pro."));
                 onChange?.(`${from}_${to}`, tx(`del ${fmt(from)} al ${fmt(to)}`, `from ${fmt(from)} to ${fmt(to)}`));
               }}
               className="mt-2 w-full rounded-md bg-carbon py-1.5 text-xs font-bold text-white hover:bg-accent-dark disabled:opacity-40"
@@ -101,7 +110,7 @@ function RangePicker({ range, onChange, dates, postCount, disabled }) {
 }
 
 export default function Header({
-  profile, isDemo, dateRangeLabel, loading, onRefresh, demoChecked, onToggleDemo, range, onRangeChange, postCount,
+  profile, isDemo, dateRangeLabel, loading, onRefresh, demoChecked, onToggleDemo, range, onRangeChange, postCount, plan,
   categorizing, onCategorize, ideating, onIdeas, onPrint, banner,
   page = {},
 }) {
@@ -136,7 +145,7 @@ export default function Header({
             {page.date}
           </span>
         ) : (
-          dateRangeLabel && <RangePicker range={range} onChange={onRangeChange} dates={dateRangeLabel} postCount={postCount} disabled={loading} />
+          dateRangeLabel && <RangePicker range={range} onChange={onRangeChange} dates={dateRangeLabel} postCount={postCount} disabled={loading} plan={plan} />
         )}
 
         {!isDemo && onRefresh && (

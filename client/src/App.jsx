@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useLang, tx, locale } from "./lib/i18n.js";
 import { RefreshCw } from "lucide-react";
-import { fetchReport, transcribeReels, categorizeContent, generateIdeas, analyzeSentiment, completeOAuthLogin, getPlan, addPlanItem } from "./lib/api.js";
+import { fetchReport, transcribeReels, categorizeContent, generateIdeas, analyzeSentiment, completeOAuthLogin, getPlan, addPlanItem, syncBilling } from "./lib/api.js";
 import { getMockReport } from "./lib/mock.js";
 import { getStoredAuth, clearStoredAuth } from "./lib/auth.js";
 import LoginPage from "./components/Auth/LoginPage.jsx";
@@ -38,6 +38,8 @@ import PublicDocPage from "./components/Suite/PublicDocPage.jsx";
 import BillingRequestPage from "./components/Suite/BillingRequestPage.jsx";
 import BillingFlowPage from "./components/BillingFlow/BillingFlowPage.jsx";
 import LegalPage, { LEGAL_PATHS } from "./components/Legal/LegalPage.jsx";
+import UpgradeModal from "./components/Plans/UpgradeModal.jsx";
+import { UPGRADE_EVENT } from "./lib/upgrade.js";
 
 // Links publicos compartibles: /r/:id/:token (reporte), /p/ (propuesta),
 // /c/ (cuenta de cobro). Se detectan por pathname (la app no usa router).
@@ -350,6 +352,45 @@ export default function App() {
   }, [reloadWithRetry]);
   const stopAiJob = useCallback(() => aiAbort.current?.abort(), []);
 
+  // ---- Plan Pro ----
+  const plan = report?.analysis?.plan || null;
+  const [upgrade, setUpgrade] = useState(null); // { reason } mientras la invitación a Pro está abierta
+  useEffect(() => {
+    const open = (e) => setUpgrade({ reason: e.detail?.reason || null });
+    window.addEventListener(UPGRADE_EVENT, open);
+    return () => window.removeEventListener(UPGRADE_EVENT, open);
+  }, []);
+  // Un rango Pro guardado de antes: el servidor devolvió las últimas 50; el selector también vuelve ahí.
+  useEffect(() => {
+    if (!plan?.rangeLocked || rangeRef.current === "50") return;
+    rangeRef.current = "50";
+    setRange("50");
+    try {
+      localStorage.setItem("ip_range", "50");
+    } catch {
+      /* sin storage */
+    }
+  }, [plan?.rangeLocked]);
+  // Vuelta de Mercado Pago (?billing=return): se relee la suscripción y se recarga.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("billing") !== "return") return;
+    params.delete("billing");
+    const qs = params.toString();
+    window.history.replaceState(null, "", window.location.pathname + (qs ? `?${qs}` : ""));
+    syncBilling()
+      .then((p) => {
+        setToast({
+          message: p.tier === "pro"
+            ? tx("¡Listo! Ya tienes Creator Pulse Pro.", "Done! You now have Creator Pulse Pro.")
+            : tx("Tu suscripción todavía no está confirmada. Si ya pagaste, en unos minutos se activa sola.", "Your subscription isn't confirmed yet. If you already paid, it will activate on its own in a few minutes."),
+        });
+        load({ refresh: false });
+      })
+      .catch((e) => setToast({ type: "error", message: e.message }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Analisis mensual: la primera vez que se abre la app en un mes sin
   // analisis, aparece el aviso con cuenta regresiva (una vez por sesion).
   useEffect(() => {
@@ -539,6 +580,7 @@ export default function App() {
           postCount={a?.posts?.length}
           loading={loading || !!bgRefresh}
           onRefresh={() => load({ refresh: true })}
+          plan={plan}
           demoChecked={demo}
           onToggleDemo={toggleDemo}
           categorizing={!!aiRunning}
@@ -558,6 +600,7 @@ export default function App() {
 
         <MobileNav activeTab={tab} onTabChange={setTab} />
         <Toast toast={toast} onClose={() => setToast(null)} />
+        {upgrade && <UpgradeModal plan={plan} reason={upgrade.reason} onClose={() => setUpgrade(null)} />}
 
         {aiJob && aiModalOpen && (
           <AiRunModal
@@ -601,7 +644,7 @@ export default function App() {
           )}
 
           {tab === "personalizar" && (
-            <CustomizePage branding={branding} onSaved={setBranding} isDemo={demo} />
+            <CustomizePage branding={branding} onSaved={setBranding} isDemo={demo} plan={plan} onPlanChanged={() => load({ refresh: false })} />
           )}
 
           {loading && !report && tab !== "personalizar" && <LoadingState />}

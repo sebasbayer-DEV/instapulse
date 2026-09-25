@@ -23,6 +23,8 @@ import { analyze } from "../analysis/index.js";
 import { explainSpikes } from "../analysis/spikes.js";
 import { computeContentSignals } from "../analysis/contentSignals.js";
 import { computeRepetition, getCachedRepetition } from "./lib/repetition.js";
+import { tierOf, planInfo, createSubscription, syncSubscription, cancelSubscription, validWebhookSignature, handlePreapprovalNotice } from "./lib/billing.js";
+import { applyFreeTier, rangeAllowedFree } from "./lib/gating.js";
 import { HEALTH_WINDOW } from "../config/thresholds.js";
 import { saveHealthSnapshot, getHealthHistory } from "./lib/healthHistory.js";
 import { transcribeMediaBatch, transcribeMedia, getCachedTranscript, transcriptText, deepgramTranscribe, getTranscribeMeta, saveTranscribeMeta } from "./lib/transcribe.js";
@@ -462,8 +464,12 @@ app.get("/api/report", requireIgAuth, async (req, res) => {
   // ultima vez (marcados stale) en vez de hacer esperar al usuario. El
   // frontend los muestra al instante y pide la version fresca por detras.
   const allowStale = req.query.stale === "1";
-  const limit = rangeSpec(req.query);
   const ig = req.ig;
+  // Free: hasta 50 publicaciones o 30 dias; un rango mas largo cae a las ultimas 50.
+  const tier = tierOf(ig.igUserId);
+  let limit = rangeSpec(req.query);
+  const rangeLocked = tier === "free" && !rangeAllowedFree(limit);
+  if (rangeLocked) limit = 50;
 
   try {
     // El indice de salud usa siempre las ultimas 50 publicaciones (asi no
@@ -561,6 +567,9 @@ app.get("/api/report", requireIgAuth, async (req, res) => {
       analysisVersion: categorization?.version || 1,
     };
     analysis.competitors = getCompetitorConfig(ig.igUserId); // solo si ya se corrio /api/competitors
+    // Plan: una cuenta Free recibe el analisis recortado (lib/gating.js).
+    if (tier === "free") applyFreeTier(analysis);
+    analysis.plan = { ...planInfo(ig.igUserId), rangeLocked };
 
     res.json({
       ok: true,
@@ -697,7 +706,8 @@ app.post("/api/categorize", requireIgAuth, quota("analisis"), async (req, res) =
     ]);
     // "Te estas repitiendo": embeddings de las transcripciones (cada Reel se
     // paga una vez). Va antes del modelo para que el diagnostico lo use.
-    const repetition = await computeRepetition(req.ig.igUserId, mediaData.media, { apiKey: OPENAI_API_KEY, signal }).catch((err) => {
+    const isPro = tierOf(req.ig.igUserId) === "pro";
+    const repetition = !isPro ? null : await computeRepetition(req.ig.igUserId, mediaData.media, { apiKey: OPENAI_API_KEY, signal }).catch((err) => {
       if (!signal.aborted) console.error("[/api/categorize] repetición falló:", err.message);
       return null;
     });
@@ -720,12 +730,16 @@ app.post("/api/categorize", requireIgAuth, quota("analisis"), async (req, res) =
       mejoresHorarios: analysis.contentIntelligence?.timing?.recommendation || null,
       captions: analysis.deepContent?.captions?.insights || [],
       hashtags: analysis.deepContent?.hashtags?.recomendacion || "",
-      // Salud por area (100 = sano) con su causa principal, y señales de contenido.
-      saludPorArea: (analysis.healthSubIndices || []).filter((x) => x.health != null).map((x) => ({ area: x.key, salud: x.health, causa: x.mainCause?.text || null })),
-      alertas: analysis.healthAlerts || [],
-      temasGastados: contentSignals.topicFatigue.filter((f) => f.fatigued).map((f) => ({ tema: f.nombre, cambioPct: f.changePct, partDeLoQuePublica: f.recentShare })),
-      retencionPorHook: contentSignals.hookRetention,
-      reelsQueSeRepiten: repetition?.ok ? repetition.pairs : [],
+      // Salud por area (100 = sano) con su causa principal, y señales de contenido (Pro).
+      ...(isPro
+        ? {
+            saludPorArea: (analysis.healthSubIndices || []).filter((x) => x.health != null).map((x) => ({ area: x.key, salud: x.health, causa: x.mainCause?.text || null })),
+            alertas: analysis.healthAlerts || [],
+            temasGastados: contentSignals.topicFatigue.filter((f) => f.fatigued).map((f) => ({ tema: f.nombre, cambioPct: f.changePct, partDeLoQuePublica: f.recentShare })),
+            retencionPorHook: contentSignals.hookRetention,
+            reelsQueSeRepiten: repetition?.ok ? repetition.pairs : [],
+          }
+        : {}),
     };
     const result = await categorizeContent(req.ig.igUserId, mediaData.media, { apiKey: OPENAI_API_KEY, force, context, lang: req.lang, signal });
     if (!result.ok) {
@@ -1003,8 +1017,13 @@ async function buildStrategistContext(ig) {
       confianza: analysis.healthConfidence?.text || null,
       alertas: analysis.healthAlerts || [],
       historial: getHealthHistory(ig.igUserId).slice(-60).map((h) => ({ fecha: h.date, salud: h.health })),
-      areas: (analysis.healthSubIndices || []).filter((x) => x.health != null).map((x) => ({ area: x.key, salud: x.health, causa: x.mainCause?.text || null })),
-      retencionPorHook: contentSignals.hookRetention,
+      // Pro: areas, retencion por hook y alertas.
+      ...(tierOf(ig.igUserId) === "pro"
+        ? {
+            areas: (analysis.healthSubIndices || []).filter((x) => x.health != null).map((x) => ({ area: x.key, salud: x.health, causa: x.mainCause?.text || null })),
+            retencionPorHook: contentSignals.hookRetention,
+          }
+        : { alertas: [] }),
     },
     winningFormula: analysis.winningFormula,
     abTests: analysis.abTests,
@@ -1804,6 +1823,64 @@ app.get("/api/auth/complete", async (req, res) => {
   } catch (err) {
     console.error("\n[/api/auth/complete] ERROR:", err.details || err.message, "\n");
     sendError(res, err);
+  }
+});
+
+// ------------------------------------------------------------
+//  Plan Pro (Mercado Pago). Todo apagado hasta PLANS_ENABLED=1.
+//  GET  /api/billing            -> plan de la cuenta
+//  POST /api/billing/subscribe  {email} -> enlace de Mercado Pago para suscribirse
+//  POST /api/billing/sync       -> relee la suscripcion (al volver del checkout)
+//  POST /api/billing/cancel     -> cancela (sigue Pro hasta lo ya pagado)
+//  POST /api/mercadopago/webhook -> aviso de Mercado Pago (sin auth; se valida la firma)
+// ------------------------------------------------------------
+app.get("/api/billing", requireIgAuth, (req, res) => res.json({ ok: true, plan: planInfo(req.ig.igUserId) }));
+
+app.post("/api/billing/subscribe", requireIgAuth, async (req, res) => {
+  const email = String(req.body?.email || "").trim();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+    return sendError(res, { details: { status: 400, type: "email_invalido", message: "Escribe el correo de tu cuenta de Mercado Pago.", hint: "" } });
+  }
+  try {
+    const username = await getAccountData(false, req.ig, true).then((a) => a.profile?.username).catch(() => null);
+    res.json({ ok: true, ...(await createSubscription({ igUserId: req.ig.igUserId, username, email })) });
+  } catch (err) {
+    console.error("[/api/billing/subscribe] ERROR:", err.message);
+    sendError(res, err);
+  }
+});
+
+app.post("/api/billing/sync", requireIgAuth, async (req, res) => {
+  try {
+    res.json({ ok: true, plan: await syncSubscription(req.ig.igUserId) });
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+app.post("/api/billing/cancel", requireIgAuth, async (req, res) => {
+  try {
+    res.json({ ok: true, plan: await cancelSubscription(req.ig.igUserId) });
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+app.post("/api/mercadopago/webhook", async (req, res) => {
+  const type = req.query.type || req.query.topic || req.body?.type;
+  const dataId = req.query["data.id"] || req.query.id || req.body?.data?.id;
+  if (!validWebhookSignature({ signature: req.get("x-signature"), requestId: req.get("x-request-id"), dataId })) {
+    console.warn("[/api/mercadopago/webhook] firma inválida");
+    return res.sendStatus(401);
+  }
+  // Se responde rápido; la suscripción se consulta a Mercado Pago (la fuente de verdad).
+  res.sendStatus(200);
+  if (!dataId || !/preapproval/.test(String(type))) return;
+  try {
+    const r = await handlePreapprovalNotice(dataId);
+    if (r) console.log(`[/api/mercadopago/webhook] cuenta ${r.igUserId}: ${r.status}${r.ignored ? " (aviso viejo, ignorado)" : ""}`);
+  } catch (err) {
+    console.error("[/api/mercadopago/webhook] ERROR:", err.message);
   }
 });
 

@@ -6,11 +6,12 @@ import { useEffect, useState } from "react";
 import { AreaChart, Area, ResponsiveContainer, XAxis, YAxis, Tooltip, CartesianGrid, BarChart, Bar, Cell, ComposedChart, Line, ReferenceLine } from "recharts";
 import {
   Zap, ArrowRight, ListChecks, CheckCircle2, Users, Heart, BarChart3, Eye, Play, Sparkles, Clock, Star,
-  Activity, TrendingUp, FileText, Info, Flame, MessageCircle, ThumbsUp, Bookmark,
+  Activity, TrendingUp, FileText, Info, Flame, MessageCircle, ThumbsUp, Bookmark, Lock,
 } from "lucide-react";
 import AiActionsBar from "../AI/AiActionsBar.jsx";
 import MiniHeatmap from "../Shared/MiniHeatmap.jsx";
 import { SpikeDot, SpikeTooltip, SpikeList, spikeDays } from "./Spikes.jsx";
+import { openUpgrade } from "../../lib/upgrade.js";
 import { readPlanProgress } from "../../lib/planState.js";
 import { tx, locale } from "../../lib/i18n.js";
 import { weeklyMomentum, topRecentPosts, bestSlots, chrono, fmtInt, fmtK, fmtPct, postTitle, thumbOf, views, likes, comments } from "../../lib/derived.js";
@@ -256,8 +257,10 @@ function HealthRing({ value }) {
 
 // "Como se calcula": mismo comportamiento que la "i" de las tarjetas
 // (pasar el cursor, enfocar o tocar), pero con la formula real y sus pesos.
-function FormulaTip({ factors, score }) {
+function FormulaTip({ factors, score, lockedCount = 0 }) {
   const [open, setOpen] = useState(false);
+  // Lo que no explican las filas visibles: el ajuste por los factores más bajos (y, en Free, los factores Pro).
+  const adjust = score - factors.reduce((sum, [, f]) => sum + (100 - f.score) * f.weight, 0);
   return (
     <span className="group/formula relative mt-1.5 inline-block no-print">
       <button
@@ -271,9 +274,12 @@ function FormulaTip({ factors, score }) {
       <span
         className={`absolute left-0 top-6 z-30 w-80 rounded-xl bg-carbon p-3.5 text-left text-xs leading-relaxed text-white shadow-xl ${open ? "block" : "hidden"} group-hover/formula:block`}
       >
-        <span className="block font-bold text-ambar">{tx("Salud = suma de (salud de cada factor × su peso)", "Health = sum of (each factor's health × its weight)")}</span>
+        <span className="block font-bold text-ambar">{tx("Salud = factores × su peso, con un ajuste por los más bajos", "Health = factors × their weight, adjusted for the weakest ones")}</span>
         <span className="mt-1 block text-white/70">
-          {tx("Cada factor se mide de 0 (quemado) a 100 (sano) y pesa según su importancia. Los pesos suman 100%.", "Each factor is scored from 0 (burned out) to 100 (healthy) and weighted by importance. Weights add up to 100%.")}
+          {tx(
+            "Cada factor se mide de 0 (quemado) a 100 (sano) y pesa según su importancia. Los dos factores más bajos pesan un poco más, para que una alarma no se diluya entre los que están bien.",
+            "Each factor is scored from 0 (burned out) to 100 (healthy) and weighted by importance. The two weakest factors count a bit more, so an alarm doesn't get diluted by the healthy ones."
+          )}
         </span>
         <span className="mt-2 block space-y-1">
           {factors.map(([key, f]) => {
@@ -287,6 +293,12 @@ function FormulaTip({ factors, score }) {
               </span>
             );
           })}
+          {Math.abs(adjust) >= 0.5 && (
+            <span className="flex justify-between gap-3">
+              <span className="text-white/80">{lockedCount ? tx("Factores Pro y ajuste por los más bajos", "Pro factors and weakest-factor adjustment") : tx("Ajuste por los factores más bajos", "Weakest-factor adjustment")}</span>
+              <span className="tabular-nums text-white/60">{adjust > 0 ? "+" : "−"}{Math.abs(adjust).toLocaleString(locale(), { maximumFractionDigits: 1 })}</span>
+            </span>
+          )}
         </span>
         <span className="mt-2 flex justify-between border-t border-white/15 pt-2 font-bold">
           <span>{tx("Salud de tu cuenta", "Account health")}</span>
@@ -301,7 +313,10 @@ function HealthDetail({ health, onDiagnosis }) {
   const score = healthScore(health?.burnIndex);
   const zone = HEALTH[health?.zone] || HEALTH.amarillo;
   // Los factores sin datos (ej. Meta no entregó la métrica) no entran al índice: no se muestran.
-  const factors = Object.entries(health?.breakdown || {}).filter(([, f]) => !f.insuficiente).sort((x, y) => y[1].contribution - x[1].contribution);
+  // En Free, los que no están entre los 3 principales llegan bloqueados (lib/gating.js del servidor).
+  const all = Object.entries(health?.breakdown || {}).filter(([, f]) => !f.insuficiente);
+  const factors = all.filter(([, f]) => !f.locked).sort((x, y) => y[1].contribution - x[1].contribution);
+  const lockedCount = all.length - factors.length;
   // Cada factor tambien en escala de salud: 100 = sano.
   const zoneOf = (h) => (h >= 67 ? HEALTH.verde : h >= 34 ? HEALTH.amarillo : HEALTH.rojo);
   const pill = health?.zone === "verde" ? "bg-sana/15 text-sana" : health?.zone === "rojo" ? "bg-quemada/10 text-quemada" : "bg-alerta/15 text-alerta";
@@ -312,7 +327,7 @@ function HealthDetail({ health, onDiagnosis }) {
         <div className="min-w-0 flex-1">
           <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-extrabold uppercase tracking-wide ${pill}`}>{zone.label}</span>
           {health?.diagnosis && <p className="mt-2 text-sm text-slate-700">{health.diagnosis}</p>}
-          <FormulaTip factors={factors} score={score} />
+          <FormulaTip factors={factors} score={score} lockedCount={lockedCount} />
         </div>
       </div>
       <p className="mb-2 mt-5 text-[11px] font-bold uppercase tracking-wide text-slate-400">{tx("Qué lo está moviendo", "What's driving it")}</p>
@@ -334,6 +349,22 @@ function HealthDetail({ health, onDiagnosis }) {
           );
         })}
       </ul>
+      {(lockedCount > 0 || health?.lockedAlerts > 0) && (
+        <button
+          onClick={() => openUpgrade(health?.lockedAlerts > 0 ? tx("Detectamos una alerta en tu cuenta: la ves con Pro.", "We detected an alert on your account: see it with Pro.") : null)}
+          className="mt-4 flex w-full items-center gap-3 rounded-xl border border-dashed border-ambar/70 bg-ambar/5 px-4 py-3 text-left hover:bg-ambar/10 no-print"
+        >
+          <Lock size={16} className="shrink-0 text-ambar-dark" />
+          <span className="min-w-0 flex-1 text-sm text-slate-700">
+            {health?.lockedAlerts > 0 && <b className="text-quemada">{tx(`${health.lockedAlerts} alerta en tu cuenta. `, `${health.lockedAlerts} alert on your account. `)}</b>}
+            {lockedCount > 0 &&
+              (lockedCount === 1
+                ? tx("1 factor más de tu salud, temas gastados y si te estás repitiendo.", "1 more health factor, worn-out topics and whether you're repeating yourself.")
+                : tx(`${lockedCount} factores más de tu salud, temas gastados y si te estás repitiendo.`, `${lockedCount} more health factors, worn-out topics and whether you're repeating yourself.`))}
+          </span>
+          <span className="shrink-0 rounded-full bg-carbon px-2.5 py-1 text-xs font-extrabold text-ambar">{tx("Ver con Pro", "See with Pro")}</span>
+        </button>
+      )}
       <div className="mt-5 flex justify-center no-print">
         <button onClick={onDiagnosis} className="flex items-center gap-2 rounded-lg bg-ambar px-4 py-2 text-sm font-extrabold text-carbon hover:brightness-95">
           {tx("Ver diagnóstico completo", "View full diagnosis")} <ArrowRight size={15} />
@@ -789,7 +820,7 @@ export default function HomePage({ a, profile, isDemo, running, onStop, onAnalyz
 
       <div className="grid gap-5 xl:grid-cols-5">
         <div className="space-y-5 xl:col-span-3">
-          <GrowthCard range={range} growth={a.growth} posts={a.posts} stats={a.stats} profile={profile} mode={metric} setMode={setMetric} strongest={strongest} health={{ burnIndex: a.burnIndex, zone: a.zone, diagnosis: a.diagnosis, breakdown: a.breakdown }} spikes={a.spikes} onDiagnosis={() => setTab("diagnostico_ia")} />
+          <GrowthCard range={range} growth={a.growth} posts={a.posts} stats={a.stats} profile={profile} mode={metric} setMode={setMetric} strongest={strongest} health={{ burnIndex: a.burnIndex, zone: a.zone, diagnosis: a.diagnosis, breakdown: a.breakdown, lockedAlerts: a.lockedAlerts }} spikes={a.spikes} onDiagnosis={() => setTab("diagnostico_ia")} />
           <TopContent posts={a.posts} meanReach={a.stats.meanReach} onAll={() => setTab("publicaciones")} />
         </div>
         <div className="space-y-5 xl:col-span-2">{sideCards}</div>

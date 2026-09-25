@@ -9,6 +9,7 @@ import { saveBranding } from "../../lib/suiteApi.js";
 import { applyTheme, isDarkEnough, DEFAULT_ACCENT, DEFAULT_MENU } from "../../lib/theme.js";
 import lockupBlanco from "../../assets/lockup-blanco.png";
 import { tx } from "../../lib/i18n.js";
+import PlanSection from "../Plans/PlanSection.jsx";
 
 const ACCENTS = ["#E8A33D", "#E1306C", "#7C3AED", "#2563EB", "#0EA5E9", "#10B981", "#84CC16", "#F97316", "#EF4444"];
 const MENUS = ["#202124", "#0F172A", "#1E1B4B", "#14532D", "#3B0764", "#450A0A", "#1C1917", "#0C4A6E"];
@@ -110,7 +111,7 @@ export function PoweredBy() {
   );
 }
 
-export default function CustomizePage({ branding, onSaved, isDemo }) {
+export default function CustomizePage({ branding, onSaved, isDemo, plan, onPlanChanged }) {
   const init = () => ({
     agencyName: branding?.agencyName || "",
     logoDataUrl: branding?.logoDataUrl || null,
@@ -246,6 +247,8 @@ export default function CustomizePage({ branding, onSaved, isDemo }) {
           )}
           {isDemo && <span className="text-xs text-slate-500">{tx("En modo demo no se guarda.", "Changes aren't saved in demo mode.")}</span>}
         </div>
+
+        <PlanSection plan={plan} onChanged={onPlanChanged} />
 
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900"><ShieldCheck size={17} /> {tx("Tus datos", "Your data")}</h2>

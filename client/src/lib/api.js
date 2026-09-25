@@ -393,3 +393,17 @@ export async function getDeletionStatus(code) {
   if (!res.ok || !body.ok) throw new Error(body?.error?.message || tx("No encontramos esa solicitud.", "We couldn't find that request."));
   return body.request;
 }
+
+// ---- Plan Pro (Mercado Pago) ----
+async function billingCall(path, body) {
+  const res = await apiFetch(path, body !== undefined ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.ok) throw new Error(data?.error?.message || tx("No se pudo completar. Intenta de nuevo.", "Couldn't complete that. Try again."));
+  return data;
+}
+/** Plan de la cuenta: { enabled, tier, priceCOP, subscription }. */
+export const getBilling = () => billingCall("/api/billing").then((d) => d.plan);
+/** Crea la suscripción y devuelve el enlace de Mercado Pago. */
+export const subscribePro = (email) => billingCall("/api/billing/subscribe", { email }).then((d) => d.url);
+export const syncBilling = () => billingCall("/api/billing/sync", {}).then((d) => d.plan);
+export const cancelPro = () => billingCall("/api/billing/cancel", {}).then((d) => d.plan);
