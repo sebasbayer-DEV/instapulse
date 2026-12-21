@@ -8,6 +8,7 @@
 // ============================================================
 
 import express from "express";
+import { installDotReader } from "./lib/dotReader.js";
 import { createHash } from "crypto";
 import cors from "cors";
 import dotenv from "dotenv";
@@ -107,6 +108,7 @@ const {
 
 const app = express();
 app.use(cors());
+installDotReader(app, requireIgAuth);
 // El branding, las miniaturas incrustadas del wizard de reportes y los
 // documentos de cobro (cédula/RUT) viajan como base64 dentro del JSON.
 // 25mb: el envío de una cuenta de cobro manda el PDF ya armado con los
